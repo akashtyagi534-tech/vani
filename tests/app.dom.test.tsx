@@ -3,8 +3,13 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import App from '../src/App';
-import { createInitialData, STORAGE_KEY, type AppData } from '../src/store/state';
+import { createInitialData, maskKey, STORAGE_KEY, type AppData } from '../src/store/state';
 import { PAGES } from '../src/screens/settings/registry';
+import { buildBackup } from '../src/lib/backup';
+import { WEB_SECRETS_KEY } from '../src/lib/secrets';
+
+const GEMINI_KEY = 'AIzaFakeTestKey0000000001';
+const GROQ_KEY = 'gsk_test_fake_key_0001';
 
 // ── jsdom shims for APIs the app touches ────────────────────────────────────
 function makeCtx(): CanvasRenderingContext2D {
@@ -99,8 +104,71 @@ beforeEach(() => {
 
 afterEach(async () => {
   await cleanup();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
+
+type FakeResponseOptions = { status?: number; headers?: Record<string, string>; stream?: ReadableStream<Uint8Array> };
+
+function fakeRes(body: string, opts: FakeResponseOptions = {}): Response {
+  const status = opts.status ?? 200;
+  const headers = opts.headers ?? {};
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: {
+      forEach: (cb: (value: string, key: string) => void) => {
+        for (const [k, v] of Object.entries(headers)) cb(v, k);
+      },
+    },
+    body: opts.stream ?? null,
+    text: async () => body,
+  } as unknown as Response;
+}
+
+/** Stub global fetch and return the mock for call assertions. */
+function stubFetch(handler: (url: string, init: RequestInit) => Response | Promise<Response>) {
+  const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => handler(String(input), init ?? {}));
+  vi.stubGlobal('fetch', mock);
+  return mock;
+}
+
+function typeInto(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value')!.set!;
+  setter.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function buttonByText(container: HTMLElement, pattern: RegExp): HTMLButtonElement {
+  const btn = Array.from(container.querySelectorAll('button')).find((b) => pattern.test(b.textContent || ''));
+  if (!btn) throw new Error(`No button matching ${pattern}`);
+  return btn;
+}
+
+function geminiSse(parts: string[]): string {
+  const events = parts.map(
+    (text) => `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] })}`,
+  );
+  return ['', ...events, '', 'data: [DONE]', ''].join('\n');
+}
+
+async function sendChat(el: HTMLElement, text: string) {
+  const input = el.querySelector<HTMLInputElement>('input[aria-label="Message"]');
+  expect(input).not.toBeNull();
+  await act(async () => {
+    typeInto(input!, text);
+  });
+  await act(async () => {
+    el.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  });
+}
+
+async function flush(ms = 60) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
 
 describe('App shell (jsdom smoke)', () => {
   it('shows the splash first, then onboarding for a brand-new install', async () => {
@@ -161,27 +229,208 @@ describe('App shell (jsdom smoke)', () => {
     expect(el.textContent).toContain('Settings');
   });
 
-  it('sends a chat message and gets the local demo reply', async () => {
+  it('streams a real Gemini reply into chat and keeps the key out of app storage', async () => {
+    const fetchMock = stubFetch((url) => {
+      if (url.includes('generativelanguage.googleapis.com')) return fakeRes(geminiSse(['Namaste, ', 'Aakash!']));
+      throw new Error(`unexpected fetch ${url}`);
+    });
     const data = readyData();
     data.conversations = [];
     data.activeConversationId = null;
+    // Legacy Phase 1 key in the blob must migrate into the separate secret vault on boot.
+    data.secrets = { gemini: GEMINI_KEY, groq: '', openrouter: '' };
     const el = await boot('chat', data);
-    const input = el.querySelector<HTMLInputElement>('input[aria-label="Message"]');
+
+    await sendChat(el, 'chai banao');
+    expect(el.textContent).toContain('chai banao');
+    await flush(200);
+
+    expect(el.textContent).toContain('Namaste, Aakash!');
+    expect(el.textContent).toContain('Dobara bolo');
+    expect(el.textContent).toContain('gemini · gemini-2.5-flash');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain('models/gemini-2.5-flash:streamGenerateContent?alt=sse');
+    expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe(GEMINI_KEY);
+    expect(init.body).toContain('chai banao');
+    expect(init.body).toContain('You are Vani');
+
+    // Key lives only in the dedicated secret vault; the app state blob stays clean even after save.
+    await flush(300);
+    expect(localStorage.getItem(WEB_SECRETS_KEY)).toContain(GEMINI_KEY);
+    const persisted = localStorage.getItem(STORAGE_KEY) ?? '';
+    expect(persisted).not.toContain(GEMINI_KEY);
+    expect(persisted).toContain('Namaste, Aakash!');
+  });
+
+  it('shows a clear no-key error with a shortcut to Brain settings', async () => {
+    const fetchMock = stubFetch(() => fakeRes('{}'));
+    const data = readyData();
+    data.conversations = [];
+    data.activeConversationId = null;
+    data.settings = { ...data.settings, provider: 'groq' };
+    const el = await boot('chat', data);
+
+    await sendChat(el, 'hello');
+    await flush();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(el.textContent).toContain('Jawab nahi aa paya');
+    expect(el.textContent).toContain('Groq ki API key saved nahi hai');
+    expect(el.textContent).toContain('No key');
+
+    await act(async () => {
+      buttonByText(el, /API key daalo/).click();
+    });
+    expect(window.location.hash).toBe('#/settings/brain');
+    expect(el.textContent).toContain('Brain & Providers');
+  });
+
+  it('shows a rate-limit error and lets the user retry the same message', async () => {
+    let calls = 0;
+    const fetchMock = stubFetch(() => {
+      calls += 1;
+      if (calls === 1) {
+        return fakeRes('{"error":{"message":"quota exceeded for free tier"}}', {
+          status: 429,
+          headers: { 'retry-after': '30' },
+        });
+      }
+      return fakeRes(geminiSse(['Ab jawab aa gaya.']));
+    });
+    const data = readyData();
+    data.conversations = [];
+    data.activeConversationId = null;
+    data.secrets = { gemini: GEMINI_KEY, groq: '', openrouter: '' };
+    const el = await boot('chat', data);
+
+    await sendChat(el, 'aaj ka plan');
+    await flush(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(el.textContent).toContain('Jawab nahi aa paya');
+    expect(el.textContent).toContain('rate limit');
+    expect(el.textContent).toContain('30 second');
+
+    await act(async () => {
+      buttonByText(el, /Dobara koshish karo/).click();
+    });
+    await flush(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(el.textContent).toContain('Ab jawab aa gaya.');
+    expect(el.textContent).not.toContain('Jawab nahi aa paya');
+    // Retry must not duplicate the user's message.
+    expect((el.textContent!.match(/aaj ka plan/g) ?? []).length).toBe(1);
+  });
+
+  it('stops an in-flight reply and keeps the partial text', async () => {
+    const enc = new TextEncoder();
+    let streamCtrl: ReadableStreamDefaultController<Uint8Array> | null = null;
+    const fetchMock = stubFetch((_url, init) => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          streamCtrl = controller;
+          controller.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Adhoora jawab' } }] })}\n\n`));
+        },
+      });
+      init.signal?.addEventListener('abort', () => {
+        const err = new Error('Aborted');
+        err.name = 'AbortError';
+        try {
+          streamCtrl?.error(err);
+        } catch {
+          /* already closed */
+        }
+      });
+      return fakeRes('', { stream });
+    });
+    const data = readyData();
+    data.conversations = [];
+    data.activeConversationId = null;
+    data.secrets = { gemini: '', groq: GROQ_KEY, openrouter: '' };
+    data.settings = { ...data.settings, provider: 'groq', models: { gemini: '', groq: 'llama-3.3-70b-versatile', openrouter: '' } };
+    const el = await boot('chat', data);
+
+    await sendChat(el, 'kuch bolo');
+    await flush(100);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(el.textContent).toContain('Adhoora jawab');
+    const stopBtn = el.querySelector<HTMLButtonElement>('button[aria-label="Reply rok do"]');
+    expect(stopBtn).not.toBeNull();
+
+    await act(async () => {
+      stopBtn!.click();
+    });
+    await flush(100);
+    expect(el.textContent).toContain('Adhoora jawab');
+    expect(el.textContent).toContain('Rok diya');
+    expect(el.querySelector('button[aria-label="Reply rok do"]')).toBeNull();
+    expect(el.querySelector('input[aria-label="Message"]')).not.toBeNull();
+  });
+
+  it('runs a live key test, saves the key securely, and switches models on the Brain page', async () => {
+    const fetchMock = stubFetch((url) => {
+      if (url.includes('generativelanguage.googleapis.com')) {
+        return fakeRes(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'OK' }] } }] }));
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    });
+    const el = await boot('settings/brain', readyData());
+
+    const input = el.querySelector<HTMLInputElement>('input[aria-label="Google Gemini API key"]');
     expect(input).not.toBeNull();
     await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-      setter.call(input!, 'chai banao');
-      input!.dispatchEvent(new Event('input', { bubbles: true }));
+      typeInto(input!, GEMINI_KEY);
     });
     await act(async () => {
-      el.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      buttonByText(el, /Live test karo/).click();
     });
-    expect(el.textContent).toContain('chai banao');
+    await flush(120);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain('models/gemini-2.5-flash:generateContent');
+    expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe(GEMINI_KEY);
+    expect(el.textContent).toContain('Connection healthy');
+    expect(el.textContent).toContain('gemini-2.5-flash');
+
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1200);
+      buttonByText(el, /Save karo/).click();
     });
-    expect(el.textContent).toContain('adrak-elaichi');
-    expect(el.textContent).toContain('Dobara bolo');
+    await flush(150);
+    expect(localStorage.getItem(WEB_SECRETS_KEY)).toContain(GEMINI_KEY);
+    expect(el.textContent).toContain(maskKey(GEMINI_KEY));
+    expect(el.textContent).toContain('Connection test');
+    expect(el.querySelector('input[aria-label="Google Gemini API key"]')).toBeNull();
+
+    // Switching model chips updates the active model pill.
+    await act(async () => {
+      buttonByText(el, /Gemini 2\.5 Pro/).click();
+    });
+    await flush(200);
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY)!) as AppData;
+    expect(stored.settings.models.gemini).toBe('gemini-2.5-pro');
+    expect(localStorage.getItem(STORAGE_KEY)).not.toContain(GEMINI_KEY);
+    expect(el.textContent).toContain('gemini-2.5-pro');
+  });
+
+  it('restores API keys from a backup into secure storage, not into app state', async () => {
+    const el = await boot('settings/backup', readyData());
+    const source = readyData();
+    source.secrets = { gemini: '', groq: GROQ_KEY, openrouter: '' };
+    const backupJson = JSON.stringify(buildBackup(source, true));
+
+    const textarea = el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Backup JSON"]');
+    expect(textarea).not.toBeNull();
+    await act(async () => {
+      typeInto(textarea!, backupJson);
+    });
+    await act(async () => {
+      buttonByText(el, /Import karo/).click();
+    });
+    await flush(200);
+
+    expect(el.textContent).toContain('1 API key secure storage me wapas aa gaye');
+    expect(localStorage.getItem(WEB_SECRETS_KEY)).toContain(GROQ_KEY);
+    const persisted = localStorage.getItem(STORAGE_KEY) ?? '';
+    expect(persisted).not.toContain(GROQ_KEY);
   });
 
   it('renders every game, tool and settings screen without crashing', async () => {

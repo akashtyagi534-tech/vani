@@ -1,15 +1,28 @@
 import { DEFAULT_THEME, type FontChoice, type ThemeId, isThemeId } from '../lib/themes';
 import { ORB_STYLE_IDS, type OrbStyleId, isOrbStyleId } from '../lib/orbs';
 import { MOODS, type MoodId } from '../lib/moods';
+import { PROVIDER_IDS, cleanModelId, isProviderId, type ProviderId } from '../lib/ai/catalog';
 
-export type ProviderId = 'gemini' | 'groq' | 'openrouter';
+export type { ProviderId };
 
 export type ChatMessage = {
   id: string;
   role: 'user' | 'vani';
   text: string;
   ts: number;
+  /** Assistant messages: which provider/model produced this reply (for the meta line). */
+  provider?: ProviderId;
+  model?: string;
+  /** True while tokens are still streaming in. Always reset to false when rehydrating. */
+  pending?: boolean;
+  /** True when the user pressed Stop mid-reply and partial text was kept. */
+  stopped?: boolean;
+  /** User-facing failure text when the reply could not be completed. */
+  error?: string;
+  errorCode?: string;
 };
+
+export type ReplyPatch = Partial<Pick<ChatMessage, 'pending' | 'stopped' | 'error' | 'errorCode'>>;
 
 export type Conversation = {
   id: string;
@@ -43,7 +56,8 @@ export type Settings = {
   ttsRate: number;
   pitch: number;
   provider: ProviderId;
-  model: string;
+  /** Per-provider model override. Empty string means "use the provider's default model". */
+  models: Record<ProviderId, string>;
   temperature: number;
   autoSpeak: boolean;
   haptics: boolean;
@@ -77,10 +91,15 @@ export type AppAction =
   | { type: 'SET_VALUE'; id: string; value: string | number }
   | { type: 'SET_PERMISSION'; id: string; value: boolean }
   | { type: 'SET_AGENT'; id: string; value: boolean }
+  | { type: 'HYDRATE_SECRETS'; secrets: Secrets }
   | { type: 'COMPLETE_ONBOARDING'; userName?: string }
   | { type: 'NEW_CONVERSATION'; id: string; now: number }
   | { type: 'SELECT_CONVERSATION'; id: string }
   | { type: 'ADD_MESSAGE'; conversationId: string; message: ChatMessage; title?: string }
+  | { type: 'BEGIN_REPLY'; conversationId: string; message: ChatMessage }
+  | { type: 'APPEND_REPLY'; conversationId: string; messageId: string; delta: string }
+  | { type: 'END_REPLY'; conversationId: string; messageId: string; patch?: ReplyPatch }
+  | { type: 'TRUNCATE_AFTER_LAST_USER'; conversationId: string }
   | { type: 'CLEAR_CONVERSATION'; id: string }
   | { type: 'DELETE_CONVERSATION'; id: string }
   | { type: 'CLEAR_ALL_CHATS' }
@@ -93,7 +112,7 @@ export type AppAction =
   | { type: 'HYDRATE'; data: AppData };
 
 export const STORAGE_KEY = 'vani.app.v1';
-export const STATE_VERSION = 1;
+export const STATE_VERSION = 2;
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: DEFAULT_THEME,
@@ -112,7 +131,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ttsRate: 1,
   pitch: 1,
   provider: 'gemini',
-  model: '',
+  models: { gemini: '', groq: '', openrouter: '' },
   temperature: 0.7,
   autoSpeak: true,
   haptics: true,
@@ -173,6 +192,31 @@ export const DEFAULT_VALUES: Record<string, string | number> = {
 };
 
 export const DEFAULT_SECRETS: Secrets = { gemini: '', groq: '', openrouter: '' };
+
+function blankSecrets(): Secrets {
+  return { gemini: '', groq: '', openrouter: '' };
+}
+
+/**
+ * Phase 1 kept API keys inside the main localStorage blob. loadData() captures them here
+ * once so the store can migrate them into secure storage, and persisted state never
+ * contains keys again. The stash only lives in memory for the current launch.
+ */
+let pendingLegacySecrets: Secrets | null = null;
+
+export function takeLegacySecrets(): Secrets | null {
+  const value = pendingLegacySecrets;
+  pendingLegacySecrets = null;
+  return value;
+}
+
+function stashLegacySecrets(secrets: Secrets): void {
+  if (!pendingLegacySecrets) pendingLegacySecrets = blankSecrets();
+  for (const p of PROVIDER_IDS) {
+    const value = typeof secrets[p] === 'string' ? secrets[p].trim() : '';
+    if (value) pendingLegacySecrets[p] = value;
+  }
+}
 
 export const DEFAULT_AGENTS: Record<string, boolean> = {
   search: true,
@@ -248,16 +292,26 @@ export function loadData(): AppData {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createInitialData();
     const parsed = JSON.parse(raw) as Partial<AppData>;
-    return sanitizeHydrated(parsed);
+    const data = sanitizeHydrated(parsed);
+    if (data.secrets.gemini || data.secrets.groq || data.secrets.openrouter) {
+      // Legacy Phase 1 blob: hand keys to the secure store and keep the in-memory state clean.
+      stashLegacySecrets(data.secrets);
+      return { ...data, secrets: blankSecrets() };
+    }
+    return data;
   } catch {
     return createInitialData();
   }
 }
 
+/**
+ * Persist app state WITHOUT API keys. Keys live only in the platform secure store
+ * (Android Keystore via VaniSecurePlugin, or the browser fallback for dev/tests).
+ */
 export function saveData(data: AppData) {
   if (typeof localStorage === 'undefined') return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...data, secrets: blankSecrets() }));
   } catch {
     /* storage full or unavailable — app keeps running in memory */
   }
@@ -266,7 +320,18 @@ export function saveData(data: AppData) {
 export function sanitizeHydrated(parsed: Partial<AppData>): AppData {
   const base = createInitialData();
   if (!parsed || typeof parsed !== 'object') return base;
-  const s: Partial<Settings> = parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {};
+  const s: Partial<Settings> & { model?: unknown } = parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {};
+  const provider: ProviderId = isProviderId(s.provider) ? s.provider : 'gemini';
+  const rawModels: Record<string, unknown> =
+    s.models && typeof s.models === 'object' && !Array.isArray(s.models) ? (s.models as Record<string, unknown>) : {};
+  const models: Record<ProviderId, string> = {
+    gemini: cleanModelId(rawModels.gemini),
+    groq: cleanModelId(rawModels.groq),
+    openrouter: cleanModelId(rawModels.openrouter),
+  };
+  // Phase 1 had a single global `settings.model` override — move it to the active provider.
+  const legacyModel = cleanModelId(s.model);
+  if (legacyModel && !models[provider]) models[provider] = legacyModel;
   const settings: Settings = {
     ...base.settings,
     ...s,
@@ -279,14 +344,16 @@ export function sanitizeHydrated(parsed: Partial<AppData>): AppData {
     ttsRate: clampNum(s.ttsRate, 0.6, 1.6, 1),
     pitch: clampNum(s.pitch, 0.6, 1.5, 1),
     temperature: clampNum(s.temperature, 0, 1.5, 0.7),
-    provider: s.provider === 'groq' || s.provider === 'openrouter' || s.provider === 'gemini' ? s.provider : 'gemini',
+    provider,
+    models,
   };
+  delete (settings as unknown as Record<string, unknown>).model;
   const rawSecrets: Record<string, unknown> =
     parsed.secrets && typeof parsed.secrets === 'object' ? (parsed.secrets as Record<string, unknown>) : {};
-  const secrets = {
-    gemini: typeof rawSecrets.gemini === 'string' ? rawSecrets.gemini : '',
-    groq: typeof rawSecrets.groq === 'string' ? rawSecrets.groq : '',
-    openrouter: typeof rawSecrets.openrouter === 'string' ? rawSecrets.openrouter : '',
+  const secrets: Secrets = {
+    gemini: typeof rawSecrets.gemini === 'string' ? rawSecrets.gemini.trim() : '',
+    groq: typeof rawSecrets.groq === 'string' ? rawSecrets.groq.trim() : '',
+    openrouter: typeof rawSecrets.openrouter === 'string' ? rawSecrets.openrouter.trim() : '',
   };
   const flags = { ...base.flags, ...(parsed.flags && typeof parsed.flags === 'object' ? parsed.flags : {}) };
   const values = { ...base.values, ...(parsed.values && typeof parsed.values === 'object' ? parsed.values : {}) };
@@ -294,11 +361,27 @@ export function sanitizeHydrated(parsed: Partial<AppData>): AppData {
   const permissions = { ...base.permissions, ...(parsed.permissions && typeof parsed.permissions === 'object' ? parsed.permissions : {}) };
   // An explicit empty array is a real state (the user cleared every chat), so only
   // fall back to the seed conversation when the field is missing or malformed.
-  const conversations = Array.isArray(parsed.conversations)
+  const rawConversations = Array.isArray(parsed.conversations)
     ? parsed.conversations.filter(
         (c) => c && typeof c.id === 'string' && typeof c.title === 'string' && Array.isArray(c.messages),
       )
     : base.conversations;
+  // A reply that was still streaming when the app closed can never resume; settle it on load.
+  const conversations: Conversation[] = rawConversations.map((c) => ({
+    ...c,
+    messages: c.messages
+      .filter((m) => m && typeof m.id === 'string' && (m.role === 'user' || m.role === 'vani') && typeof m.text === 'string')
+      .map((m) => {
+        if (!m.pending) return m;
+        if (m.text) return { ...m, pending: false, stopped: true };
+        return {
+          ...m,
+          pending: false,
+          errorCode: 'interrupted',
+          error: 'App band hone se pehle reply adhura reh gaya tha. Dobara koshish karo.',
+        };
+      }),
+  }));
   const activeConversationId = conversations.some((c) => c.id === parsed.activeConversationId)
     ? (parsed.activeConversationId as string)
     : conversations[0]?.id ?? null;
@@ -332,6 +415,15 @@ export function reducer(state: AppData, action: AppAction): AppData {
       return { ...state, settings: { ...state.settings, [action.key]: action.value } };
     case 'SET_SECRET':
       return { ...state, secrets: { ...state.secrets, [action.provider]: action.value } };
+    case 'HYDRATE_SECRETS':
+      return {
+        ...state,
+        secrets: {
+          gemini: action.secrets.gemini ?? '',
+          groq: action.secrets.groq ?? '',
+          openrouter: action.secrets.openrouter ?? '',
+        },
+      };
     case 'SET_FLAG':
       return { ...state, flags: { ...state.flags, [action.id]: action.value } };
     case 'SET_VALUE':
@@ -364,6 +456,60 @@ export function reducer(state: AppData, action: AppAction): AppData {
       });
       return { ...state, conversations };
     }
+    case 'BEGIN_REPLY': {
+      const reply: ChatMessage = { ...action.message, pending: action.message.pending ?? true };
+      return {
+        ...state,
+        conversations: state.conversations.map((c) =>
+          c.id === action.conversationId
+            ? { ...c, messages: [...c.messages, reply], updatedAt: reply.ts }
+            : c,
+        ),
+      };
+    }
+    case 'APPEND_REPLY':
+      return {
+        ...state,
+        conversations: state.conversations.map((c) => {
+          if (c.id !== action.conversationId) return c;
+          let changed = false;
+          const messages = c.messages.map((m) => {
+            if (m.id !== action.messageId) return m;
+            changed = true;
+            return { ...m, text: m.text + action.delta, pending: true };
+          });
+          return changed ? { ...c, messages } : c;
+        }),
+      };
+    case 'END_REPLY':
+      return {
+        ...state,
+        conversations: state.conversations.map((c) =>
+          c.id === action.conversationId
+            ? {
+                ...c,
+                messages: c.messages.map((m) =>
+                  m.id === action.messageId ? { ...m, ...action.patch, pending: false } : m,
+                ),
+              }
+            : c,
+        ),
+      };
+    case 'TRUNCATE_AFTER_LAST_USER':
+      return {
+        ...state,
+        conversations: state.conversations.map((c) => {
+          if (c.id !== action.conversationId) return c;
+          let lastUser = -1;
+          for (let i = c.messages.length - 1; i >= 0; i -= 1) {
+            if (c.messages[i].role === 'user') {
+              lastUser = i;
+              break;
+            }
+          }
+          return { ...c, messages: lastUser >= 0 ? c.messages.slice(0, lastUser + 1) : [] };
+        }),
+      };
     case 'CLEAR_CONVERSATION':
       return {
         ...state,
@@ -395,7 +541,10 @@ export function reducer(state: AppData, action: AppAction): AppData {
   }
 }
 
-/** Local, offline placeholder reply used until the real provider is wired in Phase 2. */
+/**
+ * Legacy Phase 1 offline placeholder. The Chat screen no longer calls this — replies come
+ * from the user's BYOK provider via src/lib/ai — but the helper stays exported for tests.
+ */
 export function dummyReply(input: string): string {
   const t = input.toLowerCase();
   if (/chai|coffee|khana|food|recipe/.test(t)) return 'Note kar liya. Chai ka mood hai to adrak-elaichi wali bana lo — 3 minute, aur din set.';

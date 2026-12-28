@@ -9,7 +9,7 @@ import { Logo, Section, Sheet } from '../ui/kit';
 import { ORB_STATE_LABEL, ORB_STYLES, type OrbState } from '../lib/orbs';
 import { MOODS, getMood, type MoodId } from '../lib/moods';
 import { THEMES } from '../lib/themes';
-import { dummyReply, makeId } from '../store/state';
+import { makeId } from '../store/state';
 
 const QUICK_PROMPTS = [
   { label: 'Aaj ka plan banao', icon: Clock3 },
@@ -126,7 +126,7 @@ export function HomeScreen() {
             {orbState === 'idle' ? `Ready, ${displayName}` : ORB_STATE_LABEL[orbState]}
           </div>
           <div className="tiny mt-0.5">
-            {orbState === 'idle' ? 'Orb pe tap karo ya neeche likho' : orbState === 'listening' ? 'Bol rahe ho… sun rahi hoon' : orbState === 'thinking' ? 'Soch rahi hai…' : 'Demo state — Phase 3 me asli awaaz'}
+            {orbState === 'idle' ? 'Orb pe tap karo ya neeche likho' : orbState === 'listening' ? 'Bol rahe ho… sun rahi hoon' : orbState === 'thinking' ? 'Soch rahi hai…' : 'Abhi sirf chat — awaaz agle update me'}
           </div>
         </div>
         <div className="w-[220px] mt-3 h-9">

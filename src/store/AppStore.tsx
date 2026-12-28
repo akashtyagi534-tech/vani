@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
-import type { AppAction, AppData, ProviderId, Settings } from './state';
-import { loadData, reducer, saveData } from './state';
+import type { AppAction, AppData, ProviderId, Secrets, Settings } from './state';
+import { loadData, reducer, saveData, takeLegacySecrets } from './state';
 import { applyFont, applyMotion, applyOrbTint, applyRadius, applyScale, applyTheme, type FontChoice, type ThemeId } from '../lib/themes';
 import type { OrbStyleId } from '../lib/orbs';
 import type { MoodId } from '../lib/moods';
+import { activeSecretBackend, clearSecrets, emptySecrets, migrateLegacySecrets, saveSecret, type SecretBackend } from '../lib/secrets';
 
 type AppContextValue = {
   data: AppData;
@@ -13,7 +14,11 @@ type AppContextValue = {
   back: () => void;
   tab: TabId;
   setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
-  setSecret: (provider: ProviderId, value: string) => void;
+  /** Persist a BYOK key in secure storage, then mirror it into in-memory state. Throws on failure. */
+  setSecret: (provider: ProviderId, value: string) => Promise<void>;
+  secretsReady: boolean;
+  secretError: string | null;
+  secretBackend: SecretBackend;
   setFlag: (id: string, value: boolean) => void;
   setValue: (id: string, value: string | number) => void;
   setPermission: (id: string, value: boolean) => void;
@@ -31,16 +36,58 @@ function readHash(): string {
   return raw || 'home';
 }
 
+// Serialize secret-store bootstraps so React StrictMode's double effect cannot race
+// a legacy-key migration against the initial read.
+let bootstrapChain: Promise<unknown> = Promise.resolve();
+function enqueueSecretsBootstrap(): Promise<Secrets> {
+  const run = bootstrapChain.then(() => migrateLegacySecrets(takeLegacySecrets()));
+  bootstrapChain = run.catch(() => undefined);
+  return run;
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error && err.message ? err.message : 'unknown error';
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [data, dispatch] = useReducer(reducer, undefined, loadData);
+  const [secretsReady, setSecretsReady] = useState(false);
+  const [secretError, setSecretError] = useState<string | null>(null);
+  const [secretBackend] = useState<SecretBackend>(() => activeSecretBackend());
   const [route, setRoute] = useState<string>(() => readHash());
   const routeRef = useRef(route);
   routeRef.current = route;
 
-  // persist
+  // Load BYOK keys from secure storage once on launch (migrating any Phase 1 keys out of localStorage).
   useEffect(() => {
-    saveData(data);
+    let active = true;
+    enqueueSecretsBootstrap()
+      .then((secrets) => {
+        if (!active) return;
+        dispatch({ type: 'HYDRATE_SECRETS', secrets });
+        setSecretError(null);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setSecretError(`API keys secure storage se load nahi hui: ${errorText(err)}. Brain me key dobara save karo.`);
+        dispatch({ type: 'HYDRATE_SECRETS', secrets: emptySecrets() });
+      })
+      .finally(() => {
+        if (active) setSecretsReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Debounced persistence (streaming replies update state on every token). saveData never writes keys.
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  useEffect(() => {
+    const timer = window.setTimeout(() => saveData(data), 120);
+    return () => window.clearTimeout(timer);
   }, [data]);
+  useEffect(() => () => saveData(dataRef.current), []);
 
   // apply theme tokens whenever they change
   useEffect(() => {
@@ -77,10 +124,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (typeof window !== 'undefined' && window.history.length > 1) {
       window.history.back();
     } else {
-      const fallback = routeRef.current.includes('/') ? 'home' : 'home';
-      navigate(fallback, { replace: true });
+      navigate('home', { replace: true });
     }
   }, [navigate]);
+
+  const setSecret = useCallback(async (provider: ProviderId, value: string) => {
+    const clean = value.trim();
+    try {
+      await saveSecret(provider, clean);
+      dispatch({ type: 'SET_SECRET', provider, value: clean });
+      setSecretError(null);
+    } catch (err) {
+      const message = `Key save nahi ho payi: ${errorText(err)}`;
+      setSecretError(message);
+      throw new Error(message);
+    }
+  }, []);
+
+  const resetAll = useCallback(() => {
+    void clearSecrets().catch((err) => setSecretError(`Purani keys clear nahi hui: ${errorText(err)}`));
+    dispatch({ type: 'RESET_ALL' });
+  }, []);
 
   const value = useMemo<AppContextValue>(() => {
     const tab: TabId = route.startsWith('settings')
@@ -98,14 +162,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       back,
       tab,
       setSetting: (key, val) => dispatch({ type: 'SET_SETTING', key, value: val } as AppAction),
-      setSecret: (provider, val) => dispatch({ type: 'SET_SECRET', provider, value: val }),
+      setSecret,
+      secretsReady,
+      secretError,
+      secretBackend,
       setFlag: (id, val) => dispatch({ type: 'SET_FLAG', id, value: val }),
       setValue: (id, val) => dispatch({ type: 'SET_VALUE', id, value: val }),
       setPermission: (id, val) => dispatch({ type: 'SET_PERMISSION', id, value: val }),
       setAgent: (id, val) => dispatch({ type: 'SET_AGENT', id, value: val }),
-      resetAll: () => dispatch({ type: 'RESET_ALL' }),
+      resetAll,
     };
-  }, [data, route, navigate, back]);
+  }, [data, route, navigate, back, setSecret, secretsReady, secretError, secretBackend, resetAll]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

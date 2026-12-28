@@ -27,7 +27,7 @@ export const GROUPS: { id: GroupId; label: string; hint: string }[] = [
 export const PAGES: PageMeta[] = [
   // Vani
   { id: 'personal', title: 'Personal', sub: 'Naam, mood aur Vani kaise baat kare', icon: User, group: 'vani', custom: true, keywords: 'name mood nickname greeting' },
-  { id: 'brain', title: 'Brain & Providers', sub: 'BYOK keys: Gemini, Groq, OpenRouter', icon: BrainCircuit, group: 'vani', custom: true, keywords: 'api key gemini groq openrouter model temperature byok provider' },
+  { id: 'brain', title: 'Brain & Providers', sub: 'BYOK keys + models: Gemini, Groq, OpenRouter', icon: BrainCircuit, group: 'vani', custom: true, keywords: 'api key gemini groq openrouter model temperature byok provider' },
   { id: 'voice', title: 'Voice Engine', sub: 'Speech rate, pitch, barge-in, wake word', icon: Volume2, group: 'vani', custom: true, keywords: 'tts speech rate pitch wake word continuous barge echo bluetooth mic' },
   { id: 'memory', title: 'Memory', sub: 'Jo baatein Vani yaad rakhti hai', icon: Database, group: 'vani', custom: true, keywords: 'yaadein memories notes remember' },
   { id: 'agents', title: 'Sub-agents', sub: '16 specialist helpers on/off karo', icon: Wand2, group: 'vani', custom: true, keywords: 'agents subagents coding study search research music weather phone' },
@@ -127,10 +127,10 @@ export const PAGE_ROWS: Record<string, SimpleRowSpec[]> = {
     { kind: 'toggle', id: 'study.quizMe', title: 'Quiz me', sub: 'Session ke end me 3 sawaal', def: true },
   ],
   privacy: [
-    { kind: 'info', title: 'Local-first', body: 'Phase 1 me koi network request nahi hoti. Chat history, memory aur API keys sirf is browser/WebView ke localStorage me hain. Phase 2 me keys native secure storage me shift hongi.' },
+    { kind: 'info', title: 'Local-first + BYOK', body: 'Chats, yaadein aur settings sirf is phone par rehte hain. Jab tum message bhejte ho, wahi text tumhari API key ke saath chune hue provider (Gemini, Groq ya OpenRouter) ko jaata hai. Keys Android Keystore me AES-256-GCM se encrypted rehti hain, backup me by default nahi jaati, aur app me koi hardcoded key nahi hai. Koi analytics ya crash-report server nahi hai.' },
     { kind: 'toggle', id: 'privacy.saveHistory', title: 'Chat history save karo', sub: 'Off karne par nayi baatein save nahi hongi', def: true },
     { kind: 'toggle', id: 'privacy.saveMemory', title: 'Memory save karo', sub: 'Vani jo yaad rakhti hai', def: true },
-    { kind: 'toggle', id: 'privacy.crashReports', title: 'Anonymous crash reports', sub: 'Phase 1 me hamesha off', def: false },
+    { kind: 'toggle', id: 'privacy.crashReports', title: 'Anonymous crash reports', sub: 'Abhi hamesha off — koi report nahi bhejta', def: false },
     { kind: 'toggle', id: 'privacy.personalised', title: 'Personalised suggestions', sub: 'Tumhare naam aur mood ke hisaab se', def: true },
     { kind: 'action', id: 'clear-chats', title: 'Saari chats delete karo', sub: 'History poori tarah saaf', tone: 'danger' },
     { kind: 'action', id: 'clear-memory', title: 'Saari memory delete karo', sub: 'Vani sab bhool jayegi', tone: 'danger' },

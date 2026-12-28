@@ -10,6 +10,9 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Register the local Capacitor plugins before the bridge is created in super.onCreate().
+        registerPlugin(VaniHttpPlugin.class);
+        registerPlugin(VaniSecurePlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         if (this.bridge != null && this.bridge.getWebView() != null) {

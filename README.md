@@ -1,25 +1,45 @@
 # Vani — Voice AI Assistant
 
 Clean-room Android app (`com.akashtyagi.vani`) built with **React 19 + TypeScript + Vite + Tailwind CSS v4 + Capacitor 9**.
-Vani is voice-first, works in Hinglish, and is **BYOK** (bring your own key): you add your own Gemini, Groq or OpenRouter key in Settings → Brain. No keys are hardcoded or shipped.
+Vani is voice-first, works in Hinglish, and is **BYOK** (bring your own key): you add your own Gemini, Groq or OpenRouter key in Settings → Brain. No keys are hardcoded, bundled or shipped.
 
-> Status: **Phase 1 (UI-first) complete** — every screen, the design system, navigation, 10 themes and 8 orb styles are live with local/demo state. Real AI calls, microphone capture and tool execution arrive in Phase 2+.
+> Status: **Phase 2 (BYOK AI) complete** — real streaming AI chat through a native Android HTTP bridge, secure Android Keystore key storage, provider/model picker, error + retry/stop handling, backup that excludes keys by default. Voice I/O and tool execution arrive in Phase 3+.
 
-## Phase 1 features
+## Phase 2 features (new in `0.2.0`)
+
+- **Real AI chat** — Gemini, Groq and OpenRouter clients in `src/lib/ai/`:
+  - SSE streaming for all three providers with tokens rendered live in the chat bubble; clean non-streaming fallback if a stream carries no SSE data, and plain-JSON responses on a streaming request are handled transparently.
+  - System prompt keeps Vani honest about its current abilities (chat only, no fake device control), uses your name, mood tone and saved memories, and replies in the user's language/style.
+  - Multi-turn history with consecutive same-role merging and leading assistant turn trimming; failed/pending replies are never sent back to the model.
+- **Native Android HTTP bridge (`VaniHttpPlugin.java`)** — requests go through Android `HttpURLConnection`, not the WebView fetch stack, so there is no CORS:
+  - `request()` one-shot calls and `stream()` line-by-line streaming emitted as `httpEvent` events; `abort()` disconnects an active stream so Stop works mid-flight.
+  - Timeouts (15s connect, 30s request / 90s stream), 4 MB body cap, HTTPS-only by manifest (`usesCleartextTraffic="false"`).
+- **Clear error handling** — friendly Hinglish messages for missing key, 401/403 invalid key, 402 credits, 429 rate limit (with `Retry-After`), 5xx server, 404/400 bad model, Gemini safety blocks, timeouts, offline/network failures, empty replies and aborts. Provider error bodies are compacted and long tokens redacted.
+- **Chat controls** — send, live typing indicator, Stop (keeps partial text, marks "Rok diya"), "Dobara koshish karo" on errors, regenerate, copy, "Suno" TTS, auto-speak option, provider + model chip that opens a model picker sheet (provider switch with saved-key status, curated model list, custom model ID).
+- **Secure key storage (`VaniSecurePlugin.java` + `src/lib/secrets.ts`)**:
+  - Android Keystore AES-256-GCM key (alias `vani.secrets.v1`, non-exportable, hardware-backed where available); only random IV + ciphertext are kept in app-private storage. No `androidx.security` dependency.
+  - API keys are never written to `vani.app.v1` (the app state blob) or any backup. Phase 1 keys stored in `localStorage` are captured on load and migrated into secure storage once, then removed from persisted state.
+  - Browser preview / jsdom tests use a separate fallback vault (`vani.secrets.v1`); Android builds always select the Keystore driver.
+- **Brain & Providers** — per-provider model (curated chips + custom ID, remembered per provider), real live connection test (sends a tiny "Reply with OK" request), masked saved keys, delete key, temperature, auto-speak, store-status pill (Keystore vs dev fallback) and storage explanation.
+- **Onboarding** — "Test & save" performs a real connectivity check before saving; "Bina test ke save karo" saves without testing; errors are shown clearly.
+- **Backup & Restore** — export excludes API keys by default (opt-in toggle with a plain-text warning); import sends any included keys straight to secure storage and updates the app state without them.
+- **Persistence** — debounced save (120 ms) with a flush on unmount; hydration settles any reply that was mid-stream when the app closed.
+
+## Phase 1 features (still included)
 
 - **Splash + 5-step onboarding**: name, BYOK provider/key (skippable), permissions, reliability guides, done.
-- **Home**: greeting, animated orb that reacts to `idle / listening / thinking / speaking / connecting / error`, mood picker, quick prompts, transcript peek, input dock.
-- **Chat**: multiple conversations, history sheet, local demo reply engine, copy, browser TTS ("Suno"), regenerate, clear chat, suggestions. Clearly labelled demo until a key is wired.
+- **Home**: greeting, animated orb that reacts to `idle / listening / thinking / speaking / connecting / error`, mood picker, quick prompts, transcript peek, input dock (quick prompts jump into Chat and get a real reply).
+- **Chat**: multiple conversations, history sheet, clear chat, suggestions, TTS "Suno".
 - **Play**: Chess (vs simple bot), Snake, Ludo, Carrom + 7 tools (Terminal, Market Watch, Browser, Study, Images, Code Lab, PC Relay) as UI scaffolds with local demo content.
 - **Settings — 21 pages in 4 groups** with search:
   - You: Personal, Voice, Appearance, Memory, Permissions
-  - Brain: Brain / API keys (Gemini, Groq, OpenRouter with key-format hints + masking), Agents (18 switches), Connectors
+  - Brain: Brain & Providers, Agents (18 switches), Connectors
   - Experience: Triggers, Accessibility, Battery, App Lock, Screen Lock, SOS, Study, Shortcuts, Decision Log
-  - Data: Backup & Restore (JSON export/import, keys excluded by default), Experimental "Secret Settings" (passcode: `vani`), About
+  - Data: Backup & Restore, Experimental "Secret Settings" (passcode: `vani`), About
 - **10 original themes**: `midnight, obsidian, abyss, ember, rosewood, nocturne, aurora, cherry, frost, daybreak` (8 dark + 2 light — `frost` and `daybreak` — all via CSS variables).
 - **8 original orb styles**: Nebula Core, Quantum Rings, Prism Shard, Pulse Reactor, Particle Swarm, Neural Mesh, Solar Flare, Aurora Veil — pure canvas 2D, theme-aware, reduced-motion aware.
 - **Design system** in `src/index.css`: tokens for all themes, `.card`, `.list`, `.btn`, `.input`, `.sheet`, `.bottom-nav`, `.topbar`, toggles, sliders, chips, safe-area handling.
-- **State**: React context + reducer + localStorage (`vani.app.v1`), strict sanitisation on load and on backup import. Keys stay on-device in localStorage for now; Phase 2 moves them to native secure storage.
+- **State**: React context + reducer + localStorage (`vani.app.v1`), strict sanitisation on load and on backup import. Secrets live outside this blob in the secure store.
 
 ## Tech stack
 
@@ -27,7 +47,9 @@ Vani is voice-first, works in Hinglish, and is **BYOK** (bring your own key): yo
 | --- | --- |
 | UI | React 19, TypeScript 7, Tailwind CSS v4, lucide-react icons |
 | Fonts | Space Grotesk Variable, JetBrains Mono (bundled via Fontsource) |
-| Build | Vite 8, Vitest 5 + jsdom (40 tests) |
+| Build | Vite 8, Vitest 5 + jsdom (88 tests) |
+| AI | Native `fetch` on web, `VaniHttp` Capacitor plugin on Android; SSE streaming + JSON fallback |
+| Secrets | `VaniSecure` Capacitor plugin → Android Keystore AES-256-GCM; localStorage dev fallback only |
 | Shell | Capacitor 9 (`@capacitor/core`, `@capacitor/android`) |
 | Android | minSdk 26, compile/targetSdk 37, AGP 9.4.1, Gradle 9.8.2, JDK 21 |
 
@@ -37,24 +59,47 @@ Vani is voice-first, works in Hinglish, and is **BYOK** (bring your own key): yo
 src/
   App.tsx, main.tsx        shell, boot splash, router, bottom nav
   index.css                design system + 10 theme token blocks
-  lib/                     themes.ts, orbs.ts, moods.ts, backup.ts
+  lib/
+    themes.ts, orbs.ts, moods.ts, backup.ts
+    native.ts              Capacitor plugin proxies (VaniHttp, VaniSecure) + isNativeAndroid()
+    secrets.ts             secure key store drivers, legacy migration, load/save/clear
+    ai/
+      catalog.ts           providers, labels, curated model catalog, resolveModel
+      errors.ts            AiError codes + Hinglish messages, status mapping, redaction
+      transport.ts         HttpTransport interface; native + fetch transports
+      providers.ts         request builders + response/error/safety parsers
+      client.ts            streamChat() + testConnection()
   store/                   state.ts (types, defaults, reducer, sanitise), AppStore.tsx
-  ui/                      Orb, Waveform, kit primitives, BottomNav
+  ui/                      Orb, Waveform, kit primitives, BottomNav, ModelPicker
   screens/                 Splash, Onboarding, Home, Chat, Play, play/Games, tools/Tools
   screens/settings/        registry, Page shell, custom pages, GenericPage, hub
-tests/                     app.test.ts (logic), app.dom.test.tsx (jsdom UI smoke)
+tests/                     app.test.ts, ai.test.ts, secrets.test.ts, app.dom.test.tsx
 assets/logo.svg            master mark (drives web + Android icons)
 scripts/                   gen-web-icons.mjs, build-android-local.sh
 android/                   Capacitor Android project (committed, minus generated files)
+  app/src/main/java/com/akashtyagi/vani/
+    MainActivity.java      registers local plugins before the bridge starts
+    VaniHttpPlugin.java    native HTTP request/stream/abort bridge
+    VaniSecurePlugin.java  Android Keystore AES-256-GCM secret store
 .github/workflows/android.yml
 ```
+
+## Security model (API keys)
+
+- **No hardcoded keys** — the repo contains only test placeholders; nothing ships in the APK.
+- **Keys stay on-device** — stored via `VaniSecure` in Android Keystore (AES-256-GCM, random IV per write). They are never part of `vani.app.v1`, never logged, and never included in backups unless the user explicitly enables "API keys bhi include karo" for export.
+- **Migration** — Phase 1 stored keys in localStorage; on first launch the old blob is cleaned immediately and those keys are moved into the secure store (existing secure values win).
+- **Transport** — keys are sent only in request headers to the selected provider (`x-goog-api-key` for Gemini, `Authorization: Bearer` for Groq/OpenRouter), never in URLs. Android clears on-device backup (`allowBackup="false"`) and blocks cleartext HTTP.
+- **Browser preview only** — `pnpm dev` and jsdom tests use an isolated `vani.secrets.v1` vault as a stand-in; the Android build always picks the Keystore driver.
+- **Never commit** keystores, `keystore.env`, `*.p12`, `*.jks`, `.env` files or exported backups containing keys. `.gitignore` already excludes them.
 
 ## Commands
 
 ```bash
 pnpm install
-pnpm dev            # local dev server
-pnpm test           # 40 unit + jsdom smoke tests
+pnpm dev            # local dev server (browser fallback transport + vault)
+pnpm typecheck      # tsc --noEmit
+pnpm test           # 88 unit + jsdom tests with mocked network
 pnpm build          # tsc --noEmit && vite build
 pnpm build:android  # web build + cap sync + signed release APK -> artifacts/
 ```
@@ -65,7 +110,7 @@ pnpm build:android  # web build + cap sync + signed release APK -> artifacts/
 
 The permanent release keystore lives **outside** the repo at `~/.vani-keystore/vani-release.p12` (alias `vani`, PKCS12). Never commit `*.p12`, `*.jks`, `keystore.env` or `vani-keystore.b64`.
 
-To let GitHub Actions sign releases with the same key, create the repo and add four secrets (via `gh` or Repo → Settings → Secrets and variables → Actions):
+To let GitHub Actions sign releases with the same key, add four repo secrets (via `gh` or Repo → Settings → Secrets and variables → Actions):
 
 ```bash
 gh secret set VANI_KEYSTORE_BASE64   < ~/.vani-keystore/vani-keystore.b64
@@ -79,17 +124,26 @@ If the keystore secret is missing, CI still builds and uploads an APK using the 
 
 The workflow lives in `.github/workflows/android.yml`:
 - **PRs**: tests + build + artifact.
-- **Push to `main` / tag `v*`**: tests + build + signed APK + GitHub Release `v<package.json version>` with APK and `.sha256`.
+- **Push to `main` / tag `v*` / manual dispatch**: tests + build + signed APK + GitHub Release `v<package.json version>` with APK and `.sha256`.
 - Version is single-sourced from `package.json` (`VANI_VERSION_NAME`), `versionCode = semver×10000 + GITHUB_RUN_NUMBER % 10000`.
+
+## Testing
+
+`pnpm test` runs 88 tests with no real network access:
+
+- `tests/ai.test.ts` — request builders for all three providers, SSE + JSON parsing, in-stream errors, safety blocks, error-status mapping, web transport (chunk splitting, timeouts, aborts, Retry-After), native transport against a fake `VaniHttp` plugin (events, errors, abort), `streamChat` streaming/fallback/missing-key flows, and `testConnection`.
+- `tests/secrets.test.ts` — web and native drivers, failure wrapping, legacy key migration without overwriting newer keys.
+- `tests/app.test.ts` — themes, orbs, reducer (including streaming reply lifecycle), hydration/migration (`settings.model` → per-provider models, interrupted replies), persistence never writes keys, backup rules, settings registry.
+- `tests/app.dom.test.tsx` — jsdom smoke tests with mocked `fetch`: onboarding, navigation, live streaming reply, no-key CTA, 429 error + retry, Stop with partial text, Brain live test + secure save + model switch, backup import into secure storage, all 21 settings pages and game/tool routes.
 
 ## Clean-room
 
-Vani is an original app. The UI code, design tokens, themes, copy, orb renderers, strings and icons are written from scratch. No code, assets, strings or branding from any other app are included. The app never includes API keys and makes no network request in Phase 1.
+Vani is an original app. The UI code, design tokens, themes, copy, orb renderers, strings and icons are written from scratch. No code, assets, strings or branding from any other app are included. The app never includes API keys; network requests happen only when the user sends a chat message or taps a connection test, and go only to the provider they selected.
 
 ## Roadmap
 
-- **Phase 1 (done):** full UI shell, design system, themes, orbs, navigation, local state, tests, Android build, CI/CD.
-- **Phase 2:** real BYOK AI in Chat (Gemini, Groq, OpenRouter) through a secure in-app HTTP bridge so keys never touch untrusted code; streaming responses; provider/model picker; error & rate-limit handling; transcript memory.
-- **Phase 3:** voice — native speech recognition, waveform, TTS voices, wake/trigger flows, permission prompts; optional on-device fallbacks.
+- **Phase 1 (done, `v0.1.0`):** full UI shell, design system, themes, orbs, navigation, local state, tests, Android build, CI/CD.
+- **Phase 2 (done, `v0.2.0`):** real BYOK AI in Chat (Gemini, Groq, OpenRouter) through a native Android HTTP bridge; SSE streaming + fallback; provider/model picker with custom IDs; stop/retry/copy/Suno; clear error & rate-limit handling; Android Keystore secret storage + legacy migration; backup defaults; unit/UI tests.
+- **Phase 3:** voice — native speech recognition, waveform, native TTS voices, wake/trigger flows, permission prompts; optional on-device fallbacks.
 - **Phase 4:** tools & skills — wire agents and tools (reminders, weather, study, code, PC relay), decision log, and real system integrations.
-- **Phase 5:** polish, accessibility audit, release hardening (app lock, secure storage, Play Store listing).
+- **Phase 5:** polish, accessibility audit, release hardening (app lock, native permission deep-links), Play Store listing.

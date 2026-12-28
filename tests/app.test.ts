@@ -1,19 +1,36 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { defaultModel } from '../src/lib/ai/catalog';
 import { THEMES, THEME_IDS, getTheme, isThemeId } from '../src/lib/themes';
 import { ORB_STYLES, ORB_STYLE_IDS, ORB_STATE_ENERGY, ORB_STATE_LABEL, getOrbStyle, isOrbStyleId, type OrbState } from '../src/lib/orbs';
 import { AGENTS, MOODS } from '../src/lib/moods';
 import {
-  DEFAULT_FLAGS, DEFAULT_SETTINGS, DEFAULT_VALUES, PROVIDERS, STORAGE_KEY, createInitialData, dummyReply, keyLooksValid,
-  makeId, maskKey, reducer, sanitizeHydrated, type AppData,
+  DEFAULT_FLAGS, DEFAULT_SETTINGS, DEFAULT_VALUES, PROVIDERS, STORAGE_KEY, STATE_VERSION, createInitialData, dummyReply, keyLooksValid,
+  loadData, makeId, maskKey, reducer, sanitizeHydrated, saveData, takeLegacySecrets, type AppData,
 } from '../src/store/state';
 import { buildBackup, parseBackup } from '../src/lib/backup';
 import { PAGES, PAGE_ROWS, GENERIC_PAGES, GROUPS, type SimpleRowSpec } from '../src/screens/settings/registry';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(resolve(here, '../src/index.css'), 'utf8');
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function fakeStorage(): Storage {
+  const map = new Map<string, string>();
+  return {
+    get length() { return map.size; },
+    clear: () => map.clear(),
+    getItem: (key: string) => (map.has(key) ? map.get(key)! : null),
+    key: (index: number) => Array.from(map.keys())[index] ?? null,
+    removeItem: (key: string) => { map.delete(key); },
+    setItem: (key: string, value: string) => { map.set(key, String(value)); },
+  } as Storage;
+}
 
 describe('themes', () => {
   it('ships exactly 10 themes with unique ids', () => {
@@ -156,6 +173,45 @@ describe('state reducer', () => {
     expect(s.memories).toEqual([]);
   });
 
+  it('runs the streaming reply lifecycle: begin, append, end, truncate, hydrate secrets', () => {
+    let s: AppData = createInitialData();
+    expect(s.settings.models).toEqual({ gemini: '', groq: '', openrouter: '' });
+    expect(defaultModel(s.settings.provider)).toBe('gemini-2.5-flash');
+    s = reducer(s, { type: 'NEW_CONVERSATION', id: 'c1', now: 1000 });
+    s = reducer(s, { type: 'ADD_MESSAGE', conversationId: 'c1', message: { id: 'u1', role: 'user', text: 'hi', ts: 1001 } });
+    s = reducer(s, {
+      type: 'BEGIN_REPLY', conversationId: 'c1',
+      message: { id: 'a1', role: 'vani', text: '', ts: 1002, provider: 'groq', model: 'llama-3.3-70b-versatile', pending: true },
+    });
+    let last = s.conversations[0].messages[s.conversations[0].messages.length - 1];
+    expect(last.role).toBe('vani');
+    expect(last.pending).toBe(true);
+    expect(last.provider).toBe('groq');
+    s = reducer(s, { type: 'APPEND_REPLY', conversationId: 'c1', messageId: 'a1', delta: 'Hel' });
+    s = reducer(s, { type: 'APPEND_REPLY', conversationId: 'c1', messageId: 'a1', delta: 'lo' });
+    s = reducer(s, { type: 'APPEND_REPLY', conversationId: 'c1', messageId: 'missing', delta: 'x' });
+    last = s.conversations[0].messages[1];
+    expect(last.text).toBe('Hello');
+    expect(last.pending).toBe(true);
+    s = reducer(s, { type: 'END_REPLY', conversationId: 'c1', messageId: 'a1', patch: { stopped: true } });
+    last = s.conversations[0].messages[1];
+    expect(last.pending).toBe(false);
+    expect(last.stopped).toBe(true);
+    expect(last.text).toBe('Hello');
+
+    s = reducer(s, {
+      type: 'HYDRATE_SECRETS', secrets: { gemini: 'AIzaTestHydratedKey0001', groq: '', openrouter: 'sk-or-v1-test-hydrate' },
+    });
+    expect(s.secrets).toEqual({ gemini: 'AIzaTestHydratedKey0001', groq: '', openrouter: 'sk-or-v1-test-hydrate' });
+    s = reducer(s, { type: 'HYDRATE_SECRETS', secrets: { gemini: '', groq: '', openrouter: '' } });
+    expect(s.secrets).toEqual({ gemini: '', groq: '', openrouter: '' });
+
+    s = reducer(s, { type: 'TRUNCATE_AFTER_LAST_USER', conversationId: 'c1' });
+    expect(s.conversations[0].messages.map((m) => m.id)).toEqual(['u1']);
+    const untouched = reducer(s, { type: 'TRUNCATE_AFTER_LAST_USER', conversationId: 'nope' });
+    expect(untouched.conversations[0].messages).toHaveLength(1);
+  });
+
   it('unlocks and locks secret settings, and resets everything', () => {
     let s = reducer(createInitialData(), { type: 'UNLOCK_SECRET' });
     expect(s.secretUnlocked).toBe(true);
@@ -222,6 +278,104 @@ describe('hydration & safety', () => {
   it('returns fresh defaults for garbage input', () => {
     expect(sanitizeHydrated(null as unknown as Partial<AppData>).onboardingDone).toBe(false);
     expect(sanitizeHydrated({} as Partial<AppData>).settings.theme).toBe('midnight');
+  });
+
+  it('migrates the legacy single settings.model into per-provider models', () => {
+    const legacy = {
+      settings: { ...DEFAULT_SETTINGS, provider: 'groq', model: '  custom/groq-model  ' },
+    } as unknown as Partial<AppData>;
+    const s = sanitizeHydrated(legacy);
+    expect(s.settings.provider).toBe('groq');
+    expect(s.settings.models).toEqual({ gemini: '', groq: 'custom/groq-model', openrouter: '' });
+    expect('model' in (s.settings as unknown as Record<string, unknown>)).toBe(false);
+    expect(s.version).toBe(STATE_VERSION);
+
+    const explicit = {
+      settings: {
+        ...DEFAULT_SETTINGS, provider: 'groq', model: 'legacy-ignored',
+        models: { gemini: '  gemini-custom  ', groq: 'g'.repeat(300), openrouter: 42 },
+      },
+    } as unknown as Partial<AppData>;
+    const s2 = sanitizeHydrated(explicit);
+    expect(s2.settings.models.gemini).toBe('gemini-custom');
+    expect(s2.settings.models.groq.length).toBe(160);
+    expect(s2.settings.models.openrouter).toBe('');
+    // Legacy field only fills the blank active provider.
+    const s3 = sanitizeHydrated({
+      settings: { ...DEFAULT_SETTINGS, provider: 'gemini', model: 'legacy-gem', models: { gemini: 'kept-gem' } },
+    } as unknown as Partial<AppData>);
+    expect(s3.settings.models.gemini).toBe('kept-gem');
+  });
+
+  it('settles replies that were mid-stream when the app closed and drops malformed messages', () => {
+    const data = createInitialData();
+    data.conversations = [
+      {
+        id: 'c1', title: 'Half done', createdAt: 1, updatedAt: 2,
+        messages: [
+          { id: 'u1', role: 'user', text: 'question', ts: 1 },
+          { id: 'a1', role: 'vani', text: 'partial answer', ts: 2, pending: true, provider: 'groq', model: 'm' },
+        ],
+      },
+      {
+        id: 'c2', title: 'No text yet', createdAt: 1, updatedAt: 2,
+        messages: [
+          { id: 'u2', role: 'user', text: 'hello', ts: 1 },
+          { id: 'a2', role: 'vani', text: '', ts: 2, pending: true, provider: 'gemini', model: 'gemini-2.5-flash' },
+          { id: 'bad-role', role: 'system', text: 'nope', ts: 3 } as unknown as (typeof data.conversations)[0]['messages'][0],
+          { role: 'user', text: 'no id', ts: 4 } as unknown as (typeof data.conversations)[0]['messages'][0],
+        ],
+      },
+    ];
+    data.activeConversationId = 'c2';
+    const s = sanitizeHydrated(JSON.parse(JSON.stringify(data)) as Partial<AppData>);
+    const a1 = s.conversations[0].messages[1];
+    expect(a1.pending).toBe(false);
+    expect(a1.text).toBe('partial answer');
+    expect(a1.stopped).toBe(true);
+    expect(a1.error).toBeUndefined();
+    expect(s.conversations[1].messages.map((m) => m.id)).toEqual(['u2', 'a2']);
+    const a2 = s.conversations[1].messages[1];
+    expect(a2.pending).toBe(false);
+    expect(a2.errorCode).toBe('interrupted');
+    expect(a2.error).toBeTruthy();
+  });
+
+  it('never persists API keys and hands legacy localStorage keys to the migration stash', () => {
+    const storage = fakeStorage();
+    vi.stubGlobal('localStorage', storage);
+    takeLegacySecrets();
+
+    const legacy = createInitialData();
+    legacy.settings = { ...legacy.settings, provider: 'groq' };
+    legacy.secrets = { gemini: 'AIzaLegacySavedKey00001', groq: 'gsk_legacy_saved_key_0001', openrouter: '' };
+    storage.setItem(STORAGE_KEY, JSON.stringify(legacy));
+
+    const loaded = loadData();
+    expect(loaded.secrets).toEqual({ gemini: '', groq: '', openrouter: '' });
+    expect(loaded.settings.provider).toBe('groq');
+    expect(takeLegacySecrets()).toEqual({
+      gemini: 'AIzaLegacySavedKey00001', groq: 'gsk_legacy_saved_key_0001', openrouter: '',
+    });
+    expect(takeLegacySecrets()).toBeNull();
+
+    // Saving strips any in-memory secrets and writes the new state version.
+    const dirty: AppData = {
+      ...createInitialData(),
+      secrets: { gemini: 'AIzaDirtyStateKey000001', groq: 'gsk_dirty_state_key_0001', openrouter: 'sk-or-v1-dirty-key-0001' },
+    };
+    saveData(dirty);
+    const raw = storage.getItem(STORAGE_KEY)!;
+    expect(raw).not.toContain('AIzaDirtyStateKey000001');
+    expect(raw).not.toContain('gsk_dirty_state_key_0001');
+    expect(raw).not.toContain('sk-or-v1-dirty-key-0001');
+    const saved = JSON.parse(raw) as AppData;
+    expect(saved.secrets).toEqual({ gemini: '', groq: '', openrouter: '' });
+    expect(saved.version).toBe(2);
+
+    // A second load of cleaned state has nothing to migrate.
+    loadData();
+    expect(takeLegacySecrets()).toBeNull();
   });
 });
 

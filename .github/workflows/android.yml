@@ -157,21 +157,31 @@ jobs:
           TAG="${RELEASE_TAG:?missing release tag}"
           TITLE="Vani v${VANI_VERSION_NAME}"
           NOTES=$(cat <<EOF
-          ## Vani v${VANI_VERSION_NAME} — Phase 1 (UI-first)
+          ## Vani v${VANI_VERSION_NAME} — Phase 2 (BYOK AI)
 
-          Vani is a clean-room voice-first AI assistant for Android (\`com.akashtyagi.vani\`).
+          Vani is a clean-room voice-first AI assistant for Android (\`com.akashtyagi.vani\`). Is release me Vani asli AI se jud gayi hai — tumhari apni API key ke saath.
 
-          ### Is release me kya hai
-          - **Poora UI shell:** splash, 5-step onboarding, Home (orb + moods + quick prompts), Chat (history, dummy replies, copy, browser TTS "Suno"), Play (Chess, Snake, Ludo, Carrom) aur 7 tools (Terminal, Market Watch, Browser, Study, Images, Code Lab, PC Relay).
-          - **10 original themes** aur **8 animated orb styles** (canvas 2D, har state pe react karte hain).
-          - **21 settings pages** with search, BYOK key inputs (Gemini / Groq / OpenRouter), memory, agents, backup/restore JSON aur passcode-locked Secret Settings.
-          - **Local-first:** sab kuch localStorage me; Phase 1 me koi network call nahi, koi hardcoded API key nahi.
+          ### Is release me kya naya hai
+          - **Live AI chat (BYOK):** Gemini, Groq aur OpenRouter ke liye real streaming replies — SSE tokens chat bubble me live aate hain. Non-streaming fallback bhi hai.
+          - **Native Android HTTP bridge (\`VaniHttp\`):** requests WebView ke bajaye Android \`HttpURLConnection\` se jaati hain, isliye koi CORS dikkat nahi. Timeout, 401/403 (galat key), 402 (credits), 429 (rate limit + Retry-After), 5xx, offline aur empty reply ke liye saaf Hinglish errors.
+          - **Chat controls:** reply ke beech me Stop (adhoora text rehta hai), error par "Dobara koshish karo" / regenerate, copy, "Suno" TTS, provider + model chip se picker sheet (har provider ke models + custom model ID).
+          - **Secure key storage (\`VaniSecure\`):** API keys Android Keystore ke AES-256-GCM key se encrypt hokar app-private storage me rehti hain (Keystore se key export nahi hoti). App state / localStorage me keys kabhi save nahi hoti; Phase 1 ki keys pehle launch par automatically migrate ho jaati hain. Browser preview/tests ke liye alag dev fallback vault hai.
+          - **Brain & Providers:** per-provider model (curated chips + custom ID), real "Live test karo" / "Connection test", masked saved keys, key delete, temperature aur auto-speak.
+          - **Onboarding:** "Test & save" ab provider ko real request bhej kar key verify karta hai, saath me "Bina test ke save karo" option.
+          - **Backup:** export me API keys by default nahi jaati; import par aayi keys seedha secure storage me jaati hain, app state me nahi.
+          - **Baaki sab waisa hi:** 10 themes, 8 orb styles, Play (Chess, Snake, Ludo, Carrom), 7 tools, 21 settings pages, passcode-locked Secret Settings.
+
+          ### Privacy & safety
+          - App me koi hardcoded API key nahi hai; key sirf chune hue provider ke request header me jaati hai (URL me nahi).
+          - \`allowBackup=false\` + backup export me keys off by default — keys accidental cloud/file backup me nahi jaati.
+          - Chat / yaadein / settings phone par local rehte hain; sirf chat text provider ko jaata hai.
 
           ### Install
           1. APK download karo aur install karo (unknown sources allow karna padega).
-          2. SHA-256 checksum \`$APK_NAME.sha256\` se verify kar sakte ho.
+          2. App kholo → Onboarding me Gemini / Groq / OpenRouter ki apni key daalo, ya Settings → Brain & Providers me baad me.
+          3. SHA-256 checksum \`$APK_NAME.sha256\` se verify kar sakte ho.
 
-          **Agla phase:** real BYOK AI calls, voice input/waveform, aur tools/skills wiring.
+          **Agla phase:** real voice — mic capture, speech-to-text, native TTS aur waveform.
           EOF
           )
           if gh release view "$TAG" >/dev/null 2>&1; then

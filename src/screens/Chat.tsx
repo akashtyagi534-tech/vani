@@ -1,26 +1,51 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, Copy, History, MessageSquarePlus, RotateCcw, Sparkles, Square, Trash2, Volume2, X,
+  ArrowUp, Check, ChevronDown, Copy, History, KeyRound, MessageSquarePlus, RotateCcw, Sparkles, Square, Trash2,
+  TriangleAlert, Volume2, X,
 } from 'lucide-react';
 import { useApp } from '../store/AppStore';
 import { Sheet } from '../ui/kit';
-import { dummyReply, makeId } from '../store/state';
+import { ModelPickerSheet } from '../ui/ModelPicker';
+import { makeId, type ChatMessage } from '../store/state';
+import { PROVIDER_LABELS, resolveModel, type ProviderId } from '../lib/ai/catalog';
+import { streamChat, type ChatTurn } from '../lib/ai/client';
+import { buildSystemPrompt } from '../lib/ai/providers';
+import { missingKeyError, toAiError } from '../lib/ai/errors';
+import { getMood } from '../lib/moods';
 
 const SUGGESTIONS = [
   'Aaj ka plan banao',
   'Ek chhoti si kahani sunao',
-  'Mujhe yaad dilao',
+  'Mujhe ek idea do',
   'Mausam kaisa hai?',
 ];
 
+/** History sent to the model: real user turns and completed assistant answers only. */
+function toTurns(messages: ChatMessage[]): ChatTurn[] {
+  return messages
+    .filter((m) => m.text.trim().length > 0 && !(m.role === 'vani' && (m.error || m.pending)))
+    .map((m) => ({ role: m.role, text: m.text }));
+}
+
+function ttsAvailable(): boolean {
+  return typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
+}
+
 export function ChatScreen() {
-  const { data, dispatch, navigate } = useApp();
+  const { data, dispatch, navigate, secretsReady } = useApp();
+  const { settings, secrets } = data;
   const [draft, setDraft] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
+  const [modelOpen, setModelOpen] = useState(false);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [pendingReply, setPendingReply] = useState(false);
+  const [ttsNotice, setTtsNotice] = useState('');
+  const [streamingConvId, setStreamingConvId] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const streamRef = useRef<{ convId: string; msgId: string } | null>(null);
+  const attemptedRef = useRef<Set<string>>(new Set());
+  const noticeTimer = useRef<number | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const active = useMemo(
@@ -29,38 +54,167 @@ export function ChatScreen() {
   );
   const messages = active?.messages ?? [];
   const last = messages[messages.length - 1];
-  const waiting = last?.role === 'user';
   const activeId = active?.id ?? null;
   const lastId = last?.id ?? null;
   const lastRole = last?.role ?? null;
-  const lastText = last?.text ?? '';
+  const waiting = last?.role === 'vani' && last.pending === true;
+  const anyStreaming = streamingConvId !== null;
+  const provider = settings.provider;
+  const resolvedModel = resolveModel(settings.models, provider);
+  const activeKey = (secrets[provider] ?? '').trim();
 
-  // Local dummy reply: when the newest message is from the user, answer after a short pause.
-  useEffect(() => {
-    if (!activeId || lastRole !== 'user' || !lastId) {
-      setPendingReply(false);
+  const flashTtsNotice = (text: string) => {
+    setTtsNotice(text);
+    if (noticeTimer.current) window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setTtsNotice(''), 3200);
+  };
+
+  const stopSpeaking = () => {
+    if (ttsAvailable()) speechSynthesis.cancel();
+    setSpeakingId(null);
+  };
+
+  const speakStart = (id: string, text: string) => {
+    if (!ttsAvailable()) {
+      flashTtsNotice('Is device par browser TTS available nahi hai — native awaaz agle phase me aayegi.');
       return;
     }
-    setPendingReply(true);
-    const convId = activeId;
-    const timer = window.setTimeout(() => {
-      setPendingReply(false);
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'hi-IN';
+      u.rate = settings.ttsRate;
+      u.pitch = settings.pitch;
+      u.onend = () => setSpeakingId((cur) => (cur === id ? null : cur));
+      u.onerror = () => setSpeakingId((cur) => (cur === id ? null : cur));
+      speechSynthesis.speak(u);
+      setSpeakingId(id);
+    } catch {
+      flashTtsNotice('Awaaz shuru nahi ho payi is device par.');
+    }
+  };
+
+  const speak = (id: string, text: string) => {
+    if (speakingId === id) {
+      stopSpeaking();
+      return;
+    }
+    speakStart(id, text);
+  };
+
+  /**
+   * Kick off one real AI reply for the latest user message. Tokens stream straight into the
+   * reducer via APPEND_REPLY so the bubble fills in live and survives tab switches.
+   */
+  const startReply = (convId: string, history: ChatTurn[], userMsgId: string) => {
+    attemptedRef.current.add(userMsgId);
+    const model = resolveModel(settings.models, provider);
+    const key = activeKey;
+    const assistantId = makeId('msg');
+    dispatch({
+      type: 'BEGIN_REPLY',
+      conversationId: convId,
+      message: { id: assistantId, role: 'vani', text: '', ts: Date.now(), provider, model, pending: true },
+    });
+
+    if (!key) {
+      const err = missingKeyError(PROVIDER_LABELS[provider]);
       dispatch({
-        type: 'ADD_MESSAGE',
+        type: 'END_REPLY',
         conversationId: convId,
-        message: { id: makeId('msg'), role: 'vani', text: dummyReply(lastText), ts: Date.now() },
+        messageId: assistantId,
+        patch: { pending: false, errorCode: err.code, error: err.message },
       });
-    }, 950);
-    return () => window.clearTimeout(timer);
-  }, [activeId, lastId, lastRole, lastText, dispatch]);
+      return;
+    }
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    streamRef.current = { convId, msgId: assistantId };
+    setStreamingConvId(convId);
+    const system = buildSystemPrompt({
+      userName: settings.userName,
+      memories: data.memories.map((m) => m.text),
+      moodHint: getMood(settings.mood).hint,
+    });
+    const autoSpeak = settings.autoSpeak;
+
+    void streamChat({
+      provider,
+      key,
+      model,
+      messages: history,
+      system,
+      temperature: settings.temperature,
+      signal: controller.signal,
+      onDelta: (delta) => {
+        if (controller.signal.aborted) return;
+        dispatch({ type: 'APPEND_REPLY', conversationId: convId, messageId: assistantId, delta });
+      },
+    })
+      .then(({ text }) => {
+        if (abortRef.current === controller) abortRef.current = null;
+        if (streamRef.current?.msgId === assistantId) {
+          streamRef.current = null;
+          setStreamingConvId((cur) => (cur === convId ? null : cur));
+        }
+        if (controller.signal.aborted) {
+          dispatch({
+            type: 'END_REPLY',
+            conversationId: convId,
+            messageId: assistantId,
+            patch: { pending: false, stopped: true },
+          });
+          return;
+        }
+        dispatch({ type: 'END_REPLY', conversationId: convId, messageId: assistantId, patch: { pending: false } });
+        if (autoSpeak && text.trim() && ttsAvailable()) speakStart(assistantId, text);
+      })
+      .catch((err: unknown) => {
+        if (abortRef.current === controller) abortRef.current = null;
+        if (streamRef.current?.msgId === assistantId) {
+          streamRef.current = null;
+          setStreamingConvId((cur) => (cur === convId ? null : cur));
+        }
+        const aiErr = toAiError(err, PROVIDER_LABELS[provider]);
+        if (aiErr.code === 'aborted') {
+          dispatch({
+            type: 'END_REPLY',
+            conversationId: convId,
+            messageId: assistantId,
+            patch: { pending: false, stopped: true },
+          });
+        } else {
+          dispatch({
+            type: 'END_REPLY',
+            conversationId: convId,
+            messageId: assistantId,
+            patch: { pending: false, errorCode: aiErr.code, error: aiErr.message },
+          });
+        }
+      });
+  };
+
+  // Auto-answer when the newest message in the active chat is an unanswered user turn
+  // (new send, quick prompt from Home, or a chat left half-done when the app closed).
+  useEffect(() => {
+    if (!secretsReady || anyStreaming) return;
+    if (!active || !activeId || !lastId || lastRole !== 'user') return;
+    if (attemptedRef.current.has(lastId)) return;
+    if (streamRef.current) return;
+    startReply(activeId, toTurns(active.messages), lastId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [secretsReady, anyStreaming, activeId, lastId, lastRole]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages.length, pendingReply]);
+  }, [messages.length, last?.text, waiting]);
 
   useEffect(() => {
     return () => {
-      if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+      abortRef.current?.abort();
+      if (ttsAvailable()) speechSynthesis.cancel();
+      if (noticeTimer.current) window.clearTimeout(noticeTimer.current);
     };
   }, []);
 
@@ -73,39 +227,29 @@ export function ChatScreen() {
 
   const send = (text?: string) => {
     const value = (text ?? draft).trim();
-    if (!value || waiting) return;
+    if (!value || waiting || anyStreaming) return;
     const convId = ensureConversation();
+    const msgId = makeId('msg');
     dispatch({
       type: 'ADD_MESSAGE',
       conversationId: convId,
-      message: { id: makeId('msg'), role: 'user', text: value, ts: Date.now() },
+      message: { id: msgId, role: 'user', text: value, ts: Date.now() },
     });
     setDraft('');
   };
 
+  const stop = () => {
+    abortRef.current?.abort();
+    stopSpeaking();
+  };
+
   const newChat = () => {
+    abortRef.current?.abort();
+    stopSpeaking();
     const id = makeId('conv');
     dispatch({ type: 'NEW_CONVERSATION', id, now: Date.now() });
     setHistoryOpen(false);
     setDraft('');
-  };
-
-  const speak = (id: string, text: string) => {
-    if (typeof speechSynthesis === 'undefined') return;
-    if (speakingId === id) {
-      speechSynthesis.cancel();
-      setSpeakingId(null);
-      return;
-    }
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'hi-IN';
-    u.rate = data.settings.ttsRate;
-    u.pitch = data.settings.pitch;
-    u.onend = () => setSpeakingId((cur) => (cur === id ? null : cur));
-    u.onerror = () => setSpeakingId((cur) => (cur === id ? null : cur));
-    speechSynthesis.speak(u);
-    setSpeakingId(id);
   };
 
   const copy = async (id: string, text: string) => {
@@ -118,25 +262,32 @@ export function ChatScreen() {
     }
   };
 
+  /** Remove the trailing answer (or failed placeholder) and ask again for the last user turn. */
   const regenerate = () => {
-    if (!active) return;
-    const kept = [...active.messages];
-    while (kept.length && kept[kept.length - 1].role === 'vani') kept.pop();
-    const lastUser = [...kept].reverse().find((m) => m.role === 'user');
-    if (!lastUser) return;
-    // Remove the last exchange; the reply effect will generate a fresh local answer.
-    const withoutLastUser = kept.slice(0, -1);
-    const convId = active.id;
-    dispatch({ type: 'CLEAR_CONVERSATION', id: convId });
-    for (const m of withoutLastUser) dispatch({ type: 'ADD_MESSAGE', conversationId: convId, message: m });
-    dispatch({
-      type: 'ADD_MESSAGE',
-      conversationId: convId,
-      message: { ...lastUser, id: `${lastUser.id}-r${Date.now().toString(36)}`, ts: Date.now() },
-    });
+    if (!active || !activeId || waiting || anyStreaming) return;
+    const all = active.messages;
+    let lastUserIdx = -1;
+    for (let i = all.length - 1; i >= 0; i -= 1) {
+      if (all[i].role === 'user') {
+        lastUserIdx = i;
+        break;
+      }
+    }
+    if (lastUserIdx < 0) return;
+    const kept = all.slice(0, lastUserIdx + 1);
+    const lastUser = kept[kept.length - 1];
+    stopSpeaking();
+    attemptedRef.current.delete(lastUser.id);
+    dispatch({ type: 'TRUNCATE_AFTER_LAST_USER', conversationId: activeId });
+    startReply(activeId, toTurns(kept), lastUser.id);
   };
 
-  const composerDisabled = waiting || pendingReply;
+  const clearActive = () => {
+    if (!active) return;
+    if (streamingConvId === active.id) abortRef.current?.abort();
+    dispatch({ type: 'CLEAR_CONVERSATION', id: active.id });
+    setClearOpen(false);
+  };
 
   return (
     <div className="screen screen-with-nav flex flex-col" style={{ paddingBottom: 'calc(var(--nav-h) + var(--safe-bottom) + 92px)' }}>
@@ -161,13 +312,47 @@ export function ChatScreen() {
         )}
       </header>
 
+      {/* active provider + model selector */}
+      <button
+        type="button"
+        className="chip mb-2"
+        style={{ display: 'flex', width: '100%', justifyContent: 'space-between', cursor: 'pointer', gap: 8 }}
+        onClick={() => setModelOpen(true)}
+        aria-label="Provider aur model chuno"
+      >
+        <span className="flex items-center gap-2 min-w-0">
+          <Sparkles size={14} className="accent shrink-0" />
+          <span className="truncate font-semibold">{PROVIDER_LABELS[provider]}</span>
+          <span className="truncate font-mono text-[0.7rem] muted">{resolvedModel}</span>
+        </span>
+        <span className="flex items-center gap-1.5 shrink-0">
+          {activeKey ? (
+            <span className="pill pill-ok" style={{ padding: '1px 7px', fontSize: '0.62rem' }}>
+              <Check size={11} /> Key
+            </span>
+          ) : (
+            <span className="pill" style={{ padding: '1px 7px', fontSize: '0.62rem', color: 'var(--danger)' }}>
+              <KeyRound size={11} /> No key
+            </span>
+          )}
+          <ChevronDown size={15} className="muted" />
+        </span>
+      </button>
+
       {messages.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center text-center px-4 py-10">
           <div className="w-16 h-16 rounded-2xl grid place-items-center mb-4" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
             <Sparkles size={28} />
           </div>
           <h2 className="h2">Kya poochna hai?</h2>
-          <p className="sub mt-1.5 max-w-[30ch]">Likho ya bol do. Filhaal demo replies chal rahe hain — Settings → Brain me key daal do to asli jawab aayenge.</p>
+          <p className="sub mt-1.5 max-w-[32ch]">
+            Likho — jawab seedha tumhari {PROVIDER_LABELS[provider]} key se aayega. Key sirf is phone ki secure storage me rehti hai.
+          </p>
+          {!activeKey && (
+            <button type="button" className="btn btn-primary mt-4" onClick={() => navigate('settings/brain')}>
+              <KeyRound size={16} /> API key daalo
+            </button>
+          )}
           <div className="flex flex-wrap justify-center gap-2 mt-5">
             {SUGGESTIONS.map((s) => (
               <button key={s} type="button" className="chip" onClick={() => send(s)}>{s}</button>
@@ -177,63 +362,141 @@ export function ChatScreen() {
       ) : (
         <div className="flex flex-col gap-3 pt-1 flex-1">
           {messages.map((m) => {
-            const isUser = m.role === 'user';
+            const isLast = m.id === lastId;
+            if (m.role === 'user') {
+              return (
+                <div key={m.id} className="flex flex-col items-end">
+                  <div
+                    className="max-w-[84%] px-3.5 py-2.5 text-[0.92rem] leading-relaxed"
+                    style={{ background: 'var(--accent)', color: 'var(--accent-ink)', borderRadius: '18px 18px 6px 18px', fontWeight: 500 }}
+                  >
+                    <span style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{m.text}</span>
+                  </div>
+                </div>
+              );
+            }
+
+            const pending = Boolean(m.pending);
+            const hasText = m.text.length > 0;
+            const failed = Boolean(m.error) && !hasText;
+            const stoppedEmpty = !hasText && !m.error && Boolean(m.stopped);
+
+            if (failed) {
+              return (
+                <div key={m.id} className="flex flex-col items-start">
+                  <div
+                    className="max-w-[88%] px-3.5 py-2.5 text-[0.88rem] leading-relaxed"
+                    role="alert"
+                    style={{
+                      background: 'color-mix(in srgb, var(--danger) 9%, var(--surface))',
+                      border: '1px solid color-mix(in srgb, var(--danger) 45%, var(--border))',
+                      borderRadius: '18px 18px 18px 6px',
+                    }}
+                  >
+                    <div className="flex items-start gap-2">
+                      <TriangleAlert size={15} style={{ color: 'var(--danger)', flex: 'none', marginTop: 2 }} />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[0.86rem]">Jawab nahi aa paya</div>
+                        <p className="mt-0.5" style={{ color: 'var(--text)' }}>{m.error}</p>
+                      </div>
+                    </div>
+                    {isLast && !waiting && (
+                      <div className="flex flex-wrap gap-2 mt-2.5">
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={regenerate}
+                          disabled={anyStreaming}
+                        >
+                          <RotateCcw size={13} /> Dobara koshish karo
+                        </button>
+                        {m.errorCode === 'missing_key' && (
+                          <button type="button" className="btn btn-sm btn-primary" onClick={() => navigate('settings/brain')}>
+                            <KeyRound size={13} /> API key daalo
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            }
+
+            if (stoppedEmpty) {
+              return (
+                <div key={m.id} className="flex flex-col items-start">
+                  <div
+                    className="max-w-[86%] px-3.5 py-2.5 text-[0.88rem]"
+                    style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '18px 18px 18px 6px', color: 'var(--muted)' }}
+                  >
+                    Reply rok diya.
+                    {isLast && (
+                      <button type="button" className="btn btn-ghost btn-sm ml-2" style={{ height: 28, padding: '0 8px' }} onClick={regenerate} disabled={anyStreaming}>
+                        <RotateCcw size={13} /> Dobara bolo
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            }
+
             return (
-              <div key={m.id} className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}>
+              <div key={m.id} className="flex flex-col items-start">
                 <div
                   className="max-w-[84%] px-3.5 py-2.5 text-[0.92rem] leading-relaxed"
-                  style={
-                    isUser
-                      ? { background: 'var(--accent)', color: 'var(--accent-ink)', borderRadius: '18px 18px 6px 18px', fontWeight: 500 }
-                      : { background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: '18px 18px 18px 6px' }
-                  }
+                  style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: '18px 18px 18px 6px' }}
                 >
-                  {!isUser && (
-                    <div className="mono-label mb-1" style={{ color: 'var(--accent)' }}>VANI</div>
+                  <div className="mono-label mb-1" style={{ color: 'var(--accent)' }}>VANI</div>
+                  {!hasText && pending ? (
+                    <div className="flex items-center gap-1.5 py-1" aria-label="Vani likh rahi hai">
+                      {[0, 1, 2].map((i) => (
+                        <span key={i} className="w-1.5 h-1.5 rounded-full pulse" style={{ background: 'var(--accent)', animationDelay: `${i * 0.18}s` }} />
+                      ))}
+                    </div>
+                  ) : (
+                    <span className={pending ? 'caret' : undefined} style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{m.text}</span>
                   )}
-                  <span style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{m.text}</span>
                 </div>
-                {!isUser && (
-                  <div className="flex items-center gap-1 mt-1.5 pl-1">
+                {!pending && hasText && (
+                  <div className="flex items-center gap-1 mt-1.5 pl-1 flex-wrap">
                     <button type="button" className="btn btn-ghost btn-sm" style={{ height: 30, padding: '0 9px' }} onClick={() => copy(m.id, m.text)}>
                       <Copy size={13} /> {copiedId === m.id ? 'Copied' : 'Copy'}
                     </button>
                     <button type="button" className="btn btn-ghost btn-sm" style={{ height: 30, padding: '0 9px' }} onClick={() => speak(m.id, m.text)}>
                       {speakingId === m.id ? <Square size={12} /> : <Volume2 size={13} />} {speakingId === m.id ? 'Stop' : 'Suno'}
                     </button>
+                    {m.stopped && <span className="tiny ml-1">Rok diya</span>}
+                    {m.provider && (
+                      <span className="tiny font-mono ml-auto" style={{ fontSize: '0.64rem' }}>{m.provider} · {m.model}</span>
+                    )}
                   </div>
                 )}
               </div>
             );
           })}
 
-          {waiting && (
-            <div className="flex flex-col items-start">
-              <div className="px-4 py-3 flex items-center gap-1.5" style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '18px 18px 18px 6px' }}>
-                <span className="mono-label mr-1" style={{ color: 'var(--accent)' }}>VANI</span>
-                {[0, 1, 2].map((i) => (
-                  <span key={i} className="w-1.5 h-1.5 rounded-full pulse" style={{ background: 'var(--accent)', animationDelay: `${i * 0.18}s` }} />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {!waiting && last?.role === 'vani' && (
+          {!waiting && last?.role === 'vani' && !last.error && (
             <div className="flex items-center gap-1 pl-1">
-              <button type="button" className="btn btn-ghost btn-sm" style={{ height: 30, padding: '0 9px' }} onClick={regenerate}>
+              <button type="button" className="btn btn-ghost btn-sm" style={{ height: 30, padding: '0 9px' }} onClick={regenerate} disabled={anyStreaming}>
                 <RotateCcw size={13} /> Dobara bolo
               </button>
             </div>
           )}
 
-          {!waiting && last?.role === 'vani' && (
+          {!waiting && last?.role === 'vani' && !last.error && (
             <div className="flex flex-wrap gap-2 mt-1">
               {SUGGESTIONS.slice(0, 3).map((s) => (
-                <button key={s} type="button" className="chip" onClick={() => send(s)}>{s}</button>
+                <button key={s} type="button" className="chip" onClick={() => send(s)} disabled={anyStreaming}>{s}</button>
               ))}
             </div>
           )}
           <div ref={bottomRef} />
+        </div>
+      )}
+
+      {ttsNotice && (
+        <div className="fixed left-0 right-0 z-30 flex justify-center px-4 pointer-events-none" style={{ bottom: 'calc(var(--nav-h) + var(--safe-bottom) + 78px)' }}>
+          <span className="pill text-center" style={{ background: 'var(--surface-2)' }}>{ttsNotice}</span>
         </div>
       )}
 
@@ -248,28 +511,42 @@ export function ChatScreen() {
             <input
               className="flex-1 bg-transparent outline-none px-2.5 text-[0.94rem] min-w-0"
               style={{ color: 'var(--text)', height: 40, border: 0 }}
-              placeholder={waiting ? 'Vani likh rahi hai…' : 'Message likho…'}
+              placeholder={waiting ? 'Vani likh rahi hai…' : anyStreaming ? 'Doosri chat me reply chal raha hai…' : 'Message likho…'}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               aria-label="Message"
               enterKeyHint="send"
             />
-            <button
-              type="submit"
-              disabled={!draft.trim() || composerDisabled}
-              className="w-10 h-10 rounded-xl grid place-items-center shrink-0"
-              style={{
-                background: draft.trim() && !composerDisabled ? 'var(--accent)' : 'var(--surface-3)',
-                color: draft.trim() && !composerDisabled ? 'var(--accent-ink)' : 'var(--faint)',
-                border: 0, cursor: 'pointer',
-              }}
-              aria-label="Send"
-            >
-              <ArrowUp size={19} />
-            </button>
+            {waiting ? (
+              <button
+                type="button"
+                onClick={stop}
+                className="w-10 h-10 rounded-xl grid place-items-center shrink-0"
+                style={{ background: 'var(--surface-3)', color: 'var(--text)', border: '1px solid var(--border-strong)', cursor: 'pointer' }}
+                aria-label="Reply rok do"
+              >
+                <Square size={14} fill="currentColor" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!draft.trim() || anyStreaming}
+                className="w-10 h-10 rounded-xl grid place-items-center shrink-0"
+                style={{
+                  background: draft.trim() && !anyStreaming ? 'var(--accent)' : 'var(--surface-3)',
+                  color: draft.trim() && !anyStreaming ? 'var(--accent-ink)' : 'var(--faint)',
+                  border: 0, cursor: 'pointer',
+                }}
+                aria-label="Send"
+              >
+                <ArrowUp size={19} />
+              </button>
+            )}
           </div>
         </div>
       </form>
+
+      <ModelPickerSheet open={modelOpen} onClose={() => setModelOpen(false)} />
 
       {/* history sheet */}
       <Sheet open={historyOpen} onClose={() => setHistoryOpen(false)} title="Purani baatein">
@@ -286,7 +563,10 @@ export function ChatScreen() {
               >
                 <div className="flex-1 min-w-0">
                   <div className="text-[0.9rem] font-semibold truncate">{c.title || 'Nayi baat'}</div>
-                  <div className="tiny">{c.messages.length} messages · {new Date(c.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</div>
+                  <div className="tiny">
+                    {c.messages.length} messages · {new Date(c.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                    {streamingConvId === c.id ? ' · likh rahi hai…' : ''}
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -305,7 +585,7 @@ export function ChatScreen() {
           <MessageSquarePlus size={17} /> Nayi baat shuru karo
         </button>
         <button type="button" className="btn btn-ghost btn-block mt-2" onClick={() => { setHistoryOpen(false); navigate('settings/brain'); }}>
-          API key setup karo → Settings → Brain
+          API key aur model setup karo → Settings → Brain
         </button>
       </Sheet>
 
@@ -313,14 +593,7 @@ export function ChatScreen() {
         <p className="sub">Is chat ke saare messages hat jayenge. Doosri chats waisi hi rahengi.</p>
         <div className="flex gap-2 mt-4">
           <button type="button" className="btn flex-1" onClick={() => setClearOpen(false)}>Rehne do</button>
-          <button
-            type="button"
-            className="btn btn-danger flex-1"
-            onClick={() => {
-              if (active) dispatch({ type: 'CLEAR_CONVERSATION', id: active.id });
-              setClearOpen(false);
-            }}
-          >
+          <button type="button" className="btn btn-danger flex-1" onClick={clearActive}>
             <Trash2 size={16} /> Clear karo
           </button>
         </div>
@@ -328,3 +601,5 @@ export function ChatScreen() {
     </div>
   );
 }
+
+export type { ProviderId };

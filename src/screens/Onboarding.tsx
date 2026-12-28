@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Accessibility, AlarmClock, BatteryCharging, Bell, Bluetooth, BrainCircuit, Camera, Check, ChevronRight,
   Eye, EyeOff, Image as ImageIcon, KeyRound, Layers, ListChecks, MapPin, MessageCircle, MessageSquare, Mic,
@@ -7,6 +7,9 @@ import {
 import { useApp } from '../store/AppStore';
 import { Logo, Sheet, Toggle } from '../ui/kit';
 import { PROVIDERS, keyLooksValid, type ProviderId } from '../store/state';
+import { resolveModel } from '../lib/ai/catalog';
+import { testConnection } from '../lib/ai/client';
+import { toAiError } from '../lib/ai/errors';
 
 const CAPABILITIES = [
   { icon: AlarmClock, label: 'Alarms' },
@@ -69,10 +72,11 @@ export function Onboarding() {
   const [key, setKey] = useState(data.secrets[provider] ?? '');
   const [showKey, setShowKey] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [tested, setTested] = useState(false);
   const [testError, setTestError] = useState('');
   const [guide, setGuide] = useState<(typeof RELIABILITY)[number] | null>(null);
-  const timer = useRef<number | null>(null);
+  const alive = useRef(true);
 
   const steps = useMemo(
     () => [
@@ -93,10 +97,30 @@ export function Onboarding() {
     setKey(data.secrets[id] ?? '');
     setTested(false);
     setTestError('');
-    if (timer.current) window.clearTimeout(timer.current);
   };
 
-  const testAndSave = () => {
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  /** Save the key into secure storage and make this provider active. Returns true on success. */
+  const persistKey = async (): Promise<boolean> => {
+    const trimmed = key.trim();
+    try {
+      await setSecret(provider, trimmed);
+      setSetting('provider', provider);
+      return true;
+    } catch (err) {
+      setTested(false);
+      setTestError(err instanceof Error ? err.message : 'Key save nahi ho payi.');
+      return false;
+    }
+  };
+
+  const testAndSave = async () => {
     setTestError('');
     if (!keyLooksValid(provider, key)) {
       setTested(false);
@@ -104,13 +128,31 @@ export function Onboarding() {
       return;
     }
     setTesting(true);
-    if (timer.current) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      setTesting(false);
-      setTested(true);
-      setSetting('provider', provider);
-      setSecret(provider, key.trim());
-    }, 650);
+    try {
+      await testConnection({ provider, key: key.trim(), model: resolveModel(data.settings.models, provider) });
+      if (!alive.current) return;
+      const saved = await persistKey();
+      if (!alive.current) return;
+      if (saved) setTested(true);
+    } catch (err) {
+      if (!alive.current) return;
+      setTested(false);
+      setTestError(toAiError(err, providerMeta.name).message);
+    } finally {
+      if (alive.current) setTesting(false);
+    }
+  };
+
+  const saveWithoutTest = async () => {
+    setTestError('');
+    if (!key.trim()) return;
+    setSaving(true);
+    try {
+      const saved = await persistKey();
+      if (alive.current && saved) setTested(true);
+    } finally {
+      if (alive.current) setSaving(false);
+    }
   };
 
   const pasteFromClipboard = async () => {
@@ -265,13 +307,21 @@ export function Onboarding() {
                   </p>
                 )}
                 <div className="flex gap-2 mt-3">
-                  <button type="button" className="btn btn-sm" onClick={pasteFromClipboard}>Paste</button>
-                  <button type="button" className="btn btn-sm btn-primary flex-1" onClick={testAndSave} disabled={testing || !key.trim()}>
-                    {testing ? 'Check ho rahi hai…' : tested ? 'Saved' : 'Test & save'}
+                  <button type="button" className="btn btn-sm" onClick={pasteFromClipboard} disabled={testing || saving}>Paste</button>
+                  <button type="button" className="btn btn-sm btn-primary flex-1" onClick={() => { void testAndSave(); }} disabled={testing || saving || !key.trim()}>
+                    {testing ? 'Provider se check ho raha hai…' : tested ? 'Tested & saved' : 'Test & save'}
                   </button>
                 </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm w-full mt-2"
+                  onClick={() => { void saveWithoutTest(); }}
+                  disabled={testing || saving || !key.trim() || tested}
+                >
+                  {saving ? 'Save ho rahi hai…' : tested ? 'Key saved hai' : 'Bina test ke save karo'}
+                </button>
                 <p className="tiny mt-2.5">
-                  Key kahan se milegi? {providerMeta.name} ke console se — free tier me bhi milti hai. Baad me Settings → Brain se badal sakte ho.
+                  Test me Vani provider ko ek chhota sa "OK" reply maangti hai. Key kahan se milegi? {providerMeta.name} ke console se — free tier me bhi milti hai. Baad me Settings → Brain se badal sakte ho.
                 </p>
               </div>
 
@@ -353,7 +403,7 @@ export function Onboarding() {
                   );
                 })}
               </div>
-              <p className="tiny mt-3">Abhi demo switches hain — asli system settings Phase 2 me Android bridge se judengi.</p>
+              <p className="tiny mt-3">Abhi ye switches app ke andar yaad rehte hain — asli system settings ka bridge agle update me aayega.</p>
 
               <div className="flex gap-2 mt-5">
                 <button type="button" className="btn btn-ghost" onClick={prev}>Peeche</button>
@@ -415,7 +465,7 @@ export function Onboarding() {
             }}>
               <ShieldCheck size={17} /> Demo me ON kar do
             </button>
-            <p className="tiny mt-3">Phase 2 me ye seedha phone ki settings kholengi. Tab tak toggle se demo kar sakte ho.</p>
+            <p className="tiny mt-3">Agle update me ye seedha phone ki settings kholengi. Tab tak toggle se demo kar sakte ho.</p>
           </>
         )}
       </Sheet>

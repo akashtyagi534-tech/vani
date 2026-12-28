@@ -268,7 +268,7 @@ export function ConnectorsPage() {
 /* ─────────────────────────── Backup & Restore ─────────────────────────── */
 
 export function BackupPage() {
-  const { data, dispatch, resetAll } = useApp();
+  const { data, dispatch, resetAll, setSecret, secretBackend } = useApp();
   const [includeKeys, setIncludeKeys] = useState(false);
   const [importText, setImportText] = useState('');
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad' | 'info'; text: string } | null>(null);
@@ -319,15 +319,41 @@ export function BackupPage() {
     reader.readAsText(file);
   };
 
-  const importData = () => {
+  const importData = async () => {
     const result = parseBackup(importText);
     if (!result.ok) {
       setMsg({ tone: 'bad', text: result.error });
       return;
     }
-    dispatch({ type: 'HYDRATE', data: result.data });
+    const importedSecrets = result.data.secrets;
+    // HYDRATE must never put keys into app state from the file — they go straight to secure storage.
+    dispatch({ type: 'HYDRATE', data: { ...result.data, secrets: data.secrets } });
+    let restoredKeys = 0;
+    let failedKeys = 0;
+    for (const p of ['gemini', 'groq', 'openrouter'] as const) {
+      const value = (importedSecrets[p] ?? '').trim();
+      if (!value) continue;
+      try {
+        await setSecret(p, value);
+        restoredKeys += 1;
+      } catch {
+        failedKeys += 1;
+      }
+    }
     setImportText('');
-    setMsg({ tone: 'ok', text: 'Backup restore ho gaya. Settings aur chats wapas aa gaye.' });
+    if (failedKeys > 0) {
+      setMsg({
+        tone: 'bad',
+        text: `Settings aur chats restore ho gaye, par ${failedKeys} API key secure storage me save nahi hui. Brain me dobara daalo.`,
+      });
+    } else if (restoredKeys > 0) {
+      setMsg({
+        tone: 'ok',
+        text: `Backup restore ho gaya. Settings, chats aur ${restoredKeys} API key secure storage me wapas aa gaye.`,
+      });
+    } else {
+      setMsg({ tone: 'ok', text: 'Backup restore ho gaya. Settings aur chats wapas aa gaye. Saved API keys waise hi rahi.' });
+    }
   };
 
   return (
@@ -357,7 +383,9 @@ export function BackupPage() {
           <button type="button" className="btn flex-1" onClick={copyJson}><Copy size={16} /> Copy JSON</button>
         </div>
         <p className="tiny mt-2 px-1">
-          Backup me chats, yaadein, settings, flags aur {includeKeys ? 'API keys' : 'khali keys'} shamil hain. File ko safe jagah rakho.
+          Backup me chats, yaadein, settings, flags aur {includeKeys ? 'plain-text API keys' : 'khali keys'} shamil hain. Keys normally{' '}
+          {secretBackend === 'android-keystore' ? 'Android Keystore me encrypted' : 'alag vault me'} rehti hain aur is backup me by default nahi aati.
+          {includeKeys ? ' Include ON hai — file ko password manager jaisi safe jagah rakho.' : ' File ko safe jagah rakho.'}
         </p>
       </Section>
 
@@ -387,7 +415,7 @@ export function BackupPage() {
             spellCheck={false}
             aria-label="Backup JSON"
           />
-          <button type="button" className="btn btn-primary btn-block mt-3" onClick={importData} disabled={!importText.trim()}>
+          <button type="button" className="btn btn-primary btn-block mt-3" onClick={() => { void importData(); }} disabled={!importText.trim()}>
             <Upload size={17} /> Import karo (purana data replace hoga)
           </button>
         </div>
@@ -445,13 +473,14 @@ const LICENCES: { name: string; licence: string; note: string }[] = [
   { name: 'JetBrains Mono', licence: 'OFL 1.1', note: 'Monospace typeface' },
 ];
 
-const DONE_PHASE_1 = [
-  'Onboarding: naam, BYOK key, permissions, reliability',
+const DONE_PHASE_2 = [
+  'Onboarding: naam, live BYOK key test, permissions, reliability',
   'Home: 8 canvas orb styles, 6 states, mood, quick prompts',
-  'Chat: history, dummy replies, TTS preview, regenerate',
-  'Play: Chess, Snake, Ludo, Carrom',
-  'Tools: Terminal, Market, Browser, Study, Images, Code Lab, PC Relay',
-  'Settings: 21 pages, 10 themes, fonts, accessibility, backup',
+  'Chat: live streaming replies via Gemini, Groq ya OpenRouter; stop, retry, copy, Suno',
+  'Model picker: har provider ke curated models + custom model ID',
+  'Native Android HTTP bridge: no WebView CORS, clean timeout/429/401 errors',
+  'API keys: Android Keystore (AES-256-GCM) me encrypted, backup me by default nahi',
+  'Play: Chess, Snake, Ludo, Carrom · Tools: 7 utilities · Settings: 21 pages, 10 themes',
 ];
 
 export function AboutPage() {
@@ -470,18 +499,18 @@ export function AboutPage() {
 
       <Section title="Details">
         <div className="list">
-          <InfoRow label="Phase" value="Phase 1 · UI-first" />
+          <InfoRow label="Phase" value="Phase 2 · BYOK AI" />
           <InfoRow label="AI providers" value="Gemini · Groq · OpenRouter" />
-          <InfoRow label="Keys" value="BYOK — never hardcoded" />
-          <InfoRow label="Data" value="Local only (Phase 1)" />
+          <InfoRow label="Keys" value="BYOK · Android Keystore encrypted" />
+          <InfoRow label="Data" value="Local + direct provider calls" />
           <InfoRow label="Platform" value="Android 8.0+ (min SDK 26)" />
         </div>
       </Section>
 
-      <Section title="Phase 1 me kya taiyaar hai">
+      <Section title="Phase 2 me kya taiyaar hai">
         <div className="card">
           <ul className="grid gap-2.5">
-            {DONE_PHASE_1.map((item) => (
+            {DONE_PHASE_2.map((item) => (
               <li key={item} className="flex items-start gap-2.5 text-[0.86rem] leading-snug">
                 <Check size={15} className="ok shrink-0 mt-0.5" />
                 <span>{item}</span>
@@ -493,7 +522,6 @@ export function AboutPage() {
 
       <Section title="Aage kya aayega">
         <div className="list">
-          <InfoRow label="Phase 2" value="Live BYOK streaming chat + secure key storage" />
           <InfoRow label="Phase 3" value="Real voice: mic, STT, native TTS, waveform" />
           <InfoRow label="Phase 4" value="Tools & sub-agents: search, phone control, games voice" />
           <InfoRow label="Phase 5" value="Connectors, Android permissions, release polish" />

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   BrainCircuit, Check, CheckCircle2, Database, Eye, EyeOff, KeyRound, Layers, Mic, Palette, Plus,
   RotateCcw, Save, Sparkles, Trash2, Volume2, WandSparkles,
@@ -12,6 +12,9 @@ import { FONTS, THEMES, getTheme, type FontChoice } from '../../lib/themes';
 import { ORB_STYLES, type OrbState, type OrbStyleId } from '../../lib/orbs';
 import { AGENTS, AGENT_GROUPS, MOODS } from '../../lib/moods';
 import { SettingsPageShell } from './Page';
+import { MODEL_CATALOG, PROVIDER_LABELS, defaultModel, resolveModel } from '../../lib/ai/catalog';
+import { testConnection } from '../../lib/ai/client';
+import { toAiError } from '../../lib/ai/errors';
 
 const TINTS: { hex: string | null; name: string }[] = [
   { hex: null, name: 'Theme default' },
@@ -140,17 +143,27 @@ export function PersonalPage() {
 const PROVIDER_ICON: Record<ProviderId, typeof KeyRound> = { gemini: BrainCircuit, groq: KeyRound, openrouter: Layers };
 
 export function BrainPage() {
-  const { data, setSetting, setSecret } = useApp();
+  const { data, setSetting, setSecret, secretError, secretBackend, secretsReady } = useApp();
   const { settings, secrets } = data;
   const [drafts, setDrafts] = useState<Record<ProviderId, string>>({ gemini: '', groq: '', openrouter: '' });
   const [show, setShow] = useState<Record<ProviderId, boolean>>({ gemini: false, groq: false, openrouter: false });
   const [testing, setTesting] = useState<ProviderId | null>(null);
+  const [saving, setSaving] = useState<ProviderId | null>(null);
   const [status, setStatus] = useState<{ provider: ProviderId; tone: 'ok' | 'bad' | 'info'; text: string } | null>(null);
-  const timers = useRef<number[]>([]);
 
   const savedCount = PROVIDERS.filter((p) => secrets[p.id]).length;
+  const activeMeta = PROVIDERS.find((p) => p.id === settings.provider)!;
+  const activeModel = resolveModel(settings.models, settings.provider);
+  const models = MODEL_CATALOG[settings.provider];
+  const customModel = settings.models[settings.provider] ?? '';
+  const busy = testing !== null || saving !== null;
+  const secureBackend = secretBackend === 'android-keystore';
 
-  const save = (id: ProviderId) => {
+  const setModelFor = (provider: ProviderId, value: string) => {
+    setSetting('models', { ...settings.models, [provider]: value.slice(0, 160) });
+  };
+
+  const save = async (id: ProviderId) => {
     const key = drafts[id].trim();
     if (!key) {
       setStatus({ provider: id, tone: 'bad', text: 'Pehle key paste karo.' });
@@ -160,37 +173,50 @@ export function BrainPage() {
       setStatus({ provider: id, tone: 'bad', text: 'Format theek nahi lag raha — key poori copy hui hai?' });
       return;
     }
-    setSecret(id, key);
-    setDrafts((d) => ({ ...d, [id]: '' }));
-    setStatus({ provider: id, tone: 'ok', text: 'Key is device par save ho gayi.' });
+    setSaving(id);
+    try {
+      await setSecret(id, key);
+      setDrafts((d) => ({ ...d, [id]: '' }));
+      setStatus({ provider: id, tone: 'ok', text: 'Key secure storage me save ho gayi.' });
+    } catch (err) {
+      setStatus({ provider: id, tone: 'bad', text: err instanceof Error ? err.message : 'Key save nahi ho payi.' });
+    } finally {
+      setSaving(null);
+    }
   };
 
-  const test = (id: ProviderId) => {
+  const test = async (id: ProviderId) => {
     const key = (drafts[id].trim() || secrets[id] || '').trim();
-    if (!keyLooksValid(id, key)) {
-      setStatus({ provider: id, tone: 'bad', text: 'Test ke liye pehle valid format ki key daalo.' });
+    if (!key) {
+      setStatus({ provider: id, tone: 'bad', text: 'Test ke liye pehle valid key daalo.' });
       return;
     }
+    if (!keyLooksValid(id, key)) {
+      setStatus({ provider: id, tone: 'bad', text: 'Key ka format theek nahi lag raha.' });
+      return;
+    }
+    const model = resolveModel(settings.models, id);
     setTesting(id);
-    setStatus(null);
-    const t = window.setTimeout(() => {
+    setStatus({ provider: id, tone: 'info', text: `${PROVIDER_LABELS[id]} · ${model} se live test ho raha hai…` });
+    try {
+      const res = await testConnection({ provider: id, key, model });
+      setStatus({ provider: id, tone: 'ok', text: `Connection healthy — ${res.model} ne jawab diya (${res.ms} ms).` });
+    } catch (err) {
+      setStatus({ provider: id, tone: 'bad', text: toAiError(err, PROVIDER_LABELS[id]).message });
+    } finally {
       setTesting(null);
-      setStatus({
-        provider: id,
-        tone: 'info',
-        text: 'Format sahi hai. Live connection test Phase 2 me aayega jab provider wire hoga.',
-      });
-    }, 700);
-    timers.current.push(t);
+    }
   };
 
-  const remove = (id: ProviderId) => {
-    setSecret(id, '');
-    setDrafts((d) => ({ ...d, [id]: '' }));
-    setStatus({ provider: id, tone: 'info', text: 'Key delete ho gayi.' });
+  const remove = async (id: ProviderId) => {
+    try {
+      await setSecret(id, '');
+      setDrafts((d) => ({ ...d, [id]: '' }));
+      setStatus({ provider: id, tone: 'info', text: 'Key secure storage se delete ho gayi.' });
+    } catch (err) {
+      setStatus({ provider: id, tone: 'bad', text: err instanceof Error ? err.message : 'Key delete nahi hui.' });
+    }
   };
-
-  const activeMeta = PROVIDERS.find((p) => p.id === settings.provider)!;
 
   return (
     <SettingsPageShell title="Brain & Providers">
@@ -207,16 +233,21 @@ export function BrainPage() {
             <div className="text-[1.05rem] font-bold leading-tight mt-0.5">{activeMeta.name}</div>
             <p className="tiny mt-1 leading-snug">
               {secrets[settings.provider]
-                ? 'Key saved hai. Phase 2 me yahin se asli streaming replies aayenge.'
-                : 'Abhi koi key saved nahi — Vani dummy replies de rahi hai.'}
+                ? `Key saved hai — Chat me jawab ${activeModel} se aayega.`
+                : 'Abhi koi key saved nahi — Chat me key daalne ka prompt aayega.'}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 mt-3">
+        <div className="flex items-center gap-2 mt-3 flex-wrap">
           <span className="pill pill-accent">BYOK · {savedCount}/{PROVIDERS.length} keys</span>
           <span className="pill">Never hardcoded</span>
+          <span className="pill pill-ok">{secureBackend ? 'Keystore AES-256-GCM' : 'Dev storage fallback'}</span>
         </div>
       </div>
+
+      {secretError && (
+        <p className="text-[0.8rem] danger mt-3 px-1" role="alert">{secretError}</p>
+      )}
 
       <div className="mt-5 flex flex-col gap-3">
         {PROVIDERS.map((p) => {
@@ -224,6 +255,7 @@ export function BrainPage() {
           const saved = secrets[p.id];
           const isActive = settings.provider === p.id;
           const st = status?.provider === p.id ? status : null;
+          const modelForProvider = resolveModel(settings.models, p.id);
           return (
             <div
               key={p.id}
@@ -243,19 +275,40 @@ export function BrainPage() {
                 </div>
                 {!isActive && (
                   <button type="button" className="btn btn-sm" onClick={() => setSetting('provider', p.id)} style={{ height: 32 }}>
-                    Use
+                    Use karo
                   </button>
                 )}
               </div>
 
               {saved ? (
-                <div className="mt-3 flex items-center gap-2 rounded-xl px-3 py-2.5" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
-                  <CheckCircle2 size={16} className="ok" style={{ flex: 'none' }} />
-                  <span className="font-mono text-[0.78rem] flex-1 truncate">{maskKey(saved)}</span>
-                  <button type="button" className="btn btn-ghost btn-sm" style={{ height: 30, padding: '0 8px' }} onClick={() => remove(p.id)}>
-                    <Trash2 size={13} /> Hatao
-                  </button>
-                </div>
+                <>
+                  <div className="mt-3 flex items-center gap-2 rounded-xl px-3 py-2.5" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+                    <CheckCircle2 size={16} className="ok" style={{ flex: 'none' }} />
+                    <span className="font-mono text-[0.78rem] flex-1 truncate">{maskKey(saved)}</span>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ height: 30, padding: '0 8px' }}
+                      onClick={() => { void remove(p.id); }}
+                      disabled={busy}
+                    >
+                      <Trash2 size={13} /> Hatao
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2 mt-2.5">
+                    <span className="tiny flex-1 leading-snug">
+                      {secureBackend ? 'Android Keystore me encrypted' : 'Browser fallback vault me'} · model {modelForProvider}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-sm shrink-0"
+                      onClick={() => { void test(p.id); }}
+                      disabled={busy}
+                    >
+                      {testing === p.id ? 'Test ho raha…' : 'Connection test'}
+                    </button>
+                  </div>
+                </>
               ) : (
                 <>
                   <div className="relative mt-3">
@@ -281,26 +334,21 @@ export function BrainPage() {
                   </div>
                   <p className="tiny mt-2">{p.keyHint}</p>
                   <div className="flex gap-2 mt-3">
-                    <button type="button" className="btn btn-sm btn-primary flex-1" onClick={() => save(p.id)}>
-                      <Save size={14} /> Save karo
+                    <button type="button" className="btn btn-sm btn-primary flex-1" onClick={() => { void save(p.id); }} disabled={busy}>
+                      <Save size={14} /> {saving === p.id ? 'Save ho rahi…' : 'Save karo'}
                     </button>
-                    <button type="button" className="btn btn-sm flex-1" onClick={() => test(p.id)} disabled={testing !== null}>
-                      {testing === p.id ? 'Test ho raha…' : 'Test karo'}
+                    <button type="button" className="btn btn-sm flex-1" onClick={() => { void test(p.id); }} disabled={busy}>
+                      {testing === p.id ? 'Test ho raha…' : 'Live test karo'}
                     </button>
                   </div>
+                  <p className="tiny mt-2">Live test key ko provider ko bhej kar chhota sa jawab maangta hai — key save tabhi hoti hai jab tum Save dabao.</p>
                 </>
               )}
 
               {st && (
-                <p className={`text-[0.8rem] mt-2.5 ${st.tone === 'ok' ? 'ok' : st.tone === 'bad' ? 'danger' : 'accent'}`}>
+                <p className={`text-[0.8rem] mt-2.5 ${st.tone === 'ok' ? 'ok' : st.tone === 'bad' ? 'danger' : 'accent'}`} role="status">
                   {st.text}
                 </p>
-              )}
-
-              {saved && (
-                <button type="button" className="btn btn-ghost btn-sm mt-2" style={{ height: 30, padding: '0 8px' }} onClick={() => test(p.id)} disabled={testing !== null}>
-                  {testing === p.id ? 'Test ho raha…' : 'Connection test (format check)'}
-                </button>
               )}
             </div>
           );
@@ -310,17 +358,56 @@ export function BrainPage() {
       <Section title="Model settings">
         <div className="list">
           <div className="px-4 py-3">
-            <label htmlFor="brain-model" className="text-[0.94rem] font-semibold block">Model override</label>
-            <p className="text-[0.76rem] muted mt-0.5 leading-snug">Khali chhodo to provider ka default model use hoga.</p>
-            <input
-              id="brain-model"
-              className="input mt-2.5 font-mono text-[0.8rem]"
-              value={settings.model}
-              onChange={(e) => setSetting('model', e.target.value)}
-              placeholder={settings.provider === 'gemini' ? 'gemini-2.5-flash' : settings.provider === 'groq' ? 'llama-3.3-70b-versatile' : 'openrouter/auto'}
-              autoComplete="off"
-              spellCheck={false}
-            />
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[0.94rem] font-semibold">{activeMeta.name} ka model</div>
+                <p className="text-[0.76rem] muted mt-0.5 leading-snug">Har provider ka model alag yaad rehta hai. Active provider upar badal sakte ho.</p>
+              </div>
+              <span className="pill pill-accent font-mono shrink-0" style={{ maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {activeModel}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2 mt-3">
+              {models.map((m) => {
+                const selected = activeModel === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className="chip"
+                    aria-pressed={selected}
+                    onClick={() => setModelFor(settings.provider, m.id)}
+                    style={{
+                      borderColor: selected ? 'var(--accent)' : undefined,
+                      background: selected ? 'var(--accent-soft)' : undefined,
+                      color: selected ? 'var(--accent)' : undefined,
+                    }}
+                  >
+                    {selected && <Check size={13} />} {m.label}
+                  </button>
+                );
+              })}
+            </div>
+            <label htmlFor="brain-model" className="text-[0.86rem] font-semibold block mt-4">Custom model ID</label>
+            <p className="text-[0.74rem] muted mt-0.5 leading-snug">
+              Khali chhodo to default <span className="font-mono">{defaultModel(settings.provider)}</span> chalega. List se bahar ka koi bhi model ID yahan daal sakte ho.
+            </p>
+            <div className="flex gap-2 mt-2">
+              <input
+                id="brain-model"
+                className="input flex-1 font-mono text-[0.8rem]"
+                value={customModel}
+                onChange={(e) => setModelFor(settings.provider, e.target.value)}
+                placeholder={defaultModel(settings.provider)}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              {customModel.trim() && (
+                <button type="button" className="btn btn-sm" onClick={() => setModelFor(settings.provider, '')}>
+                  Default
+                </button>
+              )}
+            </div>
           </div>
           <SliderRow
             title="Creativity (temperature)"
@@ -335,7 +422,7 @@ export function BrainPage() {
           <ToggleRow
             icon={<Volume2 size={17} />}
             title="Jawab bol kar sunao"
-            sub="Har reply ke saath auto-speak (jab TTS live hoga)"
+            sub="Reply poora aane par auto-speak (jahan device TTS support kare)"
             on={settings.autoSpeak}
             onChange={(v) => setSetting('autoSpeak', v)}
           />
@@ -345,9 +432,14 @@ export function BrainPage() {
       <Section title="Keys kahan rehti hain?">
         <div className="card">
           <p className="sub">
-            Phase 1 me keys sirf is device ke local storage me rehti hain — kisi server par nahi jaati aur app ke code me hardcode nahi hoti.
-            Phase 2 me ye Android ke encrypted storage me shift hongi aur live providers se judengi.
+            {secureBackend
+              ? 'API keys Android Keystore ke AES-256-GCM encrypted storage (VaniSecure) me rehti hain — WebView ke localStorage, logs ya cloud backup me kabhi nahi likhi jaatin. Har request sirf chune hue provider ko jaati hai (Gemini / Groq / OpenRouter).'
+              : 'Browser preview aur tests me keys alag vault (vani.secrets.v1) me rehti hain. Android app me yehi keys automatically Android Keystore (AES-256-GCM) me encrypt hoti hain. App ke code me koi key hardcoded nahi hai.'}
           </p>
+          <p className="tiny mt-2">
+            Keys kabhi URL me nahi jaati — sirf provider ke request header me. Backup export me API keys by default shamil nahi hoti.
+          </p>
+          {!secretsReady && <p className="tiny mt-2 accent">Secure storage load ho raha hai…</p>}
         </div>
       </Section>
     </SettingsPageShell>
