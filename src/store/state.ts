@@ -1,0 +1,438 @@
+import { DEFAULT_THEME, type FontChoice, type ThemeId, isThemeId } from '../lib/themes';
+import { ORB_STYLE_IDS, type OrbStyleId, isOrbStyleId } from '../lib/orbs';
+import { MOODS, type MoodId } from '../lib/moods';
+
+export type ProviderId = 'gemini' | 'groq' | 'openrouter';
+
+export type ChatMessage = {
+  id: string;
+  role: 'user' | 'vani';
+  text: string;
+  ts: number;
+};
+
+export type Conversation = {
+  id: string;
+  title: string;
+  messages: ChatMessage[];
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type MemoryNote = {
+  id: string;
+  text: string;
+  tag: string;
+  createdAt: number;
+};
+
+export type Settings = {
+  theme: ThemeId;
+  orbStyle: OrbStyleId;
+  font: FontChoice;
+  scale: number;
+  radius: number;
+  reduceMotion: boolean;
+  orbTint: string | null;
+  userName: string;
+  mood: MoodId;
+  wakeEnabled: boolean;
+  wakeWord: string;
+  continuous: boolean;
+  bargeIn: boolean;
+  ttsRate: number;
+  pitch: number;
+  provider: ProviderId;
+  model: string;
+  temperature: number;
+  autoSpeak: boolean;
+  haptics: boolean;
+};
+
+export type Secrets = {
+  gemini: string;
+  groq: string;
+  openrouter: string;
+};
+
+export type AppData = {
+  version: number;
+  onboardingDone: boolean;
+  settings: Settings;
+  secrets: Secrets;
+  flags: Record<string, boolean>;
+  values: Record<string, string | number>;
+  agents: Record<string, boolean>;
+  conversations: Conversation[];
+  activeConversationId: string | null;
+  memories: MemoryNote[];
+  permissions: Record<string, boolean>;
+  secretUnlocked: boolean;
+};
+
+export type AppAction =
+  | { type: 'SET_SETTING'; key: keyof Settings; value: Settings[keyof Settings] }
+  | { type: 'SET_SECRET'; provider: ProviderId; value: string }
+  | { type: 'SET_FLAG'; id: string; value: boolean }
+  | { type: 'SET_VALUE'; id: string; value: string | number }
+  | { type: 'SET_PERMISSION'; id: string; value: boolean }
+  | { type: 'SET_AGENT'; id: string; value: boolean }
+  | { type: 'COMPLETE_ONBOARDING'; userName?: string }
+  | { type: 'NEW_CONVERSATION'; id: string; now: number }
+  | { type: 'SELECT_CONVERSATION'; id: string }
+  | { type: 'ADD_MESSAGE'; conversationId: string; message: ChatMessage; title?: string }
+  | { type: 'CLEAR_CONVERSATION'; id: string }
+  | { type: 'DELETE_CONVERSATION'; id: string }
+  | { type: 'CLEAR_ALL_CHATS' }
+  | { type: 'ADD_MEMORY'; note: MemoryNote }
+  | { type: 'DELETE_MEMORY'; id: string }
+  | { type: 'CLEAR_MEMORY' }
+  | { type: 'UNLOCK_SECRET' }
+  | { type: 'LOCK_SECRET' }
+  | { type: 'RESET_ALL' }
+  | { type: 'HYDRATE'; data: AppData };
+
+export const STORAGE_KEY = 'vani.app.v1';
+export const STATE_VERSION = 1;
+
+export const DEFAULT_SETTINGS: Settings = {
+  theme: DEFAULT_THEME,
+  orbStyle: 'nebula',
+  font: 'grotesk',
+  scale: 1,
+  radius: 20,
+  reduceMotion: false,
+  orbTint: null,
+  userName: '',
+  mood: 'chill',
+  wakeEnabled: true,
+  wakeWord: 'Hey Vani',
+  continuous: false,
+  bargeIn: true,
+  ttsRate: 1,
+  pitch: 1,
+  provider: 'gemini',
+  model: '',
+  temperature: 0.7,
+  autoSpeak: true,
+  haptics: true,
+};
+
+export const DEFAULT_FLAGS: Record<string, boolean> = {
+  'voice.echoCancel': true,
+  'voice.btMic': false,
+  'voice.earpiece': false,
+  'voice.wakeBeep': true,
+  'voice.lowLatency': true,
+  'voice.showTranscript': true,
+  'beh.autoFollow': true,
+  'beh.greeting': true,
+  'beh.shareContext': false,
+  'aware.notifications': true,
+  'aware.batteryAlerts': true,
+  'battery.unrestricted': false,
+  'battery.lowPowerMode': false,
+  'battery.sleepWhenIdle': true,
+  'appearance.edgeGlow': true,
+  'appearance.floatingOrb': false,
+  'appearance.hudGrid': true,
+  'appearance.lightStatusBar': false,
+  'trg.newNotification': false,
+  'trg.charging': false,
+  'trg.screenUnlock': false,
+  'trg.lowBattery': true,
+  'trg.locationExit': false,
+  'safety.appLock': false,
+  'safety.faceLock': false,
+  'safety.touchGuard': true,
+  'safety.sos': false,
+  'safety.studyMode': false,
+  'safety.scamShield': true,
+  'safety.paymentGuard': true,
+  'perm.accessibility': false,
+  'perm.notificationAccess': false,
+  'perm.overlay': false,
+  'perm.batteryUnrestricted': false,
+  'perm.sms': false,
+  'perm.contacts': false,
+  'perm.phone': false,
+  'perm.camera': false,
+  'perm.location': false,
+  'perm.files': false,
+};
+
+export const DEFAULT_VALUES: Record<string, string | number> = {
+  'beh.sensitivity': 60,
+  'beh.idleTimeout': 45,
+  'beh.voiceIdle': 12,
+  'aware.wakeSensitivity': 70,
+  'battery.idleSleepMin': 5,
+  'safety.autoLockDelay': 30,
+  'trg.cooldownMin': 15,
+  'appearance.glowIntensity': 65,
+};
+
+export const DEFAULT_SECRETS: Secrets = { gemini: '', groq: '', openrouter: '' };
+
+export const DEFAULT_AGENTS: Record<string, boolean> = {
+  search: true,
+  research: true,
+  coding: true,
+  writing: true,
+  analysis: true,
+  docs: false,
+  study: true,
+  memory: true,
+  reminder: true,
+  travel: true,
+  weather: true,
+  music: true,
+  images: true,
+  phone: true,
+  messages: true,
+  guard: true,
+  camera: false,
+  money: true,
+};
+
+export const DEFAULT_PERMISSIONS: Record<string, boolean> = {
+  mic: false,
+  notifications: false,
+  calls: false,
+  sms: false,
+  contacts: false,
+  location: false,
+  camera: false,
+  media: false,
+  bluetooth: false,
+};
+
+const SEED_CONV_ID = 'conv-seed-1';
+const SEED_NOW = 1798400000000;
+
+export function createInitialData(now = Date.now()): AppData {
+  return {
+    version: STATE_VERSION,
+    onboardingDone: false,
+    settings: { ...DEFAULT_SETTINGS },
+    secrets: { ...DEFAULT_SECRETS },
+    flags: { ...DEFAULT_FLAGS },
+    values: { ...DEFAULT_VALUES },
+    agents: { ...DEFAULT_AGENTS },
+    conversations: [
+      {
+        id: SEED_CONV_ID,
+        title: 'Kal ki meeting ka summary',
+        createdAt: SEED_NOW - 7200_000,
+        updatedAt: SEED_NOW - 7000_000,
+        messages: [
+          { id: 'm-seed-1', role: 'user', text: 'Kal ki team meeting ka summary yaad rakhna.', ts: SEED_NOW - 7100_000 },
+          { id: 'm-seed-2', role: 'vani', text: 'Yaad hai. Teen decisions hue: launch 14 ko, pricing review Friday, aur design sign-off kal shaam tak. Kuch aur note karna hai?', ts: SEED_NOW - 7000_000 },
+        ],
+      },
+    ],
+    activeConversationId: SEED_CONV_ID,
+    memories: [
+      { id: 'mem-1', text: 'Chai me kam cheeni, adrak zyada.', tag: 'preference', createdAt: SEED_NOW - 86400_000 * 4 },
+      { id: 'mem-2', text: 'Behen ka birthday 12 March ko hai.', tag: 'date', createdAt: SEED_NOW - 86400_000 * 3 },
+      { id: 'mem-3', text: 'Hinglish me baat karna zyada comfortable hai.', tag: 'preference', createdAt: SEED_NOW - 86400_000 * 2 },
+    ],
+    permissions: { ...DEFAULT_PERMISSIONS },
+    secretUnlocked: false,
+  };
+}
+
+export function loadData(): AppData {
+  if (typeof localStorage === 'undefined') return createInitialData();
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createInitialData();
+    const parsed = JSON.parse(raw) as Partial<AppData>;
+    return sanitizeHydrated(parsed);
+  } catch {
+    return createInitialData();
+  }
+}
+
+export function saveData(data: AppData) {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    /* storage full or unavailable — app keeps running in memory */
+  }
+}
+
+export function sanitizeHydrated(parsed: Partial<AppData>): AppData {
+  const base = createInitialData();
+  if (!parsed || typeof parsed !== 'object') return base;
+  const s: Partial<Settings> = parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {};
+  const settings: Settings = {
+    ...base.settings,
+    ...s,
+    theme: isThemeId(s.theme) ? s.theme : DEFAULT_THEME,
+    orbStyle: isOrbStyleId(s.orbStyle) ? s.orbStyle : 'nebula',
+    mood: MOODS.some((m) => m.id === s.mood) ? (s.mood as MoodId) : 'chill',
+    font: s.font === 'mono' || s.font === 'system' || s.font === 'grotesk' ? s.font : 'grotesk',
+    scale: clampNum(s.scale, 0.86, 1.25, 1),
+    radius: clampNum(s.radius, 8, 28, 20),
+    ttsRate: clampNum(s.ttsRate, 0.6, 1.6, 1),
+    pitch: clampNum(s.pitch, 0.6, 1.5, 1),
+    temperature: clampNum(s.temperature, 0, 1.5, 0.7),
+    provider: s.provider === 'groq' || s.provider === 'openrouter' || s.provider === 'gemini' ? s.provider : 'gemini',
+  };
+  const rawSecrets: Record<string, unknown> =
+    parsed.secrets && typeof parsed.secrets === 'object' ? (parsed.secrets as Record<string, unknown>) : {};
+  const secrets = {
+    gemini: typeof rawSecrets.gemini === 'string' ? rawSecrets.gemini : '',
+    groq: typeof rawSecrets.groq === 'string' ? rawSecrets.groq : '',
+    openrouter: typeof rawSecrets.openrouter === 'string' ? rawSecrets.openrouter : '',
+  };
+  const flags = { ...base.flags, ...(parsed.flags && typeof parsed.flags === 'object' ? parsed.flags : {}) };
+  const values = { ...base.values, ...(parsed.values && typeof parsed.values === 'object' ? parsed.values : {}) };
+  const agents = { ...base.agents, ...(parsed.agents && typeof parsed.agents === 'object' ? parsed.agents : {}) };
+  const permissions = { ...base.permissions, ...(parsed.permissions && typeof parsed.permissions === 'object' ? parsed.permissions : {}) };
+  // An explicit empty array is a real state (the user cleared every chat), so only
+  // fall back to the seed conversation when the field is missing or malformed.
+  const conversations = Array.isArray(parsed.conversations)
+    ? parsed.conversations.filter(
+        (c) => c && typeof c.id === 'string' && typeof c.title === 'string' && Array.isArray(c.messages),
+      )
+    : base.conversations;
+  const activeConversationId = conversations.some((c) => c.id === parsed.activeConversationId)
+    ? (parsed.activeConversationId as string)
+    : conversations[0]?.id ?? null;
+  const memories = Array.isArray(parsed.memories) ? parsed.memories : base.memories;
+  return {
+    ...base,
+    ...parsed,
+    version: STATE_VERSION,
+    settings,
+    secrets,
+    flags,
+    values,
+    agents,
+    permissions,
+    conversations,
+    activeConversationId,
+    memories,
+    onboardingDone: Boolean(parsed.onboardingDone),
+    secretUnlocked: Boolean(parsed.secretUnlocked),
+  };
+}
+
+function clampNum(v: unknown, min: number, max: number, fallback: number): number {
+  if (typeof v !== 'number' || Number.isNaN(v)) return fallback;
+  return Math.min(max, Math.max(min, v));
+}
+
+export function reducer(state: AppData, action: AppAction): AppData {
+  switch (action.type) {
+    case 'SET_SETTING':
+      return { ...state, settings: { ...state.settings, [action.key]: action.value } };
+    case 'SET_SECRET':
+      return { ...state, secrets: { ...state.secrets, [action.provider]: action.value } };
+    case 'SET_FLAG':
+      return { ...state, flags: { ...state.flags, [action.id]: action.value } };
+    case 'SET_VALUE':
+      return { ...state, values: { ...state.values, [action.id]: action.value } };
+    case 'SET_PERMISSION':
+      return { ...state, permissions: { ...state.permissions, [action.id]: action.value } };
+    case 'SET_AGENT':
+      return { ...state, agents: { ...state.agents, [action.id]: action.value } };
+    case 'COMPLETE_ONBOARDING':
+      return {
+        ...state,
+        onboardingDone: true,
+        settings: {
+          ...state.settings,
+          userName: action.userName?.trim() || state.settings.userName || 'Dost',
+          theme: state.settings.theme || DEFAULT_THEME,
+        },
+      };
+    case 'NEW_CONVERSATION': {
+      const conv: Conversation = { id: action.id, title: 'Nayi baat', messages: [], createdAt: action.now, updatedAt: action.now };
+      return { ...state, conversations: [conv, ...state.conversations], activeConversationId: conv.id };
+    }
+    case 'SELECT_CONVERSATION':
+      return { ...state, activeConversationId: action.id };
+    case 'ADD_MESSAGE': {
+      const conversations = state.conversations.map((c) => {
+        if (c.id !== action.conversationId) return c;
+        const title = action.title ?? (c.messages.length === 0 && action.message.role === 'user' ? action.message.text.slice(0, 42) : c.title);
+        return { ...c, title, messages: [...c.messages, action.message], updatedAt: action.message.ts };
+      });
+      return { ...state, conversations };
+    }
+    case 'CLEAR_CONVERSATION':
+      return {
+        ...state,
+        conversations: state.conversations.map((c) => (c.id === action.id ? { ...c, messages: [], title: 'Nayi baat' } : c)),
+      };
+    case 'DELETE_CONVERSATION': {
+      const conversations = state.conversations.filter((c) => c.id !== action.id);
+      const active = state.activeConversationId === action.id ? conversations[0]?.id ?? null : state.activeConversationId;
+      return { ...state, conversations, activeConversationId: active };
+    }
+    case 'CLEAR_ALL_CHATS':
+      return { ...state, conversations: [], activeConversationId: null };
+    case 'ADD_MEMORY':
+      return { ...state, memories: [action.note, ...state.memories] };
+    case 'DELETE_MEMORY':
+      return { ...state, memories: state.memories.filter((m) => m.id !== action.id) };
+    case 'CLEAR_MEMORY':
+      return { ...state, memories: [] };
+    case 'UNLOCK_SECRET':
+      return { ...state, secretUnlocked: true };
+    case 'LOCK_SECRET':
+      return { ...state, secretUnlocked: false };
+    case 'RESET_ALL':
+      return createInitialData();
+    case 'HYDRATE':
+      return sanitizeHydrated(action.data);
+    default:
+      return state;
+  }
+}
+
+/** Local, offline placeholder reply used until the real provider is wired in Phase 2. */
+export function dummyReply(input: string): string {
+  const t = input.toLowerCase();
+  if (/chai|coffee|khana|food|recipe/.test(t)) return 'Note kar liya. Chai ka mood hai to adrak-elaichi wali bana lo — 3 minute, aur din set.';
+  if (/meeting|kaam|work|deadline|task/.test(t)) return 'Theek hai, main ise kaam ki list me daal deti hoon. Pehla step batao, main todti hoon.';
+  if (/gaana|song|music|bajao/.test(t)) return 'Aaj ke mood ke hisaab se ek soft lo-fi track suit karega. Demo phase me music player jald aa raha hai.';
+  if (/weather|mausam|baarish/.test(t)) return 'Mausam wala agent abhi demo mode me hai. Real forecast Phase 2 me live aayega.';
+  if (/yaad|remind|alarm|dil/.test(t)) return 'Yaad rakh liya. Time batao to reminder bhi laga deti hoon.';
+  if (/hello|hi|hey|namaste/.test(t)) return 'Hey! Main yahin hoon. Bolo, kya karna hai?';
+  if (/\?$/.test(t.trim())) return 'Achha sawaal. Filhaal main dummy mode me hoon — Settings me apni Gemini, Groq ya OpenRouter key daal do, phir asli jawab milega.';
+  return 'Samajh gayi. Abhi UI-first demo chal raha hai; asli AI jawab ke liye Settings → Brain me apni API key jodo.';
+}
+
+export function makeId(prefix: string, now = Date.now()): string {
+  const rnd = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID().slice(0, 8)
+    : Math.random().toString(36).slice(2, 10);
+  return `${prefix}-${now.toString(36)}-${rnd}`;
+}
+
+export const PROVIDERS: { id: ProviderId; name: string; blurb: string; keyHint: string; placeholder: string; docs: string }[] = [
+  { id: 'gemini', name: 'Google Gemini', blurb: 'Free tier available, strong Hinglish and vision', keyHint: 'AI Studio key (starts with “AIza” or “AQ.”)', placeholder: 'AIza…', docs: 'https://aistudio.google.com/apikey' },
+  { id: 'groq', name: 'Groq', blurb: 'Blazing fast open models, free tier available', keyHint: 'Groq Cloud API key (starts with “gsk_”)', placeholder: 'gsk_…', docs: 'https://console.groq.com/keys' },
+  { id: 'openrouter', name: 'OpenRouter', blurb: 'One key, hundreds of models, free models included', keyHint: 'OpenRouter key (starts with “sk-or-”)', placeholder: 'sk-or-…', docs: 'https://openrouter.ai/keys' },
+];
+
+export function keyLooksValid(provider: ProviderId, key: string): boolean {
+  const k = key.trim();
+  if (k.length < 12) return false;
+  if (provider === 'gemini') return k.startsWith('AIza') || k.startsWith('AQ.');
+  if (provider === 'groq') return k.startsWith('gsk_');
+  if (provider === 'openrouter') return k.startsWith('sk-or-');
+  return false;
+}
+
+export function maskKey(key: string): string {
+  const k = key.trim();
+  if (!k) return '';
+  if (k.length <= 10) return '•'.repeat(k.length);
+  return `${k.slice(0, 4)}${'•'.repeat(Math.min(14, k.length - 8))}${k.slice(-4)}`;
+}

@@ -1,0 +1,127 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Info } from 'lucide-react';
+import { AppProvider, useApp } from './store/AppStore';
+import { Splash } from './screens/Splash';
+import { Onboarding } from './screens/Onboarding';
+import { HomeScreen } from './screens/Home';
+import { ChatScreen } from './screens/Chat';
+import { PlayHub } from './screens/Play';
+import { ChessGame, LudoGame, SnakeGame, CarromGame } from './screens/play/Games';
+import { BrowserTool, CodeTool, ImagesTool, MarketTool, RelayTool, StudyTool, TerminalTool } from './screens/tools/Tools';
+import { SettingsHub } from './screens/settings/SettingsHub';
+import { SettingsPage } from './screens/settings/SettingsPage';
+import { BottomNav } from './ui/BottomNav';
+
+const BOOT_MS = 1150;
+
+function NotFound({ route }: { route: string }) {
+  const { navigate } = useApp();
+  return (
+    <div className="screen flex flex-col items-center justify-center text-center">
+      <div className="w-16 h-16 rounded-2xl grid place-items-center mb-4" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+        <Info size={28} />
+      </div>
+      <h2 className="h2">Ye page nahi mila</h2>
+      <p className="sub mt-1.5 max-w-[30ch]">“{route}” ka koi route nahi hai. Wapas home chalo.</p>
+      <button type="button" className="btn btn-primary mt-4" onClick={() => navigate('home', { replace: true })}>
+        Home kholo
+      </button>
+    </div>
+  );
+}
+
+function Router() {
+  const { data, route, navigate } = useApp();
+  const [booting, setBooting] = useState(true);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setBooting(false), BOOT_MS);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    if (booting) return;
+    if (!data.onboardingDone && route !== 'onboarding') navigate('onboarding', { replace: true });
+    else if (data.onboardingDone && route === 'onboarding') navigate('home', { replace: true });
+  }, [booting, data.onboardingDone, route, navigate]);
+
+  if (booting) {
+    return (
+      <>
+        <div className="app-bg" />
+        <div className="app-frame">
+          <Splash />
+        </div>
+      </>
+    );
+  }
+
+  const parts = route.split('/').filter(Boolean);
+  const root = parts[0] ?? 'home';
+  const sub = parts[1];
+  let page: ReactNode;
+  let showNav = false;
+
+  if (!data.onboardingDone) {
+    page = <Onboarding />;
+  } else {
+    switch (root) {
+      case 'onboarding':
+        page = <Onboarding />;
+        break;
+      case 'home':
+      case '':
+        page = <HomeScreen />;
+        showNav = true;
+        break;
+      case 'chat':
+        page = <ChatScreen />;
+        showNav = true;
+        break;
+      case 'play':
+        showNav = !sub;
+        if (!sub) page = <PlayHub />;
+        else if (sub === 'chess') page = <ChessGame />;
+        else if (sub === 'snake') page = <SnakeGame />;
+        else if (sub === 'ludo') page = <LudoGame />;
+        else if (sub === 'carrom') page = <CarromGame />;
+        else page = <NotFound route={route} />;
+        break;
+      case 'tools':
+        showNav = false;
+        if (sub === 'terminal') page = <TerminalTool />;
+        else if (sub === 'market') page = <MarketTool />;
+        else if (sub === 'browser') page = <BrowserTool />;
+        else if (sub === 'study') page = <StudyTool />;
+        else if (sub === 'images') page = <ImagesTool />;
+        else if (sub === 'code') page = <CodeTool />;
+        else if (sub === 'relay') page = <RelayTool />;
+        else page = <NotFound route={route} />;
+        break;
+      case 'settings':
+        showNav = !sub;
+        page = sub ? <SettingsPage pageId={sub} /> : <SettingsHub />;
+        break;
+      default:
+        page = <NotFound route={route} />;
+    }
+  }
+
+  return (
+    <>
+      <div className="app-bg" />
+      <div className="app-frame">
+        {page}
+        {showNav && data.onboardingDone && <BottomNav />}
+      </div>
+    </>
+  );
+}
+
+export default function App() {
+  return (
+    <AppProvider>
+      <Router />
+    </AppProvider>
+  );
+}

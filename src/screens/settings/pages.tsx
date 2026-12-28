@@ -1,0 +1,783 @@
+import { useMemo, useRef, useState } from 'react';
+import {
+  BrainCircuit, Check, CheckCircle2, Database, Eye, EyeOff, KeyRound, Layers, Mic, Palette, Plus,
+  RotateCcw, Save, Sparkles, Trash2, Volume2, WandSparkles,
+} from 'lucide-react';
+import { useApp } from '../../store/AppStore';
+import { PROVIDERS, keyLooksValid, makeId, maskKey, type ProviderId } from '../../store/state';
+import { Section, Segmented, Sheet, SliderRow, ToggleRow } from '../../ui/kit';
+import { Orb } from '../../ui/Orb';
+import { Waveform } from '../../ui/Waveform';
+import { FONTS, THEMES, getTheme, type FontChoice } from '../../lib/themes';
+import { ORB_STYLES, type OrbState, type OrbStyleId } from '../../lib/orbs';
+import { AGENTS, AGENT_GROUPS, MOODS } from '../../lib/moods';
+import { SettingsPageShell } from './Page';
+
+const TINTS: { hex: string | null; name: string }[] = [
+  { hex: null, name: 'Theme default' },
+  { hex: '#4cc9f0', name: 'Cyan' },
+  { hex: '#a78bfa', name: 'Violet' },
+  { hex: '#ff6fa5', name: 'Rose' },
+  { hex: '#ffb347', name: 'Amber' },
+  { hex: '#5eead4', name: 'Mint' },
+  { hex: '#f8fafc', name: 'Ice' },
+  { hex: '#ff2d87', name: 'Neon' },
+];
+
+/* ─────────────────────────── Personal ─────────────────────────── */
+
+export function PersonalPage() {
+  const { data, setSetting, setFlag, setValue } = useApp();
+  const { settings, flags, values } = data;
+
+  return (
+    <SettingsPageShell title="Personal">
+      <div className="card flex items-center gap-3.5">
+        <span
+          className="w-14 h-14 rounded-2xl grid place-items-center text-[1.5rem] font-bold shrink-0"
+          style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--border-strong)' }}
+        >
+          {(settings.userName || 'D').slice(0, 1).toUpperCase()}
+        </span>
+        <div className="flex-1 min-w-0">
+          <label htmlFor="personal-name" className="eyebrow">Vani tumhe kya bulaye?</label>
+          <input
+            id="personal-name"
+            className="input mt-1.5"
+            value={settings.userName}
+            onChange={(e) => setSetting('userName', e.target.value)}
+            placeholder="Tumhara naam"
+            maxLength={28}
+            autoComplete="off"
+          />
+        </div>
+      </div>
+      <p className="tiny mt-2 px-1">Naam sirf is device par rehta hai aur greeting me use hota hai.</p>
+
+      <Section title="Mood" hint="Vani kis tone me baat kare">
+        <div className="grid grid-cols-2 gap-2.5">
+          {MOODS.map((m) => {
+            const active = settings.mood === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                className="card card-tight text-left"
+                onClick={() => setSetting('mood', m.id)}
+                style={{
+                  borderColor: active ? 'var(--accent)' : undefined,
+                  background: active ? 'var(--accent-soft)' : undefined,
+                  cursor: 'pointer',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[0.9rem]">{m.name}</span>
+                  <span className="font-mono text-[0.72rem] accent">{m.emojiFree}</span>
+                </div>
+                <p className="tiny mt-1 leading-snug">{m.hint}</p>
+              </button>
+            );
+          })}
+        </div>
+      </Section>
+
+      <Section title="Behaviour">
+        <div className="list">
+          <ToggleRow
+            icon={<Sparkles size={17} />}
+            title="Aaj ka greeting"
+            sub="Pehli baar kholne par naam se greeting"
+            on={Boolean(flags['beh.greeting'])}
+            onChange={(v) => setFlag('beh.greeting', v)}
+          />
+          <ToggleRow
+            icon={<RotateCcw size={17} />}
+            title="Auto-follow up"
+            sub="Kaam adhoora ho to Vani khud yaad dilaye"
+            on={Boolean(flags['beh.autoFollow'])}
+            onChange={(v) => setFlag('beh.autoFollow', v)}
+          />
+          <ToggleRow
+            icon={<Layers size={17} />}
+            title="Context share karo"
+            sub="Chat ke saath screen ka context bhejo (Phase 2)"
+            on={Boolean(flags['beh.shareContext'])}
+            onChange={(v) => setFlag('beh.shareContext', v)}
+          />
+        </div>
+      </Section>
+
+      <Section title="Tuning">
+        <div className="list">
+          <SliderRow
+            title="Sensitivity"
+            sub="Vani kitni jaldi tumhara intent pakde"
+            value={Number(values['beh.sensitivity'] ?? 60)}
+            min={0}
+            max={100}
+            step={5}
+            onChange={(v) => setValue('beh.sensitivity', v)}
+            format={(v) => `${v}%`}
+          />
+          <SliderRow
+            title="Idle timeout"
+            sub="Itni der kuch na bole to listening band"
+            value={Number(values['beh.idleTimeout'] ?? 45)}
+            min={10}
+            max={120}
+            step={5}
+            onChange={(v) => setValue('beh.idleTimeout', v)}
+            format={(v) => `${v}s`}
+          />
+        </div>
+      </Section>
+    </SettingsPageShell>
+  );
+}
+
+/* ─────────────────────────── Brain / Providers ─────────────────────────── */
+
+const PROVIDER_ICON: Record<ProviderId, typeof KeyRound> = { gemini: BrainCircuit, groq: KeyRound, openrouter: Layers };
+
+export function BrainPage() {
+  const { data, setSetting, setSecret } = useApp();
+  const { settings, secrets } = data;
+  const [drafts, setDrafts] = useState<Record<ProviderId, string>>({ gemini: '', groq: '', openrouter: '' });
+  const [show, setShow] = useState<Record<ProviderId, boolean>>({ gemini: false, groq: false, openrouter: false });
+  const [testing, setTesting] = useState<ProviderId | null>(null);
+  const [status, setStatus] = useState<{ provider: ProviderId; tone: 'ok' | 'bad' | 'info'; text: string } | null>(null);
+  const timers = useRef<number[]>([]);
+
+  const savedCount = PROVIDERS.filter((p) => secrets[p.id]).length;
+
+  const save = (id: ProviderId) => {
+    const key = drafts[id].trim();
+    if (!key) {
+      setStatus({ provider: id, tone: 'bad', text: 'Pehle key paste karo.' });
+      return;
+    }
+    if (!keyLooksValid(id, key)) {
+      setStatus({ provider: id, tone: 'bad', text: 'Format theek nahi lag raha — key poori copy hui hai?' });
+      return;
+    }
+    setSecret(id, key);
+    setDrafts((d) => ({ ...d, [id]: '' }));
+    setStatus({ provider: id, tone: 'ok', text: 'Key is device par save ho gayi.' });
+  };
+
+  const test = (id: ProviderId) => {
+    const key = (drafts[id].trim() || secrets[id] || '').trim();
+    if (!keyLooksValid(id, key)) {
+      setStatus({ provider: id, tone: 'bad', text: 'Test ke liye pehle valid format ki key daalo.' });
+      return;
+    }
+    setTesting(id);
+    setStatus(null);
+    const t = window.setTimeout(() => {
+      setTesting(null);
+      setStatus({
+        provider: id,
+        tone: 'info',
+        text: 'Format sahi hai. Live connection test Phase 2 me aayega jab provider wire hoga.',
+      });
+    }, 700);
+    timers.current.push(t);
+  };
+
+  const remove = (id: ProviderId) => {
+    setSecret(id, '');
+    setDrafts((d) => ({ ...d, [id]: '' }));
+    setStatus({ provider: id, tone: 'info', text: 'Key delete ho gayi.' });
+  };
+
+  const activeMeta = PROVIDERS.find((p) => p.id === settings.provider)!;
+
+  return (
+    <SettingsPageShell title="Brain & Providers">
+      <div
+        className="card"
+        style={{ background: 'linear-gradient(135deg, var(--accent-soft), transparent 70%)', borderColor: 'var(--border-strong)' }}
+      >
+        <div className="flex items-start gap-3">
+          <span className="w-11 h-11 rounded-2xl grid place-items-center shrink-0" style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }}>
+            <BrainCircuit size={21} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="eyebrow">Active dimaag</div>
+            <div className="text-[1.05rem] font-bold leading-tight mt-0.5">{activeMeta.name}</div>
+            <p className="tiny mt-1 leading-snug">
+              {secrets[settings.provider]
+                ? 'Key saved hai. Phase 2 me yahin se asli streaming replies aayenge.'
+                : 'Abhi koi key saved nahi — Vani dummy replies de rahi hai.'}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 mt-3">
+          <span className="pill pill-accent">BYOK · {savedCount}/{PROVIDERS.length} keys</span>
+          <span className="pill">Never hardcoded</span>
+        </div>
+      </div>
+
+      <div className="mt-5 flex flex-col gap-3">
+        {PROVIDERS.map((p) => {
+          const Icon = PROVIDER_ICON[p.id];
+          const saved = secrets[p.id];
+          const isActive = settings.provider === p.id;
+          const st = status?.provider === p.id ? status : null;
+          return (
+            <div
+              key={p.id}
+              className="card"
+              style={{ borderColor: isActive ? 'var(--accent)' : undefined }}
+            >
+              <div className="flex items-center gap-3">
+                <span className="row-icon" style={{ flex: 'none', width: 40, height: 40, borderRadius: 12, display: 'grid', placeItems: 'center', background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+                  <Icon size={19} />
+                </span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-[0.98rem]">{p.name}</span>
+                    {isActive && <span className="pill pill-accent" style={{ padding: '1px 8px', fontSize: '0.62rem' }}>ACTIVE</span>}
+                  </div>
+                  <div className="tiny leading-snug">{p.blurb}</div>
+                </div>
+                {!isActive && (
+                  <button type="button" className="btn btn-sm" onClick={() => setSetting('provider', p.id)} style={{ height: 32 }}>
+                    Use
+                  </button>
+                )}
+              </div>
+
+              {saved ? (
+                <div className="mt-3 flex items-center gap-2 rounded-xl px-3 py-2.5" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+                  <CheckCircle2 size={16} className="ok" style={{ flex: 'none' }} />
+                  <span className="font-mono text-[0.78rem] flex-1 truncate">{maskKey(saved)}</span>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ height: 30, padding: '0 8px' }} onClick={() => remove(p.id)}>
+                    <Trash2 size={13} /> Hatao
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="relative mt-3">
+                    <input
+                      className="input pr-11 font-mono text-[0.8rem]"
+                      type={show[p.id] ? 'text' : 'password'}
+                      value={drafts[p.id]}
+                      onChange={(e) => { setDrafts((d) => ({ ...d, [p.id]: e.target.value })); setStatus(null); }}
+                      placeholder={p.placeholder}
+                      autoComplete="off"
+                      spellCheck={false}
+                      aria-label={`${p.name} API key`}
+                    />
+                    <button
+                      type="button"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 icon-btn"
+                      style={{ width: 34, height: 34, background: 'transparent', border: 0 }}
+                      onClick={() => setShow((s) => ({ ...s, [p.id]: !s[p.id] }))}
+                      aria-label={show[p.id] ? 'Hide key' : 'Show key'}
+                    >
+                      {show[p.id] ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                  <p className="tiny mt-2">{p.keyHint}</p>
+                  <div className="flex gap-2 mt-3">
+                    <button type="button" className="btn btn-sm btn-primary flex-1" onClick={() => save(p.id)}>
+                      <Save size={14} /> Save karo
+                    </button>
+                    <button type="button" className="btn btn-sm flex-1" onClick={() => test(p.id)} disabled={testing !== null}>
+                      {testing === p.id ? 'Test ho raha…' : 'Test karo'}
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {st && (
+                <p className={`text-[0.8rem] mt-2.5 ${st.tone === 'ok' ? 'ok' : st.tone === 'bad' ? 'danger' : 'accent'}`}>
+                  {st.text}
+                </p>
+              )}
+
+              {saved && (
+                <button type="button" className="btn btn-ghost btn-sm mt-2" style={{ height: 30, padding: '0 8px' }} onClick={() => test(p.id)} disabled={testing !== null}>
+                  {testing === p.id ? 'Test ho raha…' : 'Connection test (format check)'}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <Section title="Model settings">
+        <div className="list">
+          <div className="px-4 py-3">
+            <label htmlFor="brain-model" className="text-[0.94rem] font-semibold block">Model override</label>
+            <p className="text-[0.76rem] muted mt-0.5 leading-snug">Khali chhodo to provider ka default model use hoga.</p>
+            <input
+              id="brain-model"
+              className="input mt-2.5 font-mono text-[0.8rem]"
+              value={settings.model}
+              onChange={(e) => setSetting('model', e.target.value)}
+              placeholder={settings.provider === 'gemini' ? 'gemini-2.5-flash' : settings.provider === 'groq' ? 'llama-3.3-70b-versatile' : 'openrouter/auto'}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </div>
+          <SliderRow
+            title="Creativity (temperature)"
+            sub="Kam = factual, zyada = creative"
+            value={settings.temperature}
+            min={0}
+            max={1.5}
+            step={0.05}
+            onChange={(v) => setSetting('temperature', v)}
+            format={(v) => v.toFixed(2)}
+          />
+          <ToggleRow
+            icon={<Volume2 size={17} />}
+            title="Jawab bol kar sunao"
+            sub="Har reply ke saath auto-speak (jab TTS live hoga)"
+            on={settings.autoSpeak}
+            onChange={(v) => setSetting('autoSpeak', v)}
+          />
+        </div>
+      </Section>
+
+      <Section title="Keys kahan rehti hain?">
+        <div className="card">
+          <p className="sub">
+            Phase 1 me keys sirf is device ke local storage me rehti hain — kisi server par nahi jaati aur app ke code me hardcode nahi hoti.
+            Phase 2 me ye Android ke encrypted storage me shift hongi aur live providers se judengi.
+          </p>
+        </div>
+      </Section>
+    </SettingsPageShell>
+  );
+}
+
+/* ─────────────────────────── Voice Engine ─────────────────────────── */
+
+export function VoicePage() {
+  const { data, setSetting, setFlag, setValue } = useApp();
+  const { settings, flags } = data;
+  const [preview, setPreview] = useState(false);
+  const [speechError, setSpeechError] = useState('');
+
+  const speakSample = () => {
+    setSpeechError('');
+    if (typeof speechSynthesis === 'undefined') {
+      setSpeechError('Is device/browser me speech synthesis available nahi hai. Phase 3 me native TTS aayega.');
+      return;
+    }
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(`Namaste ${settings.userName || 'Dost'}, main Vani hoon. Aaj kya karna hai?`);
+    u.lang = 'hi-IN';
+    u.rate = settings.ttsRate;
+    u.pitch = settings.pitch;
+    u.onstart = () => setPreview(true);
+    u.onend = () => setPreview(false);
+    u.onerror = () => setPreview(false);
+    speechSynthesis.speak(u);
+    setPreview(true);
+  };
+
+  return (
+    <SettingsPageShell title="Voice Engine">
+      <div className="card text-center" style={{ background: 'linear-gradient(160deg, var(--accent-soft), transparent 70%)' }}>
+        <div className="eyebrow">Awaaz ka jaadu</div>
+        <div className="h-[52px] mt-3">
+          <Waveform active={preview} bars={34} height={44} />
+        </div>
+        <p className="sub mt-2">
+          {preview ? 'Bol rahi hoon…' : 'Phase 1 me preview browser ki TTS se chalta hai. Native voice + waveform Phase 3 me.'}
+        </p>
+        <button type="button" className="btn btn-primary mt-3" onClick={speakSample}>
+          <Volume2 size={17} /> {preview ? 'Dobara sun ke dekho' : 'Awaaz sun ke dekho'}
+        </button>
+        {speechError && <p className="tiny danger mt-2">{speechError}</p>}
+      </div>
+
+      <Section title="Wake word">
+        <div className="list">
+          <ToggleRow
+            icon={<Mic size={17} />}
+            title="Wake word listening"
+            sub="“Hey Vani” bolne par khud sunna shuru kare"
+            on={settings.wakeEnabled}
+            onChange={(v) => setSetting('wakeEnabled', v)}
+          />
+          <div className="px-4 py-3">
+            <label htmlFor="wake-word" className="text-[0.94rem] font-semibold block">Wake phrase</label>
+            <p className="text-[0.76rem] muted mt-0.5 leading-snug">Chhota aur clear phrase best rehta hai.</p>
+            <input
+              id="wake-word"
+              className="input mt-2.5"
+              value={settings.wakeWord}
+              onChange={(e) => setSetting('wakeWord', e.target.value)}
+              placeholder="Hey Vani"
+              maxLength={24}
+              autoComplete="off"
+            />
+          </div>
+          <SliderRow
+            title="Wake sensitivity"
+            sub="Zyada = halki awaaz par bhi jag jaye"
+            value={Number(data.values['aware.wakeSensitivity'] ?? 70)}
+            min={0}
+            max={100}
+            step={5}
+            onChange={(v) => setValue('aware.wakeSensitivity', v)}
+            format={(v) => `${v}%`}
+          />
+        </div>
+      </Section>
+
+      <Section title="Conversation flow">
+        <div className="list">
+          <ToggleRow icon={<RotateCcw size={17} />} title="Continuous listening" sub="Jawab ke baad bhi sunti rahe" on={settings.continuous} onChange={(v) => setSetting('continuous', v)} />
+          <ToggleRow icon={<Mic size={17} />} title="Barge-in" sub="Bolte-bolte beech me bolo to ruk jaye" on={settings.bargeIn} onChange={(v) => setSetting('bargeIn', v)} />
+          <SliderRow title="Speech rate" value={settings.ttsRate} min={0.6} max={1.6} step={0.05} onChange={(v) => setSetting('ttsRate', v)} format={(v) => `${v.toFixed(2)}x`} />
+          <SliderRow title="Pitch" value={settings.pitch} min={0.6} max={1.5} step={0.05} onChange={(v) => setSetting('pitch', v)} format={(v) => v.toFixed(2)} />
+          <SliderRow
+            title="Voice idle timeout"
+            sub="Kitni der chup rehne par listening band ho"
+            value={Number(data.values['beh.voiceIdle'] ?? 12)}
+            min={4}
+            max={40}
+            step={1}
+            onChange={(v) => setValue('beh.voiceIdle', v)}
+            format={(v) => `${v}s`}
+          />
+        </div>
+      </Section>
+
+      <Section title="Audio routing">
+        <div className="list">
+          <ToggleRow icon={<Volume2 size={17} />} title="Echo cancellation" sub="Speaker par jab Vani bole to khud ko na suno" on={Boolean(flags['voice.echoCancel'])} onChange={(v) => setFlag('voice.echoCancel', v)} />
+          <ToggleRow icon={<Mic size={17} />} title="Bluetooth mic prefer karo" sub="Earbuds judne par unhi ka mic use karo" on={Boolean(flags['voice.btMic'])} onChange={(v) => setFlag('voice.btMic', v)} />
+          <ToggleRow icon={<Volume2 size={17} />} title="Earpiece se sunao" sub="Public place me privacy ke liye" on={Boolean(flags['voice.earpiece'])} onChange={(v) => setFlag('voice.earpiece', v)} />
+          <ToggleRow icon={<Sparkles size={17} />} title="Wake beep" sub="Wake word sunte hi halka beep" on={Boolean(flags['voice.wakeBeep'])} onChange={(v) => setFlag('voice.wakeBeep', v)} />
+          <ToggleRow icon={<Sparkles size={17} />} title="Low latency mode" sub="Streaming shuru hote hi bolna shuru" on={Boolean(flags['voice.lowLatency'])} onChange={(v) => setFlag('voice.lowLatency', v)} />
+          <ToggleRow icon={<Layers size={17} />} title="Live transcript dikhao" sub="Bolte waqt shabd screen par aayein" on={Boolean(flags['voice.showTranscript'])} onChange={(v) => setFlag('voice.showTranscript', v)} />
+        </div>
+      </Section>
+    </SettingsPageShell>
+  );
+}
+
+/* ─────────────────────────── Memory ─────────────────────────── */
+
+const MEMORY_TAGS = [
+  { id: 'preference', label: 'Preference' },
+  { id: 'date', label: 'Date' },
+  { id: 'person', label: 'Person' },
+  { id: 'note', label: 'Note' },
+];
+
+export function MemoryPage() {
+  const { data, dispatch } = useApp();
+  const [text, setText] = useState('');
+  const [tag, setTag] = useState('note');
+  const [confirmClear, setConfirmClear] = useState(false);
+
+  const add = () => {
+    const t = text.trim();
+    if (!t) return;
+    dispatch({ type: 'ADD_MEMORY', note: { id: makeId('mem'), text: t, tag, createdAt: Date.now() } });
+    setText('');
+  };
+
+  return (
+    <SettingsPageShell title="Memory">
+      <div className="card" style={{ background: 'linear-gradient(150deg, var(--accent-soft), transparent 70%)' }}>
+        <div className="flex items-center gap-3">
+          <span className="w-11 h-11 rounded-2xl grid place-items-center shrink-0" style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }}>
+            <Database size={20} />
+          </span>
+          <div className="flex-1 min-w-0">
+            <div className="text-[1.02rem] font-bold">{data.memories.length} yaadein saved</div>
+            <p className="tiny mt-0.5 leading-snug">Vani inhe baaton ke dauraan yaad rakhti hai. Tum kabhi bhi delete kar sakte ho.</p>
+          </div>
+        </div>
+      </div>
+
+      <Section title="Nayi yaad jodo">
+        <div className="card">
+          <div className="flex gap-2">
+            <input
+              className="input flex-1"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
+              placeholder="e.g. Mujhe garmi pasand nahi, thanda zyada"
+              maxLength={140}
+              aria-label="New memory"
+            />
+            <button type="button" className="btn btn-primary" onClick={add} disabled={!text.trim()} aria-label="Add memory">
+              <Plus size={18} />
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2 mt-3">
+            {MEMORY_TAGS.map((t) => (
+              <button key={t.id} type="button" className="chip" data-active={tag === t.id} onClick={() => setTag(t.id)} style={{ padding: '6px 11px', fontSize: '0.74rem' }}>
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </Section>
+
+      <Section
+        title="Saved yaadein"
+        action={
+          data.memories.length > 0 ? (
+            <button type="button" className="btn btn-ghost btn-sm danger" style={{ height: 30, padding: '0 8px' }} onClick={() => setConfirmClear(true)}>
+              <Trash2 size={13} /> Sab bhula do
+            </button>
+          ) : undefined
+        }
+      >
+        {data.memories.length === 0 ? (
+          <div className="card text-center py-7">
+            <p className="sub">Abhi koi yaad nahi hai. Upar se pehli yaad jodo.</p>
+          </div>
+        ) : (
+          <div className="grid gap-2.5">
+            {data.memories.map((m) => (
+              <div key={m.id} className="card card-tight flex items-start gap-3">
+                <div className="flex-1 min-w-0">
+                  <p className="text-[0.9rem] leading-snug" style={{ wordBreak: 'break-word' }}>{m.text}</p>
+                  <div className="flex items-center gap-2 mt-1.5">
+                    <span className="pill pill-accent" style={{ padding: '2px 8px', fontSize: '0.62rem', textTransform: 'capitalize' }}>{m.tag}</span>
+                    <span className="tiny">{new Date(m.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+                  </div>
+                </div>
+                <button type="button" className="icon-btn" style={{ width: 34, height: 34 }} onClick={() => dispatch({ type: 'DELETE_MEMORY', id: m.id })} aria-label="Delete memory">
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </Section>
+
+      <Sheet open={confirmClear} onClose={() => setConfirmClear(false)} title="Saari yaadein delete karni hain?">
+        <p className="sub">Vani sab kuch bhool jayegi — wapas nahi aayega.</p>
+        <div className="flex gap-2 mt-4">
+          <button type="button" className="btn flex-1" onClick={() => setConfirmClear(false)}>Rehne do</button>
+          <button type="button" className="btn btn-danger flex-1" onClick={() => { dispatch({ type: 'CLEAR_MEMORY' }); setConfirmClear(false); }}>
+            <Trash2 size={16} /> Haan, bhula do
+          </button>
+        </div>
+      </Sheet>
+    </SettingsPageShell>
+  );
+}
+
+/* ─────────────────────────── Sub-agents ─────────────────────────── */
+
+export function AgentsPage() {
+  const { data, setAgent } = useApp();
+  const total = AGENTS.length;
+  const enabled = AGENTS.filter((a) => data.agents[a.id] !== false).length;
+
+  const setAll = (v: boolean) => AGENTS.forEach((a) => setAgent(a.id, v));
+
+  return (
+    <SettingsPageShell title="Sub-agents">
+      <div className="card">
+        <div className="flex items-center gap-3">
+          <span className="w-11 h-11 rounded-2xl grid place-items-center shrink-0" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+            <WandSparkles size={20} />
+          </span>
+          <div className="flex-1 min-w-0">
+            <div className="text-[1.02rem] font-bold">{enabled} of {total} agents on</div>
+            <p className="tiny mt-0.5">Vani kaam ke hisaab se sahi specialist chunti hai. Off karo to wo use nahi hoga.</p>
+          </div>
+        </div>
+        <div className="flex gap-2 mt-3">
+          <button type="button" className="btn btn-sm flex-1" onClick={() => setAll(true)}>Sab on karo</button>
+          <button type="button" className="btn btn-sm flex-1" onClick={() => setAll(false)}>Sab off karo</button>
+        </div>
+      </div>
+
+      {AGENT_GROUPS.map((g) => {
+        const list = AGENTS.filter((a) => a.group === g.id);
+        return (
+          <Section key={g.id} title={g.label} hint={g.blurb}>
+            <div className="list">
+              {list.map((a) => {
+                const on = data.agents[a.id] !== false;
+                return (
+                  <ToggleRow
+                    key={a.id}
+                    icon={<span className="font-mono text-[0.72rem] font-bold">{a.name.slice(0, 2).toUpperCase()}</span>}
+                    title={a.name}
+                    sub={a.blurb}
+                    on={on}
+                    onChange={(v) => setAgent(a.id, v)}
+                  />
+                );
+              })}
+            </div>
+          </Section>
+        );
+      })}
+
+      <p className="tiny mt-4 px-1">
+        Phase 1 me sirf selection save hoti hai. Phase 4 me har agent real tools (search, calendar, music, phone control) se judega.
+      </p>
+    </SettingsPageShell>
+  );
+}
+
+/* ─────────────────────────── Appearance ─────────────────────────── */
+
+export function AppearancePage() {
+  const { data, setSetting, setFlag, setValue } = useApp();
+  const { settings, flags, values } = data;
+  const [previewState, setPreviewState] = useState<OrbState>('idle');
+  const currentTheme = getTheme(settings.theme);
+  const currentOrb = ORB_STYLES.find((o) => o.id === settings.orbStyle) ?? ORB_STYLES[0];
+  const states: OrbState[] = ['idle', 'listening', 'thinking', 'speaking'];
+
+  const previewLabel = useMemo(() => states.find((s) => s === previewState) ?? 'idle', [previewState]);
+
+  return (
+    <SettingsPageShell title="Appearance">
+      {/* live preview */}
+      <div className="card text-center overflow-hidden" style={{ background: 'linear-gradient(170deg, var(--accent-soft), transparent 65%)' }}>
+        <div className="mx-auto" style={{ width: 196, height: 196 }}>
+          <Orb styleId={settings.orbStyle} state={previewState} size={196} intensity={1.05} />
+        </div>
+        <div className="font-bold text-[1rem] -mt-1">{currentOrb.name}</div>
+        <div className="tiny mt-0.5">{currentTheme.name} theme · {Math.round(settings.scale * 100)}% text</div>
+        <div className="flex justify-center gap-1.5 mt-3">
+          {states.map((s) => (
+            <button
+              key={s}
+              type="button"
+              className="chip"
+              data-active={previewState === s}
+              onClick={() => setPreviewState(s)}
+              style={{ padding: '5px 11px', fontSize: '0.72rem', textTransform: 'capitalize' }}
+            >
+              {previewLabel === s ? s : s}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <Section title="Theme" hint="10 original looks — tap karke turant try karo">
+        <div className="grid grid-cols-2 gap-2.5">
+          {THEMES.map((t) => {
+            const active = settings.theme === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                className="card card-tight text-left"
+                onClick={() => setSetting('theme', t.id)}
+                style={{ borderColor: active ? 'var(--accent)' : undefined, cursor: 'pointer', padding: 10 }}
+                aria-pressed={active}
+              >
+                <div className="h-[52px] rounded-[10px] relative overflow-hidden mb-2" style={{ background: t.swatch[0], border: '1px solid rgba(255,255,255,0.08)' }}>
+                  <span className="absolute rounded-full" style={{ width: 52, height: 52, right: -8, top: -8, background: t.swatch[1], opacity: 0.9 }} />
+                  <span className="absolute rounded-full" style={{ width: 26, height: 26, left: 10, bottom: 10, background: t.swatch[2], boxShadow: `0 0 22px ${t.swatch[2]}` }} />
+                  <span className="absolute rounded-full" style={{ width: 10, height: 10, right: 14, bottom: 12, background: t.swatch[2], opacity: 0.7 }} />
+                  {active && (
+                    <span className="absolute top-1.5 left-1.5 w-5 h-5 rounded-full grid place-items-center" style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }}>
+                      <Check size={12} />
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[0.88rem] truncate">{t.name}</span>
+                  <span className="tiny font-mono uppercase" style={{ fontSize: '0.58rem', letterSpacing: '0.08em' }}>{t.mode}</span>
+                </div>
+                <p className="tiny mt-0.5 leading-snug" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{t.blurb}</p>
+              </button>
+            );
+          })}
+        </div>
+      </Section>
+
+      <Section title="Orb style" hint="8 canvas styles — states par react karte hain">
+        <div className="grid grid-cols-2 gap-2.5">
+          {ORB_STYLES.map((s) => {
+            const active = settings.orbStyle === s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                className="card card-tight text-center"
+                onClick={() => setSetting('orbStyle', s.id as OrbStyleId)}
+                style={{ borderColor: active ? 'var(--accent)' : undefined, background: active ? 'var(--accent-soft)' : undefined, cursor: 'pointer', padding: '8px 8px 10px' }}
+                aria-pressed={active}
+              >
+                <div className="mx-auto" style={{ width: 104, height: 104 }}>
+                  <Orb styleId={s.id} state={previewState} size={104} intensity={1.12} ariaLabel={`${s.name} preview`} />
+                </div>
+                <div className="font-semibold text-[0.86rem] flex items-center justify-center gap-1.5">
+                  {s.name} {active && <Check size={13} className="accent" />}
+                </div>
+                <div className="tiny mt-0.5 leading-snug">{s.accentHint}</div>
+              </button>
+            );
+          })}
+        </div>
+      </Section>
+
+      <Section title="Orb tint" hint="Sirf pehla rang badalta hai; baaki theme se aate hain">
+        <div className="flex flex-wrap gap-2.5">
+          {TINTS.map((t) => {
+            const active = settings.orbTint === t.hex;
+            const swatch = t.hex ?? currentTheme.orb[0];
+            return (
+              <button
+                key={t.name}
+                type="button"
+                onClick={() => setSetting('orbTint', t.hex)}
+                className="flex items-center gap-2 pr-3 pl-1.5 py-1.5 rounded-full"
+                style={{
+                  border: `1.5px solid ${active ? 'var(--accent)' : 'var(--border)'}`,
+                  background: active ? 'var(--accent-soft)' : 'var(--surface)',
+                  color: 'var(--text)', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer',
+                }}
+                aria-pressed={active}
+              >
+                <span className="w-5 h-5 rounded-full" style={{ background: swatch, boxShadow: `0 0 10px ${swatch}` }} />
+                {t.name}
+              </button>
+            );
+          })}
+        </div>
+      </Section>
+
+      <Section title="Typography & shape">
+        <div className="card">
+          <div className="eyebrow mb-2">Font</div>
+          <Segmented<FontChoice>
+            options={FONTS.map((f) => ({ id: f.id, label: f.name }))}
+            value={settings.font}
+            onChange={(v) => setSetting('font', v)}
+          />
+          <p className="tiny mt-2">{FONTS.find((f) => f.id === settings.font)?.blurb}</p>
+        </div>
+        <div className="list mt-3">
+          <SliderRow title="Text size" value={settings.scale} min={0.86} max={1.25} step={0.02} onChange={(v) => setSetting('scale', Math.round(v * 100) / 100)} format={(v) => `${Math.round(v * 100)}%`} />
+          <SliderRow title="Corner roundness" value={settings.radius} min={8} max={28} step={1} onChange={(v) => setSetting('radius', v)} format={(v) => `${v}px`} />
+        </div>
+      </Section>
+
+      <Section title="Motion & effects">
+        <div className="list">
+          <ToggleRow icon={<Sparkles size={17} />} title="Reduce motion" sub="Orb static frame par ruk jayega, animations halke" on={settings.reduceMotion} onChange={(v) => setSetting('reduceMotion', v)} />
+          <ToggleRow icon={<Palette size={17} />} title="Edge glow" sub="Screen ke kinaron par accent glow" on={Boolean(flags['appearance.edgeGlow'])} onChange={(v) => setFlag('appearance.edgeGlow', v)} />
+          <ToggleRow icon={<Layers size={17} />} title="Floating orb" sub="Doosri apps ke upar chhota orb (Phase 2)" on={Boolean(flags['appearance.floatingOrb'])} onChange={(v) => setFlag('appearance.floatingOrb', v)} />
+          <ToggleRow icon={<Sparkles size={17} />} title="HUD grid" sub="Background me halka dotted grid" on={Boolean(flags['appearance.hudGrid'])} onChange={(v) => setFlag('appearance.hudGrid', v)} />
+          <SliderRow title="Glow intensity" value={Number(values['appearance.glowIntensity'] ?? 65)} min={0} max={100} step={5} onChange={(v) => setValue('appearance.glowIntensity', v)} format={(v) => `${v}%`} />
+        </div>
+      </Section>
+    </SettingsPageShell>
+  );
+}

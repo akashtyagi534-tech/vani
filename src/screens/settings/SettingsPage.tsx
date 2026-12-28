@@ -1,0 +1,44 @@
+import { Info } from 'lucide-react';
+import { useApp } from '../../store/AppStore';
+import { PAGES } from './registry';
+import { SettingsPageShell } from './Page';
+import { AgentsPage, AppearancePage, BrainPage, MemoryPage, PersonalPage, VoicePage } from './pages';
+import { AboutPage, BackupPage, ConnectorsPage, DecisionLogPage, PermissionsPage, SecretPage } from './pages2';
+import { GenericSettingsPage } from './GenericPage';
+
+const CUSTOM: Record<string, () => React.ReactNode> = {
+  personal: PersonalPage,
+  brain: BrainPage,
+  voice: VoicePage,
+  memory: MemoryPage,
+  agents: AgentsPage,
+  appearance: AppearancePage,
+  permissions: PermissionsPage,
+  'decision-log': DecisionLogPage,
+  connectors: ConnectorsPage,
+  backup: BackupPage,
+  about: AboutPage,
+  secret: SecretPage,
+};
+
+export function SettingsPage({ pageId }: { pageId: string }) {
+  const { navigate } = useApp();
+  const Cmp = CUSTOM[pageId];
+  if (Cmp) return <Cmp />;
+
+  const meta = PAGES.find((p) => p.id === pageId);
+  if (meta) return <GenericSettingsPage pageId={pageId} />;
+
+  return (
+    <SettingsPageShell title="Not found">
+      <div className="card text-center py-8">
+        <Info size={26} className="accent mx-auto" />
+        <h2 className="h2 mt-3">Ye settings page nahi mila</h2>
+        <p className="sub mt-1.5">“{pageId}” naam ka koi page nahi hai.</p>
+        <button type="button" className="btn btn-primary mt-4" onClick={() => navigate('settings', { replace: true })}>
+          Settings kholo
+        </button>
+      </div>
+    </SettingsPageShell>
+  );
+}

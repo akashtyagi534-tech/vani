@@ -1,0 +1,628 @@
+import { useMemo, useRef, useState } from 'react';
+import {
+  Bell, Bluetooth, Calendar, Camera, Check, Copy, Download, FileText, HardDrive,
+  Image as ImageIcon, Info, KeyRound, Link2, Lock, Mail, MapPin, MessageCircle, MessageSquare, Mic, Music,
+  Phone, RotateCcw, ShieldCheck, Smartphone, Trash2, TriangleAlert, Unlock, Upload, Users,
+} from 'lucide-react';
+import { useApp } from '../../store/AppStore';
+import { buildBackup, parseBackup } from '../../lib/backup';
+import { Logo, Section, Segmented, Sheet, ToggleRow } from '../../ui/kit';
+import { SettingsPageShell } from './Page';
+
+/* ─────────────────────────── Permissions ─────────────────────────── */
+
+const PERM_LIST: { id: string; icon: typeof Mic; title: string; why: string; required?: boolean }[] = [
+  { id: 'mic', icon: Mic, title: 'Microphone', why: 'Awaaz sunne ke liye — sabse zaroori', required: true },
+  { id: 'notifications', icon: Bell, title: 'Notifications', why: 'Reminders aur status updates' },
+  { id: 'calls', icon: Phone, title: 'Calls', why: 'Call aane par bata sake aur utha sake' },
+  { id: 'sms', icon: MessageSquare, title: 'SMS', why: 'Message padh kar draft karne ke liye' },
+  { id: 'contacts', icon: Users, title: 'Contacts', why: '“Rahul ko message karo” jaise commands' },
+  { id: 'location', icon: MapPin, title: 'Location', why: 'Mausam aur raaste ke jawab' },
+  { id: 'camera', icon: Camera, title: 'Camera', why: '“Yeh kya hai?” par dekhna' },
+  { id: 'media', icon: ImageIcon, title: 'Photos & media', why: 'Photos aur screenshots samajhna' },
+  { id: 'bluetooth', icon: Bluetooth, title: 'Bluetooth', why: 'Earbuds aur car ke saath judna' },
+];
+
+export function PermissionsPage() {
+  const { data, setPermission, setFlag } = useApp();
+  const granted = PERM_LIST.filter((p) => data.permissions[p.id]).length;
+
+  return (
+    <SettingsPageShell title="Permissions">
+      <div className="card">
+        <div className="flex items-center gap-3">
+          <span className="w-11 h-11 rounded-2xl grid place-items-center shrink-0" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+            <ShieldCheck size={20} />
+          </span>
+          <div className="flex-1 min-w-0">
+            <div className="text-[1.02rem] font-bold">{granted} of {PERM_LIST.length} allowed</div>
+            <p className="tiny mt-0.5 leading-snug">Sirf wahi permissions maango jo kaam ke liye chahiye. Baad me kabhi bhi band kar sakte ho.</p>
+          </div>
+        </div>
+        <div className="flex gap-2 mt-3">
+          <button type="button" className="btn btn-sm flex-1" onClick={() => PERM_LIST.forEach((p) => setPermission(p.id, true))}>Sab allow karo</button>
+          <button type="button" className="btn btn-sm flex-1" onClick={() => PERM_LIST.forEach((p) => { if (!p.required) setPermission(p.id, false); })}>Extra band karo</button>
+        </div>
+      </div>
+
+      <Section title="App permissions">
+        <div className="list">
+          {PERM_LIST.map((p) => {
+            const Icon = p.icon;
+            const on = Boolean(data.permissions[p.id]);
+            return (
+              <div className="list-row" key={p.id} style={{ cursor: 'default' }}>
+                <span className="row-icon"><Icon size={17} /></span>
+                <span className="row-body">
+                  <span className="row-title" style={{ display: 'block' }}>
+                    {p.title} {p.required && <span className="accent">*</span>}
+                  </span>
+                  <span className="row-sub" style={{ display: 'block', whiteSpace: 'normal' }}>{p.why}</span>
+                </span>
+                {on ? (
+                  <button type="button" className="pill pill-ok" onClick={() => setPermission(p.id, false)} style={{ cursor: 'pointer', border: '1px solid', borderColor: 'color-mix(in srgb, var(--ok) 32%, transparent)' }}>
+                    <Check size={13} /> Allowed
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn-sm" onClick={() => setPermission(p.id, true)}>Allow</button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </Section>
+
+      <Section title="System-level access">
+        <div className="list">
+          <ToggleRow icon={<Lock size={17} />} title="Accessibility service" sub="Screen padhna aur taps karna" on={Boolean(data.flags['perm.accessibility'])} onChange={(v) => setFlag('perm.accessibility', v)} />
+          <ToggleRow icon={<Bell size={17} />} title="Notification access" sub="Alerts ka summary padhna" on={Boolean(data.flags['perm.notificationAccess'])} onChange={(v) => setFlag('perm.notificationAccess', v)} />
+          <ToggleRow icon={<ShieldCheck size={17} />} title="Display over other apps" sub="Floating orb aur mini bar" on={Boolean(data.flags['perm.overlay'])} onChange={(v) => setFlag('perm.overlay', v)} />
+          <ToggleRow icon={<Smartphone size={17} />} title="Unrestricted battery" sub="Background me Vani na soti rahe" on={Boolean(data.flags['perm.batteryUnrestricted'])} onChange={(v) => setFlag('perm.batteryUnrestricted', v)} />
+        </div>
+      </Section>
+
+      <div className="card mt-4 flex items-start gap-3">
+        <Info size={17} className="accent shrink-0 mt-0.5" />
+        <p className="sub">
+          Phase 1 me ye switches demo hain — koi asli Android permission request nahi hoti. Phase 2 me real system dialogs aur settings deep-links judenge.
+        </p>
+      </div>
+    </SettingsPageShell>
+  );
+}
+
+/* ─────────────────────────── Decision log ─────────────────────────── */
+
+type LogKind = 'action' | 'blocked' | 'info';
+type LogEntry = { id: string; time: string; kind: LogKind; title: string; why: string };
+
+const SEED_LOG: LogEntry[] = [
+  { id: 'l1', time: '09:42', kind: 'action', title: '“Kal ki meeting ka summary” yaad kiya', why: 'User ne memory poochhi thi; relevant note mila' },
+  { id: 'l2', time: '09:41', kind: 'info', title: 'Wake word detect hua', why: '“Hey Vani” · confidence 0.93 · threshold 0.70' },
+  { id: 'l3', time: '09:17', kind: 'blocked', title: 'Payment app automation pause kiya', why: 'Payment Guard ON tha — safety rule' },
+  { id: 'l4', time: '08:55', kind: 'action', title: 'Reminder set kiya: “Chai”', why: 'Time 10:00 · recurring nahi' },
+  { id: 'l5', time: '08:30', kind: 'info', title: 'Battery unrestricted check fail', why: 'Android ne app ko optimize kiya hua hai' },
+  { id: 'l6', time: 'Kal', kind: 'blocked', title: 'Unknown link par click rok diya', why: 'Scam Shield ne suspicious domain pakda' },
+];
+
+export function DecisionLogPage() {
+  const { data } = useApp();
+  const [filter, setFilter] = useState<'all' | LogKind>('all');
+  const [entries, setEntries] = useState<LogEntry[]>(SEED_LOG);
+
+  const filtered = useMemo(() => entries.filter((e) => filter === 'all' || e.kind === filter), [entries, filter]);
+  const counts = useMemo(() => ({
+    all: entries.length,
+    action: entries.filter((e) => e.kind === 'action').length,
+    blocked: entries.filter((e) => e.kind === 'blocked').length,
+    info: entries.filter((e) => e.kind === 'info').length,
+  }), [entries]);
+
+  const clear = () => setEntries([]);
+
+  const refresh = () => {
+    const d = new Date();
+    const stamp = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    setEntries((prev) => [
+      { id: `l-${Date.now()}`, time: stamp, kind: 'info', title: 'Manual snapshot liya', why: `Mood: ${data.settings.mood} · Provider: ${data.settings.provider} · Agents on: ${Object.values(data.agents).filter(Boolean).length}` },
+      ...prev,
+    ]);
+  };
+
+  return (
+    <SettingsPageShell
+      title="Decision log"
+      right={
+        <button type="button" className="icon-btn" onClick={refresh} aria-label="Add snapshot">
+          <RotateCcw size={16} />
+        </button>
+      }
+    >
+      <p className="sub mb-3">
+        Vani ne kya kiya aur kyun — har decision ka short trace. Phase 4 me ye real orchestrator se bhara jayega.
+      </p>
+
+      <Segmented<'all' | LogKind>
+        options={[
+          { id: 'all', label: `All ${counts.all}` },
+          { id: 'action', label: `Actions ${counts.action}` },
+          { id: 'blocked', label: `Blocked ${counts.blocked}` },
+          { id: 'info', label: `Info ${counts.info}` },
+        ]}
+        value={filter}
+        onChange={setFilter}
+      />
+
+      {filtered.length === 0 ? (
+        <div className="card text-center py-8 mt-4">
+          <p className="sub">Is filter me koi entry nahi hai.</p>
+        </div>
+      ) : (
+        <div className="grid gap-2.5 mt-4">
+          {filtered.map((e) => {
+            const tone = e.kind === 'action' ? 'ok' : e.kind === 'blocked' ? 'danger' : 'accent';
+            const Icon = e.kind === 'action' ? Check : e.kind === 'blocked' ? TriangleAlert : Info;
+            return (
+              <div key={e.id} className="card card-tight flex items-start gap-3">
+                <span
+                  className="w-8 h-8 rounded-xl grid place-items-center shrink-0"
+                  style={{
+                    background: `color-mix(in srgb, var(--${tone}) 14%, transparent)`,
+                    color: `var(--${tone})`,
+                  }}
+                >
+                  <Icon size={15} />
+                </span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[0.88rem] font-semibold leading-snug">{e.title}</span>
+                    <span className="tiny font-mono shrink-0">{e.time}</span>
+                  </div>
+                  <p className="tiny mt-1 leading-snug">{e.why}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {entries.length > 0 && (
+        <button type="button" className="btn btn-ghost btn-sm w-full mt-3" onClick={clear}>
+          <Trash2 size={14} /> Log clear karo
+        </button>
+      )}
+    </SettingsPageShell>
+  );
+}
+
+/* ─────────────────────────── Connectors ─────────────────────────── */
+
+const CONNECTORS: { id: string; name: string; blurb: string; icon: typeof Calendar; scopes: string }[] = [
+  { id: 'calendar', name: 'Google Calendar', blurb: 'Events padho, nayi meeting banao aur reminders lo.', icon: Calendar, scopes: 'Calendar read/write' },
+  { id: 'gmail', name: 'Gmail', blurb: 'Mails ka summary aur draft reply taiyaar karo.', icon: Mail, scopes: 'Read + drafts' },
+  { id: 'whatsapp', name: 'WhatsApp', blurb: 'Unread messages samjho aur reply draft karo.', icon: MessageCircle, scopes: 'Notification access' },
+  { id: 'drive', name: 'Google Drive', blurb: 'Docs aur sheets me se jawab dhoondo.', icon: HardDrive, scopes: 'Drive read' },
+  { id: 'spotify', name: 'Spotify', blurb: 'Mood ke hisaab se music play karo.', icon: Music, scopes: 'Playback control' },
+  { id: 'notion', name: 'Notion', blurb: 'Notes aur task database me save karo.', icon: FileText, scopes: 'Pages read/write' },
+];
+
+export function ConnectorsPage() {
+  const { data, setFlag } = useApp();
+  const connected = CONNECTORS.filter((c) => data.flags[`conn.${c.id}`]).length;
+
+  return (
+    <SettingsPageShell title="Connectors">
+      <div className="card flex items-start gap-3">
+        <span className="w-11 h-11 rounded-2xl grid place-items-center shrink-0" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+          <Link2 size={20} />
+        </span>
+        <div className="min-w-0">
+          <div className="font-bold text-[1rem]">{connected} connected · {CONNECTORS.length} available</div>
+          <p className="sub mt-1">Connectors se Vani tumhare apps ke andar kaam kar sakti hai. Real OAuth login Phase 4 me aayega.</p>
+        </div>
+      </div>
+
+      <div className="grid gap-2.5 mt-4">
+        {CONNECTORS.map((c) => {
+          const Icon = c.icon;
+          const on = Boolean(data.flags[`conn.${c.id}`]);
+          return (
+            <div key={c.id} className="card card-tight" style={{ borderColor: on ? 'color-mix(in srgb, var(--accent) 45%, var(--border))' : undefined }}>
+              <div className="flex items-center gap-3">
+                <span className="w-10 h-10 rounded-xl grid place-items-center shrink-0" style={{ background: 'var(--surface-2)', color: on ? 'var(--accent)' : 'var(--muted)' }}>
+                  <Icon size={19} />
+                </span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-[0.93rem]">{c.name}</span>
+                    {on && <span className="pill pill-ok" style={{ padding: '1px 7px', fontSize: '0.6rem' }}>DEMO ON</span>}
+                  </div>
+                  <p className="tiny mt-0.5 leading-snug">{c.blurb}</p>
+                </div>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${on ? '' : 'btn-primary'}`}
+                  style={{ height: 34 }}
+                  onClick={() => setFlag(`conn.${c.id}`, !on)}
+                >
+                  {on ? 'Off' : 'Connect'}
+                </button>
+              </div>
+              <div className="mt-2 pt-2 flex items-center justify-between" style={{ borderTop: '1px solid var(--border)' }}>
+                <span className="tiny font-mono" style={{ fontSize: '0.64rem' }}>{c.scopes}</span>
+                <span className="tiny">Phase 4 me OAuth</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="card mt-4 flex items-start gap-3">
+        <Info size={17} className="accent shrink-0 mt-0.5" />
+        <p className="sub">Abhi koi bhi connector asli account se juda nahi hai — ye sirf preference save karta hai.</p>
+      </div>
+    </SettingsPageShell>
+  );
+}
+
+/* ─────────────────────────── Backup & Restore ─────────────────────────── */
+
+export function BackupPage() {
+  const { data, dispatch, resetAll } = useApp();
+  const [includeKeys, setIncludeKeys] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'bad' | 'info'; text: string } | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const totalMessages = data.conversations.reduce((n, c) => n + c.messages.length, 0);
+  const keysSaved = Object.values(data.secrets).filter(Boolean).length;
+
+  const exportJson = () => JSON.stringify(buildBackup(data, includeKeys), null, 2);
+
+  const download = () => {
+    try {
+      const blob = new Blob([exportJson()], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `vani-backup-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setMsg({ tone: 'ok', text: 'Backup file download ho gayi.' });
+    } catch {
+      setMsg({ tone: 'bad', text: 'Download block hua — Copy JSON use karo.' });
+    }
+  };
+
+  const copyJson = async () => {
+    try {
+      await navigator.clipboard.writeText(exportJson());
+      setMsg({ tone: 'ok', text: 'Backup JSON clipboard me copy ho gaya.' });
+    } catch {
+      setMsg({ tone: 'bad', text: 'Clipboard available nahi hai — download try karo.' });
+    }
+  };
+
+  const onFile = (file: File | undefined) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result ?? '');
+      setImportText(text);
+      setMsg({ tone: 'info', text: `“${file.name}” load ho gayi — ab Import dabao.` });
+    };
+    reader.onerror = () => setMsg({ tone: 'bad', text: 'File padhi nahi ja saki.' });
+    reader.readAsText(file);
+  };
+
+  const importData = () => {
+    const result = parseBackup(importText);
+    if (!result.ok) {
+      setMsg({ tone: 'bad', text: result.error });
+      return;
+    }
+    dispatch({ type: 'HYDRATE', data: result.data });
+    setImportText('');
+    setMsg({ tone: 'ok', text: 'Backup restore ho gaya. Settings aur chats wapas aa gaye.' });
+  };
+
+  return (
+    <SettingsPageShell title="Backup & Restore">
+      <div className="card">
+        <div className="eyebrow">Is device par data</div>
+        <div className="grid grid-cols-2 gap-2.5 mt-3">
+          <Stat label="Chats" value={String(data.conversations.length)} />
+          <Stat label="Messages" value={String(totalMessages)} />
+          <Stat label="Yaadein" value={String(data.memories.length)} />
+          <Stat label="API keys" value={String(keysSaved)} />
+        </div>
+      </div>
+
+      <Section title="Export backup">
+        <div className="list">
+          <ToggleRow
+            icon={<KeyRound size={17} />}
+            title="API keys bhi include karo"
+            sub="Off rakho to backup me keys khali rahengi (safe)"
+            on={includeKeys}
+            onChange={setIncludeKeys}
+          />
+        </div>
+        <div className="flex gap-2 mt-3">
+          <button type="button" className="btn btn-primary flex-1" onClick={download}><Download size={17} /> Download JSON</button>
+          <button type="button" className="btn flex-1" onClick={copyJson}><Copy size={16} /> Copy JSON</button>
+        </div>
+        <p className="tiny mt-2 px-1">
+          Backup me chats, yaadein, settings, flags aur {includeKeys ? 'API keys' : 'khali keys'} shamil hain. File ko safe jagah rakho.
+        </p>
+      </Section>
+
+      <Section title="Import / restore">
+        <div className="card">
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }}
+          />
+          <button type="button" className="btn btn-block" onClick={() => fileRef.current?.click()}>
+            <Upload size={17} /> Backup file chuno
+          </button>
+          <div className="flex items-center gap-3 my-3">
+            <span className="flex-1 h-px" style={{ background: 'var(--border)' }} />
+            <span className="tiny">ya JSON yahan paste karo</span>
+            <span className="flex-1 h-px" style={{ background: 'var(--border)' }} />
+          </div>
+          <textarea
+            className="textarea font-mono text-[0.72rem]"
+            style={{ minHeight: 110 }}
+            value={importText}
+            onChange={(e) => { setImportText(e.target.value); setMsg(null); }}
+            placeholder='{"app":"vani","data":{...}}'
+            spellCheck={false}
+            aria-label="Backup JSON"
+          />
+          <button type="button" className="btn btn-primary btn-block mt-3" onClick={importData} disabled={!importText.trim()}>
+            <Upload size={17} /> Import karo (purana data replace hoga)
+          </button>
+        </div>
+        {msg && (
+          <p className={`text-[0.82rem] mt-2.5 px-1 ${msg.tone === 'ok' ? 'ok' : msg.tone === 'bad' ? 'danger' : 'accent'}`}>
+            {msg.text}
+          </p>
+        )}
+      </Section>
+
+      <Section title="Danger zone">
+        <div className="card flex items-center gap-3" style={{ borderColor: 'color-mix(in srgb, var(--danger) 35%, var(--border))' }}>
+          <span className="w-10 h-10 rounded-xl grid place-items-center shrink-0" style={{ background: 'color-mix(in srgb, var(--danger) 14%, transparent)', color: 'var(--danger)' }}>
+            <TriangleAlert size={18} />
+          </span>
+          <div className="flex-1 min-w-0">
+            <div className="font-semibold text-[0.93rem]">Sab kuch reset karo</div>
+            <p className="tiny mt-0.5 leading-snug">Chats, yaadein, keys, settings — sab default par. Onboarding phir se shuru hoga.</p>
+          </div>
+          <button type="button" className="btn btn-sm btn-danger" onClick={() => setConfirmReset(true)}>Reset</button>
+        </div>
+      </Section>
+
+      <Sheet open={confirmReset} onClose={() => setConfirmReset(false)} title="Poora data reset karna hai?">
+        <p className="sub">Sab chats, yaadein, API keys aur settings hamesha ke liye delete ho jayenge. Pehle backup export kar lo.</p>
+        <div className="flex gap-2 mt-4">
+          <button type="button" className="btn flex-1" onClick={() => setConfirmReset(false)}>Rehne do</button>
+          <button type="button" className="btn btn-danger flex-1" onClick={() => { setConfirmReset(false); resetAll(); }}>
+            <Trash2 size={16} /> Sab delete karo
+          </button>
+        </div>
+      </Sheet>
+    </SettingsPageShell>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl px-3 py-2.5" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+      <div className="font-mono font-bold text-[1.2rem] leading-none accent">{value}</div>
+      <div className="tiny mt-1.5">{label}</div>
+    </div>
+  );
+}
+
+/* ─────────────────────────── About & Licences ─────────────────────────── */
+
+const LICENCES: { name: string; licence: string; note: string }[] = [
+  { name: 'React & React DOM', licence: 'MIT', note: 'UI runtime' },
+  { name: 'Capacitor', licence: 'MIT', note: 'Android native shell' },
+  { name: 'Vite', licence: 'MIT', note: 'Build tool' },
+  { name: 'Tailwind CSS', licence: 'MIT', note: 'Utility styling' },
+  { name: 'Lucide', licence: 'ISC', note: 'Line icons' },
+  { name: 'Space Grotesk', licence: 'OFL 1.1', note: 'Display typeface' },
+  { name: 'JetBrains Mono', licence: 'OFL 1.1', note: 'Monospace typeface' },
+];
+
+const DONE_PHASE_1 = [
+  'Onboarding: naam, BYOK key, permissions, reliability',
+  'Home: 8 canvas orb styles, 6 states, mood, quick prompts',
+  'Chat: history, dummy replies, TTS preview, regenerate',
+  'Play: Chess, Snake, Ludo, Carrom',
+  'Tools: Terminal, Market, Browser, Study, Images, Code Lab, PC Relay',
+  'Settings: 21 pages, 10 themes, fonts, accessibility, backup',
+];
+
+export function AboutPage() {
+  return (
+    <SettingsPageShell title="About & Licences">
+      <div className="card text-center" style={{ background: 'linear-gradient(165deg, var(--accent-soft), transparent 70%)' }}>
+        <div className="flex justify-center"><Logo size={68} /></div>
+        <div className="h2 mt-3" style={{ letterSpacing: '-0.03em' }}>Vani</div>
+        <div className="sub mt-1">Sunti hai. Samajhti hai. Kaam karti hai.</div>
+        <div className="flex justify-center flex-wrap gap-2 mt-3">
+          <span className="pill pill-accent font-mono">v{__APP_VERSION__}</span>
+          <span className="pill font-mono">build {__APP_BUILD__}</span>
+          <span className="pill">com.akashtyagi.vani</span>
+        </div>
+      </div>
+
+      <Section title="Details">
+        <div className="list">
+          <InfoRow label="Phase" value="Phase 1 · UI-first" />
+          <InfoRow label="AI providers" value="Gemini · Groq · OpenRouter" />
+          <InfoRow label="Keys" value="BYOK — never hardcoded" />
+          <InfoRow label="Data" value="Local only (Phase 1)" />
+          <InfoRow label="Platform" value="Android 8.0+ (min SDK 26)" />
+        </div>
+      </Section>
+
+      <Section title="Phase 1 me kya taiyaar hai">
+        <div className="card">
+          <ul className="grid gap-2.5">
+            {DONE_PHASE_1.map((item) => (
+              <li key={item} className="flex items-start gap-2.5 text-[0.86rem] leading-snug">
+                <Check size={15} className="ok shrink-0 mt-0.5" />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </Section>
+
+      <Section title="Aage kya aayega">
+        <div className="list">
+          <InfoRow label="Phase 2" value="Live BYOK streaming chat + secure key storage" />
+          <InfoRow label="Phase 3" value="Real voice: mic, STT, native TTS, waveform" />
+          <InfoRow label="Phase 4" value="Tools & sub-agents: search, phone control, games voice" />
+          <InfoRow label="Phase 5" value="Connectors, Android permissions, release polish" />
+        </div>
+      </Section>
+
+      <Section title="Open-source licences">
+        <div className="list">
+          {LICENCES.map((l) => (
+            <div key={l.name} className="list-row" style={{ cursor: 'default' }}>
+              <span className="row-body">
+                <span className="row-title" style={{ display: 'block' }}>{l.name}</span>
+                <span className="row-sub" style={{ display: 'block' }}>{l.note}</span>
+              </span>
+              <span className="pill font-mono" style={{ fontSize: '0.66rem' }}>{l.licence}</span>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Clean-room note">
+        <div className="card">
+          <p className="sub">
+            Vani ek original, clean-room app hai. Iska code, naam, rang, icons, orb styles aur text sab naye sire se likhe gaye hain —
+            kisi doosri app ke assets, strings ya code ki copy nahi hai. Android build Capacitor ke through React web app ko package karti hai.
+          </p>
+        </div>
+      </Section>
+
+      <p className="tiny text-center mt-5">Made with care · com.akashtyagi.vani</p>
+    </SettingsPageShell>
+  );
+}
+
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="list-row" style={{ cursor: 'default' }}>
+      <span className="row-body"><span className="row-title" style={{ display: 'block' }}>{label}</span></span>
+      <span className="text-[0.8rem] muted text-right" style={{ maxWidth: '62%' }}>{value}</span>
+    </div>
+  );
+}
+
+/* ─────────────────────────── Secret settings ─────────────────────────── */
+
+const SECRET_FLAGS: { id: string; title: string; sub: string }[] = [
+  { id: 'exp.voiceV2', title: 'Streaming voice v2', sub: 'Naya low-latency voice pipeline (Phase 3 preview)' },
+  { id: 'exp.agentRouter', title: 'Agent auto-router', sub: 'Sub-agents ke beech khud decide kare kaun chalega' },
+  { id: 'exp.gestureWake', title: 'Gesture wake', sub: 'Phone uthane par listening shuru' },
+  { id: 'exp.devOverlay', title: 'Dev overlay', sub: 'Frame time aur state labels dikhao' },
+];
+
+export function SecretPage() {
+  const { data, dispatch, setFlag } = useApp();
+  const [pass, setPass] = useState('');
+  const [error, setError] = useState('');
+  const unlocked = data.secretUnlocked;
+
+  const tryUnlock = () => {
+    if (pass.trim().toLowerCase() === 'vani') {
+      dispatch({ type: 'UNLOCK_SECRET' });
+      setPass('');
+      setError('');
+    } else {
+      setError('Galat passcode. Hint: app ka naam hi passcode hai — lowercase me.');
+    }
+  };
+
+  return (
+    <SettingsPageShell title="Secret Settings">
+      {!unlocked ? (
+        <div className="card text-center py-8">
+          <div className="w-16 h-16 rounded-2xl grid place-items-center mx-auto" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+            <Lock size={28} />
+          </div>
+          <h2 className="h2 mt-4">Sirf janne walon ke liye</h2>
+          <p className="sub mt-1.5 max-w-[30ch] mx-auto">Yahan kuch experimental switches chhupe hain. Passcode daalo to khulenge.</p>
+          <div className="max-w-[260px] mx-auto mt-5">
+            <input
+              className="input text-center font-mono"
+              type="password"
+              value={pass}
+              onChange={(e) => { setPass(e.target.value); setError(''); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') tryUnlock(); }}
+              placeholder="Passcode"
+              autoComplete="off"
+              aria-label="Secret passcode"
+            />
+            {error && <p className="tiny danger mt-2">{error}</p>}
+            <button type="button" className="btn btn-primary btn-block mt-3" onClick={tryUnlock}>
+              <Unlock size={17} /> Unlock karo
+            </button>
+            <p className="tiny mt-3">Hint: jo app ka naam hai, wahi passcode hai — sab lowercase me.</p>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="card flex items-center gap-3" style={{ borderColor: 'var(--accent)' }}>
+            <span className="w-10 h-10 rounded-xl grid place-items-center shrink-0" style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }}>
+              <Unlock size={18} />
+            </span>
+            <div className="flex-1 min-w-0">
+              <div className="font-bold text-[0.96rem]">Experimental zone unlocked</div>
+              <p className="tiny mt-0.5">Ye switches demo hain — Phase 1 me inka koi real effect nahi hai.</p>
+            </div>
+          </div>
+
+          <Section title="Experiments">
+            <div className="list">
+              {SECRET_FLAGS.map((f) => (
+                <ToggleRow
+                  key={f.id}
+                  icon={<KeyRound size={17} />}
+                  title={f.title}
+                  sub={f.sub}
+                  on={Boolean(data.flags[f.id])}
+                  onChange={(v) => setFlag(f.id, v)}
+                />
+              ))}
+            </div>
+          </Section>
+
+          <div className="flex gap-2 mt-5">
+            <button type="button" className="btn flex-1" onClick={() => dispatch({ type: 'LOCK_SECRET' })}>
+              <Lock size={16} /> Phir se lock karo
+            </button>
+          </div>
+        </>
+      )}
+    </SettingsPageShell>
+  );
+}

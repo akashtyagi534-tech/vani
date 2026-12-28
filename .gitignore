@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.local
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Tests
+coverage/
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Secrets — never commit signing material or API keys
+*.keystore
+*.jks
+*.p12
+.env
+.env.*
+keystore.properties
+credentials.txt
+
+# Local build artifacts
+artifacts/

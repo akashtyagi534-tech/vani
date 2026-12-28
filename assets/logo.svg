@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <linearGradient id="v" x1="300" y1="310" x2="730" y2="740" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4cc9f0"/>
+      <stop offset="0.5" stop-color="#7b61ff"/>
+      <stop offset="1" stop-color="#f472b6"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop stop-color="#4cc9f0" stop-opacity="0.5"/>
+      <stop offset="0.45" stop-color="#7b61ff" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#7b61ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="160" y1="520" x2="864" y2="520" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4cc9f0" stop-opacity="0"/>
+      <stop offset="0.3" stop-color="#4cc9f0" stop-opacity="0.75"/>
+      <stop offset="0.7" stop-color="#c084fc" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#f472b6" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <circle cx="512" cy="512" r="400" fill="url(#halo)"/>
+  <ellipse cx="512" cy="512" rx="372" ry="138" fill="none" stroke="url(#ring)" stroke-width="14" transform="rotate(-24 512 512)"/>
+  <ellipse cx="512" cy="512" rx="330" ry="118" fill="none" stroke="url(#ring)" stroke-width="8" opacity="0.55" transform="rotate(26 512 512)"/>
+  <path d="M318 350 L512 748 L706 350" stroke="url(#v)" stroke-width="92" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="512" cy="246" r="38" fill="#4cc9f0"/>
+  <circle cx="512" cy="246" r="62" stroke="#4cc9f0" stroke-opacity="0.4" stroke-width="10"/>
+  <path d="M420 252 Q512 138 604 252" stroke="#7dd3fc" stroke-opacity="0.75" stroke-width="20" stroke-linecap="round"/>
+  <circle cx="262" cy="380" r="16" fill="#f472b6"/>
+  <circle cx="768" cy="668" r="14" fill="#4cc9f0"/>
+  <circle cx="700" cy="270" r="9" fill="#c084fc"/>
+</svg>

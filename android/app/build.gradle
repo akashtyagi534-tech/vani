@@ -1,0 +1,90 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+// Single source of truth for the app version: CI env > Gradle property > package.json.
+// versionCode = semver code * 10000 + CI run number, so every build is a strict
+// upgrade (10k builds of headroom per version before the run counter wraps).
+def vaniPkgVersion = '0.1.0'
+try {
+    def pkg = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json'))
+    if (pkg.version) vaniPkgVersion = pkg.version.toString().trim()
+} catch (Exception ignored) {
+    // fall back to the hardcoded default above
+}
+def vaniVersionName = (System.getenv('VANI_VERSION_NAME')
+    ?: project.findProperty('VANI_VERSION_NAME')
+    ?: vaniPkgVersion).toString().trim()
+def vaniSemverParts = vaniVersionName.tokenize('.').collect { it.isInteger() ? it.toInteger() : 0 }
+while (vaniSemverParts.size() < 3) { vaniSemverParts.add(0) }
+def vaniSemverCode = vaniSemverParts[0] * 10000 + vaniSemverParts[1] * 100 + vaniSemverParts[2]
+def vaniRunNumber = (System.getenv('VANI_VERSION_CODE')
+    ?: project.findProperty('VANI_VERSION_CODE')
+    ?: '0').toString().toInteger()
+def vaniVersionCode = Math.min(2100000000, vaniSemverCode * 10000 + (vaniRunNumber % 10000))
+
+android {
+    namespace = "com.akashtyagi.vani"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.akashtyagi.vani"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode vaniVersionCode
+        versionName vaniVersionName
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+            // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        release {
+            def ksPath = System.getenv('VANI_KEYSTORE_PATH') ?: (project.findProperty('VANI_KEYSTORE_PATH') ?: null)
+            if (ksPath && new File(ksPath.toString()).exists()) {
+                storeFile file(ksPath.toString())
+                storePassword System.getenv('VANI_KEYSTORE_PASSWORD') ?: (project.findProperty('VANI_KEYSTORE_PASSWORD')?.toString() ?: '')
+                keyAlias System.getenv('VANI_KEY_ALIAS') ?: (project.findProperty('VANI_KEY_ALIAS')?.toString() ?: 'vani')
+                keyPassword System.getenv('VANI_KEY_PASSWORD') ?: (project.findProperty('VANI_KEY_PASSWORD')?.toString() ?: (System.getenv('VANI_KEYSTORE_PASSWORD') ?: ''))
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            def ksPath = System.getenv('VANI_KEYSTORE_PATH') ?: (project.findProperty('VANI_KEYSTORE_PATH') ?: null)
+            if (ksPath && new File(ksPath.toString()).exists()) {
+                signingConfig signingConfigs.release
+            } else {
+                // No keystore configured (fresh clone / fork without secrets): still produce an
+                // installable release APK, signed with the debug key. Add the VANI_KEYSTORE_*
+                // secrets (or a local keystore) to get a stable, updatable release signature.
+                logger.warn("Vani: VANI_KEYSTORE_PATH not set — signing release APK with the debug key.")
+                signingConfig signingConfigs.debug
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
