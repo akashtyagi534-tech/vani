@@ -10,6 +10,7 @@ import { PROVIDERS, keyLooksValid, type ProviderId } from '../store/state';
 import { resolveModel } from '../lib/ai/catalog';
 import { testConnection } from '../lib/ai/client';
 import { toAiError } from '../lib/ai/errors';
+import { requestMicAccess } from '../lib/voice';
 
 const CAPABILITIES = [
   { icon: AlarmClock, label: 'Alarms' },
@@ -76,6 +77,8 @@ export function Onboarding() {
   const [tested, setTested] = useState(false);
   const [testError, setTestError] = useState('');
   const [guide, setGuide] = useState<(typeof RELIABILITY)[number] | null>(null);
+  const [micBusy, setMicBusy] = useState(false);
+  const [micError, setMicError] = useState('');
   const alive = useRef(true);
 
   const steps = useMemo(
@@ -162,6 +165,27 @@ export function Onboarding() {
     } catch {
       setTestError('Clipboard se padha nahi ja saka — manually paste karo.');
     }
+  };
+
+  /** Ask Android for the real RECORD_AUDIO permission; preview/tests without a mic API fall back to a demo allow. */
+  const allowMic = async () => {
+    if (micBusy) return;
+    setMicBusy(true);
+    setMicError('');
+    const result = await requestMicAccess();
+    if (!alive.current) return;
+    setMicBusy(false);
+    if (result === 'granted' || result === 'unsupported') {
+      setPermission('mic', true);
+      setMicError('');
+      return;
+    }
+    setPermission('mic', false);
+    setMicError(
+      result === 'denied'
+        ? 'Mic permission deny ho gayi. Android Settings → Apps → Vani → Permissions se microphone allow karo, phir dobara try karo.'
+        : 'Mic permission nahi mili — dobara Allow mic dabao.',
+    );
   };
 
   const micGranted = data.permissions.mic;
@@ -358,14 +382,28 @@ export function Onboarding() {
                           <Check size={13} /> Allowed
                         </button>
                       ) : (
-                        <button type="button" className="btn btn-sm" onClick={() => setPermission(p.id, true)}>Allow</button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={p.id === 'mic' && micBusy}
+                          onClick={() => {
+                            if (p.id === 'mic') void allowMic();
+                            else setPermission(p.id, true);
+                          }}
+                        >
+                          {p.id === 'mic' ? (micBusy ? 'Permission…' : 'Allow mic') : 'Allow'}
+                        </button>
                       )}
                     </div>
                   );
                 })}
               </div>
 
-              {!micGranted && <p className="tiny mt-3 accent">Microphone allow karna zaroori hai — tabhi main tumhe sun paungi.</p>}
+              {micError && <p className="tiny mt-3" role="alert" style={{ color: 'var(--danger)' }}>{micError}</p>}
+              {!micGranted && !micError && <p className="tiny mt-3 accent">Microphone allow karna zaroori hai — tabhi main tumhe sun paungi.</p>}
+              <p className="tiny mt-2">
+                “Allow mic” dabane par Android ka asli permission dialog aata hai. Baaki switches abhi app ke andar yaad rehte hain — unke system dialogs agle phase me aayenge.
+              </p>
 
               <div className="flex gap-2 mt-5">
                 <button type="button" className="btn btn-ghost" onClick={prev}>Peeche</button>
@@ -373,9 +411,6 @@ export function Onboarding() {
                   {micGranted ? 'Aage badho' : 'Pehle mic do'} <ChevronRight size={17} />
                 </button>
               </div>
-              <button type="button" className="btn btn-ghost btn-sm w-full mt-2" onClick={() => { setPermission('mic', true); next(); }}>
-                Demo ke liye mic allow karo
-              </button>
             </div>
           )}
 
@@ -403,7 +438,7 @@ export function Onboarding() {
                   );
                 })}
               </div>
-              <p className="tiny mt-3">Abhi ye switches app ke andar yaad rehte hain — asli system settings ka bridge agle update me aayega.</p>
+              <p className="tiny mt-3">Abhi ye switches app ke andar yaad rehte hain — asli system settings ke deep-links agle phase me aayenge.</p>
 
               <div className="flex gap-2 mt-5">
                 <button type="button" className="btn btn-ghost" onClick={prev}>Peeche</button>
@@ -465,7 +500,7 @@ export function Onboarding() {
             }}>
               <ShieldCheck size={17} /> Demo me ON kar do
             </button>
-            <p className="tiny mt-3">Agle update me ye seedha phone ki settings kholengi. Tab tak toggle se demo kar sakte ho.</p>
+            <p className="tiny mt-3">Agle phase me ye button seedha phone ki settings kholenge. Tab tak toggle se yaad rakh sakte ho.</p>
           </>
         )}
       </Sheet>

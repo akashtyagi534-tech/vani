@@ -280,6 +280,48 @@ describe('hydration & safety', () => {
     expect(sanitizeHydrated({} as Partial<AppData>).settings.theme).toBe('midnight');
   });
 
+  it('ships Phase 3 voice defaults and migrates legacy wake-word state to opt-in', () => {
+    const fresh = createInitialData();
+    expect(fresh.version).toBe(3);
+    expect(fresh.settings.wakeEnabled).toBe(false);
+    expect(fresh.values['voice.lang']).toBe('hi-IN');
+    expect(fresh.values['voice.ttsVoice']).toBe('');
+    expect(fresh.flags['voice.preferOfflineStt']).toBe(false);
+
+    // Phase 2 saves had wakeEnabled defaulted to true without ever asking the user.
+    // Upgrading turns the foreground wake loop off until it is chosen again.
+    const legacy = sanitizeHydrated({
+      version: 2,
+      onboardingDone: true,
+      settings: { ...DEFAULT_SETTINGS, wakeEnabled: true },
+      values: { 'voice.lang': 'klingon', 'voice.ttsVoice': '  hi-in-x-hie-local  ', 'beh.voiceIdle': 99 },
+      flags: { 'voice.preferOfflineStt': true },
+    } as unknown as Partial<AppData>);
+    expect(legacy.version).toBe(3);
+    expect(legacy.settings.wakeEnabled).toBe(false);
+    expect(legacy.values['voice.lang']).toBe('hi-IN');
+    expect(legacy.values['voice.ttsVoice']).toBe('hi-in-x-hie-local');
+    expect(legacy.values['beh.voiceIdle']).toBe(40);
+    expect(legacy.flags['voice.preferOfflineStt']).toBe(true);
+
+    // A version 3 state keeps the user's explicit wake-word choice and 'auto' language.
+    const current = sanitizeHydrated({
+      version: 3,
+      onboardingDone: true,
+      settings: { ...DEFAULT_SETTINGS, wakeEnabled: true },
+      values: { 'voice.lang': 'auto', 'beh.voiceIdle': 2 },
+    } as unknown as Partial<AppData>);
+    expect(current.settings.wakeEnabled).toBe(true);
+    expect(current.values['voice.lang']).toBe('auto');
+    expect(current.values['beh.voiceIdle']).toBe(4);
+
+    // Round-tripping through saveData + sanitizeHydrated keeps wake enabled on v3.
+    vi.stubGlobal('localStorage', fakeStorage());
+    saveData(current);
+    const reloaded = loadData();
+    expect(reloaded.settings.wakeEnabled).toBe(true);
+  });
+
   it('migrates the legacy single settings.model into per-provider models', () => {
     const legacy = {
       settings: { ...DEFAULT_SETTINGS, provider: 'groq', model: '  custom/groq-model  ' },
@@ -371,7 +413,7 @@ describe('hydration & safety', () => {
     expect(raw).not.toContain('sk-or-v1-dirty-key-0001');
     const saved = JSON.parse(raw) as AppData;
     expect(saved.secrets).toEqual({ gemini: '', groq: '', openrouter: '' });
-    expect(saved.version).toBe(2);
+    expect(saved.version).toBe(STATE_VERSION);
 
     // A second load of cleaned state has nothing to migrate.
     loadData();

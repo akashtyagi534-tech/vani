@@ -8,6 +8,7 @@ import { useApp } from '../../store/AppStore';
 import { buildBackup, parseBackup } from '../../lib/backup';
 import { Logo, Section, Segmented, Sheet, ToggleRow } from '../../ui/kit';
 import { SettingsPageShell } from './Page';
+import { requestMicAccess } from '../../lib/voice';
 
 /* ─────────────────────────── Permissions ─────────────────────────── */
 
@@ -25,7 +26,36 @@ const PERM_LIST: { id: string; icon: typeof Mic; title: string; why: string; req
 
 export function PermissionsPage() {
   const { data, setPermission, setFlag } = useApp();
+  const [micBusy, setMicBusy] = useState(false);
+  const [micError, setMicError] = useState('');
   const granted = PERM_LIST.filter((p) => data.permissions[p.id]).length;
+
+  /** Real Android RECORD_AUDIO request; preview/tests without a mic API fall back to a demo allow. */
+  const allowMic = async () => {
+    if (micBusy) return;
+    setMicBusy(true);
+    setMicError('');
+    const result = await requestMicAccess();
+    setMicBusy(false);
+    if (result === 'granted' || result === 'unsupported') {
+      setPermission('mic', true);
+      setMicError('');
+      return;
+    }
+    setPermission('mic', false);
+    setMicError(
+      result === 'denied'
+        ? 'Mic permission deny ho gayi. Android Settings → Apps → Vani → Permissions se microphone allow karo.'
+        : 'Mic permission nahi mili — dobara Allow mic dabao.',
+    );
+  };
+
+  const allowAll = () => {
+    PERM_LIST.forEach((p) => {
+      if (p.id !== 'mic') setPermission(p.id, true);
+    });
+    if (!data.permissions.mic) void allowMic();
+  };
 
   return (
     <SettingsPageShell title="Permissions">
@@ -40,7 +70,7 @@ export function PermissionsPage() {
           </div>
         </div>
         <div className="flex gap-2 mt-3">
-          <button type="button" className="btn btn-sm flex-1" onClick={() => PERM_LIST.forEach((p) => setPermission(p.id, true))}>Sab allow karo</button>
+          <button type="button" className="btn btn-sm flex-1" onClick={allowAll}>Sab allow karo</button>
           <button type="button" className="btn btn-sm flex-1" onClick={() => PERM_LIST.forEach((p) => { if (!p.required) setPermission(p.id, false); })}>Extra band karo</button>
         </div>
       </div>
@@ -64,12 +94,23 @@ export function PermissionsPage() {
                     <Check size={13} /> Allowed
                   </button>
                 ) : (
-                  <button type="button" className="btn btn-sm" onClick={() => setPermission(p.id, true)}>Allow</button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={p.id === 'mic' && micBusy}
+                    onClick={() => {
+                      if (p.id === 'mic') void allowMic();
+                      else setPermission(p.id, true);
+                    }}
+                  >
+                    {p.id === 'mic' ? (micBusy ? 'Permission…' : 'Allow mic') : 'Allow'}
+                  </button>
                 )}
               </div>
             );
           })}
         </div>
+        {micError && <p className="tiny mt-2 px-1" role="alert" style={{ color: 'var(--danger)' }}>{micError}</p>}
       </Section>
 
       <Section title="System-level access">
@@ -84,7 +125,7 @@ export function PermissionsPage() {
       <div className="card mt-4 flex items-start gap-3">
         <Info size={17} className="accent shrink-0 mt-0.5" />
         <p className="sub">
-          Phase 1 me ye switches demo hain — koi asli Android permission request nahi hoti. Phase 2 me real system dialogs aur settings deep-links judenge.
+          Microphone ek asli Android permission hai — “Allow mic” dabane par system dialog aata hai. Baaki switches abhi app ke andar yaad rehte hain; unke system dialogs aur settings deep-links agle phase me aayenge.
         </p>
       </div>
     </SettingsPageShell>
@@ -473,14 +514,14 @@ const LICENCES: { name: string; licence: string; note: string }[] = [
   { name: 'JetBrains Mono', licence: 'OFL 1.1', note: 'Monospace typeface' },
 ];
 
-const DONE_PHASE_2 = [
-  'Onboarding: naam, live BYOK key test, permissions, reliability',
-  'Home: 8 canvas orb styles, 6 states, mood, quick prompts',
-  'Chat: live streaming replies via Gemini, Groq ya OpenRouter; stop, retry, copy, Suno',
-  'Model picker: har provider ke curated models + custom model ID',
-  'Native Android HTTP bridge: no WebView CORS, clean timeout/429/401 errors',
-  'API keys: Android Keystore (AES-256-GCM) me encrypted, backup me by default nahi',
-  'Play: Chess, Snake, Ludo, Carrom · Tools: 7 utilities · Settings: 21 pages, 10 themes',
+const DONE_PHASE_3 = [
+  'Native STT: Android SpeechRecognizer (VaniSpeech) — live partial transcript + real RMS waveform',
+  'Native TTS: Android TextToSpeech (VaniTts) — voice list, rate, pitch, 「Suno」 aur auto-speak',
+  'Home orb: tap-to-talk, mic permission dialog, partial text, error states, wake beep',
+  'Wake word: foreground “Hey Vani” loop (opt-in), permission handling, pause on background',
+  'Chat: composer mic, partial pill, barge-in, continuous listening, native TTS controls',
+  'Voice Engine: real voice list, language, mic test, on-device STT preference, engine status',
+  'Onboarding & Permissions: asli Android mic permission; browser preview me speechSynthesis fallback',
 ];
 
 export function AboutPage() {
@@ -499,18 +540,19 @@ export function AboutPage() {
 
       <Section title="Details">
         <div className="list">
-          <InfoRow label="Phase" value="Phase 2 · BYOK AI" />
+          <InfoRow label="Phase" value="Phase 3 · Real voice" />
           <InfoRow label="AI providers" value="Gemini · Groq · OpenRouter" />
+          <InfoRow label="Voice" value="Native STT + TTS · foreground wake word" />
           <InfoRow label="Keys" value="BYOK · Android Keystore encrypted" />
           <InfoRow label="Data" value="Local + direct provider calls" />
           <InfoRow label="Platform" value="Android 8.0+ (min SDK 26)" />
         </div>
       </Section>
 
-      <Section title="Phase 2 me kya taiyaar hai">
+      <Section title="Phase 3 me kya taiyaar hai">
         <div className="card">
           <ul className="grid gap-2.5">
-            {DONE_PHASE_2.map((item) => (
+            {DONE_PHASE_3.map((item) => (
               <li key={item} className="flex items-start gap-2.5 text-[0.86rem] leading-snug">
                 <Check size={15} className="ok shrink-0 mt-0.5" />
                 <span>{item}</span>
@@ -522,9 +564,8 @@ export function AboutPage() {
 
       <Section title="Aage kya aayega">
         <div className="list">
-          <InfoRow label="Phase 3" value="Real voice: mic, STT, native TTS, waveform" />
-          <InfoRow label="Phase 4" value="Tools & sub-agents: search, phone control, games voice" />
-          <InfoRow label="Phase 5" value="Connectors, Android permissions, release polish" />
+          <InfoRow label="Phase 4" value="Tool calling: search, phone control, reminders, games voice" />
+          <InfoRow label="Phase 5" value="Background wake service, connectors, deeper Android permissions" />
         </div>
       </Section>
 

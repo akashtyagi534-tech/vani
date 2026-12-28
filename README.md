@@ -3,9 +3,24 @@
 Clean-room Android app (`com.akashtyagi.vani`) built with **React 19 + TypeScript + Vite + Tailwind CSS v4 + Capacitor 9**.
 Vani is voice-first, works in Hinglish, and is **BYOK** (bring your own key): you add your own Gemini, Groq or OpenRouter key in Settings → Brain. No keys are hardcoded, bundled or shipped.
 
-> Status: **Phase 2 (BYOK AI) complete** — real streaming AI chat through a native Android HTTP bridge, secure Android Keystore key storage, provider/model picker, error + retry/stop handling, backup that excludes keys by default. Voice I/O and tool execution arrive in Phase 3+.
+> Status: **Phase 3 (Real voice) complete** — native Android speech recognition (with live partial transcripts and an RMS-driven waveform), native Android TextToSpeech, foreground wake-word listening, dictation, barge-in, continuous mode and real microphone permission requests. Tool execution arrives in Phase 4+.
 
-## Phase 2 features (new in `0.2.0`)
+## Phase 3 features (new in `0.3.0`)
+
+- **Native speech recognition (`VaniSpeechPlugin.java`)** — wraps Android `SpeechRecognizer` directly, not the WebView:
+  - `start / stop / cancel / available` with a fresh recognizer session per start and a `session` id on every event, so late events from an old session are dropped.
+  - Events: `ready`, `speech_start`, `rms` (real mic level from `onRmsChanged`, clamped 0–1), `partial`, `final`, `error`, `cancelled`.
+  - On-device preference: Android 13+ uses `createOnDeviceSpeechRecognizer()` when available and falls back to the default recognizer; unavailable services and denied mic permission reject cleanly (`unavailable`, `permission_denied`).
+  - Friendly error mapping for `no_match`, `speech_timeout`, `network`, `busy`, `permission`, `audio`, `language`, `rate_limit`, `server`, `unknown`.
+- **Native TTS (`VaniTtsPlugin.java`)** — wraps Android `TextToSpeech` with `init`, `getVoices`, `speak` and `stop`; queued calls wait for engine init, voices are listed with locale/network info (Hindi and English first), rate/pitch are clamped, and `UtteranceProgressListener` emits `start / done / error` events.
+- **Shared voice layer (`src/lib/voice/`)** — engine abstractions (`SpeechEngine`, `TtsEngine`), `useDictation`, `useWakeWord`, `useTts`, a single playback controller (`speakText` / `stopSpeaking` / snapshot subscriptions), alias-tolerant wake matching ("Hey Vani" / "Hai Vaani" / "हे वाणी") and Hinglish error copy. Browser preview falls back to Web Speech APIs; tests inject fake engines.
+- **Home** — tap-to-talk orb with permission dialog, live partial transcript, real RMS waveform, error states, wake-word pill (opt-in, off by default) that listens only while Home is in the foreground, pauses on background, restarts with backoff and handles "Hey Vani" + command in one breath. Wake triggers a soft beep if enabled.
+- **Chat** — composer mic with floating partial pill, transcripts land in the composer for review (or auto-send in continuous mode), barge-in stops TTS before listening (or explains why it can't when off), auto-speak + "Suno" / Stop go through the shared TTS controller, continuous mode waits for the spoken reply to finish and re-opens the mic, cancels cleanly on stop/new chat/unmount.
+- **Voice Engine settings** — real engine status and voice list from the active TTS engine, language picker (`hi-IN`, `en-IN`, `en-US`, `en-GB`, `auto`), native/browser voice select, on-device STT preference, live mic test card (waveform + partial + result + errors), wake-word section with honest foreground-only note, conversation flow sliders and audio-routing preferences marked as advanced preferences.
+- **Permissions** — onboarding "Allow mic" and Settings → Permissions "Allow mic" / "Sab allow karo" trigger the real Android `RECORD_AUDIO` dialog via Capacitor `@Permission` (with a clear denied message pointing to Android Settings). Other permission switches remain honest in-app preferences until their system integrations land.
+- **State v3** — `voice.lang`, `voice.ttsVoice`, `voice.preferOfflineStt`, `voice.showTranscript`, `voice.wakeBeep`, `beh.voiceIdle`; upgrades reset the previous default-on `wakeEnabled` to opt-in and sanitise voice settings on load/import.
+
+## Phase 2 features (in `0.2.0`)
 
 - **Real AI chat** — Gemini, Groq and OpenRouter clients in `src/lib/ai/`:
   - SSE streaming for all three providers with tokens rendered live in the chat bubble; clean non-streaming fallback if a stream carries no SSE data, and plain-JSON responses on a streaming request are handled transparently.
@@ -32,7 +47,7 @@ Vani is voice-first, works in Hinglish, and is **BYOK** (bring your own key): yo
 - **Chat**: multiple conversations, history sheet, clear chat, suggestions, TTS "Suno".
 - **Play**: Chess (vs simple bot), Snake, Ludo, Carrom + 7 tools (Terminal, Market Watch, Browser, Study, Images, Code Lab, PC Relay) as UI scaffolds with local demo content.
 - **Settings — 21 pages in 4 groups** with search:
-  - You: Personal, Voice, Appearance, Memory, Permissions
+  - You: Personal, Voice Engine, Appearance, Memory, Permissions
   - Brain: Brain & Providers, Agents (18 switches), Connectors
   - Experience: Triggers, Accessibility, Battery, App Lock, Screen Lock, SOS, Study, Shortcuts, Decision Log
   - Data: Backup & Restore, Experimental "Secret Settings" (passcode: `vani`), About
@@ -99,7 +114,7 @@ android/                   Capacitor Android project (committed, minus generated
 pnpm install
 pnpm dev            # local dev server (browser fallback transport + vault)
 pnpm typecheck      # tsc --noEmit
-pnpm test           # 88 unit + jsdom tests with mocked network
+pnpm test           # 140 unit + jsdom tests with mocked network and fake voice engines
 pnpm build          # tsc --noEmit && vite build
 pnpm build:android  # web build + cap sync + signed release APK -> artifacts/
 ```
@@ -129,12 +144,14 @@ The workflow lives in `.github/workflows/android.yml`:
 
 ## Testing
 
-`pnpm test` runs 88 tests with no real network access:
+`pnpm test` runs 140 tests with no real network access and fake speech/TTS engines:
 
 - `tests/ai.test.ts` — request builders for all three providers, SSE + JSON parsing, in-stream errors, safety blocks, error-status mapping, web transport (chunk splitting, timeouts, aborts, Retry-After), native transport against a fake `VaniHttp` plugin (events, errors, abort), `streamChat` streaming/fallback/missing-key flows, and `testConnection`.
 - `tests/secrets.test.ts` — web and native drivers, failure wrapping, legacy key migration without overwriting newer keys.
 - `tests/app.test.ts` — themes, orbs, reducer (including streaming reply lifecycle), hydration/migration (`settings.model` → per-provider models, interrupted replies), persistence never writes keys, backup rules, settings registry.
-- `tests/app.dom.test.tsx` — jsdom smoke tests with mocked `fetch`: onboarding, navigation, live streaming reply, no-key CTA, 429 error + retry, Stop with partial text, Brain live test + secure save + model switch, backup import into secure storage, all 21 settings pages and game/tool routes.
+- `tests/voice.test.ts` — wake-word matching (Hinglish/Devanagari spellings, custom phrases), language/error helpers, native `VaniSpeech`/`VaniTts` drivers against fake plugins (sessions, permission errors, voice mapping, rate/pitch clamps), TTS playback controller state.
+- `tests/voice.dom.test.tsx` — `useDictation`, `useWakeWord` and the wake loop as unit-level hooks with a fake speech engine: permission flows, partials, stop fallback, idle timeout, cancel, wake trigger/resume/backoff/visibility pause.
+- `tests/app.dom.test.tsx` — jsdom smoke tests with mocked `fetch` and fake speech/TTS engines: onboarding (including real mic permission), navigation, live streaming reply, no-key CTA, 429 error + retry, Stop with partial text, Brain live test + secure save + model switch, backup import into secure storage, all 21 settings pages and game/tool routes, Home/onboarding dictation, wake-word command, Chat dictation + Suno + barge-in + continuous mode, Voice Engine voice list/preview/mic test, Permissions mic request.
 
 ## Clean-room
 
@@ -144,6 +161,6 @@ Vani is an original app. The UI code, design tokens, themes, copy, orb renderers
 
 - **Phase 1 (done, `v0.1.0`):** full UI shell, design system, themes, orbs, navigation, local state, tests, Android build, CI/CD.
 - **Phase 2 (done, `v0.2.0`):** real BYOK AI in Chat (Gemini, Groq, OpenRouter) through a native Android HTTP bridge; SSE streaming + fallback; provider/model picker with custom IDs; stop/retry/copy/Suno; clear error & rate-limit handling; Android Keystore secret storage + legacy migration; backup defaults; unit/UI tests.
-- **Phase 3:** voice — native speech recognition, waveform, native TTS voices, wake/trigger flows, permission prompts; optional on-device fallbacks.
+- **Phase 3 (done, `v0.3.0`):** real voice — native `SpeechRecognizer` STT with partials + RMS waveform, native `TextToSpeech` with voice list, foreground "Hey Vani" wake word, dictation in Home and Chat, barge-in, continuous mode, on-device STT preference, real microphone permission dialog, Voice Engine settings and fallback engines for browser/tests.
 - **Phase 4:** tools & skills — wire agents and tools (reminders, weather, study, code, PC relay), decision log, and real system integrations.
-- **Phase 5:** polish, accessibility audit, release hardening (app lock, native permission deep-links), Play Store listing.
+- **Phase 5:** polish, accessibility audit, release hardening (background wake service, app lock, native permission deep-links), Play Store listing.

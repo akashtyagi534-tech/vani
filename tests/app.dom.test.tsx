@@ -7,6 +7,10 @@ import { createInitialData, maskKey, STORAGE_KEY, type AppData } from '../src/st
 import { PAGES } from '../src/screens/settings/registry';
 import { buildBackup } from '../src/lib/backup';
 import { WEB_SECRETS_KEY } from '../src/lib/secrets';
+import {
+  setSpeechEngineForTests, setTtsEngineForTests, type SpeakOptions, type SpeechEngine, type SpeechEvent,
+  type SpeechPermission, type SpeechStartOptions, type TtsEngine, type TtsEvent, type TtsVoice,
+} from '../src/lib/voice';
 
 const GEMINI_KEY = 'AIzaFakeTestKey0000000001';
 const GROQ_KEY = 'gsk_test_fake_key_0001';
@@ -104,6 +108,8 @@ beforeEach(() => {
 
 afterEach(async () => {
   await cleanup();
+  setSpeechEngineForTests(null);
+  setTtsEngineForTests(null);
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -141,7 +147,7 @@ function typeInto(input: HTMLInputElement | HTMLTextAreaElement, value: string) 
 }
 
 function buttonByText(container: HTMLElement, pattern: RegExp): HTMLButtonElement {
-  const btn = Array.from(container.querySelectorAll('button')).find((b) => pattern.test(b.textContent || ''));
+  const btn = Array.from(container.querySelectorAll('button')).find((b) => pattern.test((b.textContent || '').trim()));
   if (!btn) throw new Error(`No button matching ${pattern}`);
   return btn;
 }
@@ -168,6 +174,103 @@ async function flush(ms = 60) {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
   });
+}
+
+/** Flush pending promise microtasks (fake speech / TTS engines resolve immediately). */
+async function flushMicro(times = 5) {
+  for (let i = 0; i < times; i += 1) {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+}
+
+class FakeSpeechEngine implements SpeechEngine {
+  readonly kind = 'native' as const;
+  listeners = new Set<(ev: SpeechEvent) => void>();
+  availableResult = true;
+  permissionState: SpeechPermission = 'prompt';
+  requestResult: SpeechPermission = 'granted';
+  startCalls: SpeechStartOptions[] = [];
+  requestCalls = 0;
+  stopCalls = 0;
+  cancelCalls = 0;
+
+  async available() {
+    return this.availableResult;
+  }
+  async permission() {
+    return this.permissionState;
+  }
+  async requestPermission() {
+    this.requestCalls += 1;
+    this.permissionState = this.requestResult;
+    return this.permissionState;
+  }
+  async start(opts: SpeechStartOptions = {}) {
+    this.startCalls.push(opts);
+  }
+  async stop() {
+    this.stopCalls += 1;
+  }
+  async cancel() {
+    this.cancelCalls += 1;
+  }
+  subscribe(listener: (ev: SpeechEvent) => void) {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+  emit(ev: SpeechEvent) {
+    for (const l of Array.from(this.listeners)) l(ev);
+  }
+}
+
+class FakeTtsEngine implements TtsEngine {
+  readonly kind = 'native' as const;
+  listeners = new Set<(ev: TtsEvent) => void>();
+  voices: TtsVoice[] = [
+    { id: 'hi-in-x-hie-local', label: 'Hindi · hi-in-x-hie-local', locale: 'hi-IN', network: false },
+    { id: 'en-in-x-ene-network', label: 'English (India) · en-in-x-ene-network', locale: 'en-IN', network: true },
+  ];
+  spoken: SpeakOptions[] = [];
+  initCalls = 0;
+  stopCalls = 0;
+  autoDone = false;
+
+  async init() {
+    this.initCalls += 1;
+    return { ready: true, engine: 'com.example.tts', voices: this.voices };
+  }
+  async listVoices() {
+    return this.voices;
+  }
+  async speak(opts: SpeakOptions) {
+    this.spoken.push(opts);
+    if (this.autoDone) {
+      this.emit({ type: 'start', id: opts.id });
+      this.emit({ type: 'done', id: opts.id });
+    }
+  }
+  async stop() {
+    this.stopCalls += 1;
+  }
+  subscribe(listener: (ev: TtsEvent) => void) {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+  emit(ev: TtsEvent) {
+    for (const l of Array.from(this.listeners)) l(ev);
+  }
+}
+
+function setSelectValue(select: HTMLSelectElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!;
+  setter.call(select, value);
+  select.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
 describe('App shell (jsdom smoke)', () => {
@@ -501,5 +604,500 @@ describe('App shell (jsdom smoke)', () => {
       unlockBtn().click();
     });
     expect(el.textContent).toContain('Experimental zone unlocked');
+  });
+});
+
+describe('Real voice UI (jsdom + fake engines)', () => {
+  it('records speech on Home, sends the final transcript to Chat and auto-speaks the reply', async () => {
+    const speech = new FakeSpeechEngine();
+    speech.permissionState = 'granted';
+    const tts = new FakeTtsEngine();
+    tts.autoDone = true;
+    setSpeechEngineForTests(speech);
+    setTtsEngineForTests(tts);
+    const fetchMock = stubFetch((url) => {
+      if (url.includes('generativelanguage.googleapis.com')) return fakeRes(geminiSse(['Theek hai, ', 'plan bana diya.']));
+      throw new Error(`unexpected fetch ${url}`);
+    });
+    const data = readyData();
+    data.conversations = [];
+    data.activeConversationId = null;
+    data.secrets = { gemini: GEMINI_KEY, groq: '', openrouter: '' };
+    const el = await boot('home', data);
+
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>('button[aria-label="Start talking"]')!.click();
+    });
+    await flushMicro();
+    expect(speech.startCalls).toHaveLength(1);
+    expect(speech.startCalls[0]).toEqual({ lang: 'hi-IN', preferOffline: false, partialResults: true, maxResults: 1 });
+    expect(speech.requestCalls).toBe(0);
+    expect(el.querySelector('button[aria-label="Stop listening"]')).not.toBeNull();
+    expect(el.querySelector('[aria-label^="Vani orb, listening"]')).not.toBeNull();
+    expect(el.textContent).toContain('sun rahi hoon');
+
+    await act(async () => {
+      speech.emit({ type: 'rms', value: 0.6 });
+      speech.emit({ type: 'partial', text: 'aaj ka plan' });
+    });
+    expect(el.querySelector('[data-testid="home-partial"]')?.textContent).toContain('aaj ka plan');
+
+    await act(async () => {
+      speech.emit({ type: 'final', text: '  Aaj ka plan banao  ' });
+    });
+    await flush(300);
+    expect(window.location.hash).toBe('#/chat');
+    expect(el.textContent).toContain('Aaj ka plan banao');
+    expect(el.querySelector('[data-testid="home-partial"]')).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(el.textContent).toContain('Theek hai, plan bana diya.');
+    expect(tts.spoken).toHaveLength(1);
+    expect(tts.spoken[0]).toMatchObject({ text: 'Theek hai, plan bana diya.', lang: 'hi-IN', rate: 1, pitch: 1 });
+  });
+
+  it('shows a clear permission error on Home and returns to idle without starting the engine', async () => {
+    const speech = new FakeSpeechEngine();
+    speech.permissionState = 'denied';
+    setSpeechEngineForTests(speech);
+    const el = await boot('home', readyData());
+
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>('button[aria-label="Start talking"]')!.click();
+    });
+    await flushMicro();
+    expect(speech.startCalls).toHaveLength(0);
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Microphone ki permission nahi mili');
+    expect(el.querySelector('[data-testid="home-partial"]')).toBeNull();
+    expect(el.querySelector('button[aria-label="Start talking"]')).not.toBeNull();
+  });
+
+  it('enables the foreground wake word from Home and sends the trailing command to Chat', async () => {
+    const speech = new FakeSpeechEngine();
+    speech.permissionState = 'granted';
+    setSpeechEngineForTests(speech);
+    const data = readyData();
+    data.conversations = [];
+    data.activeConversationId = null;
+    const el = await boot('home', data);
+    expect(el.textContent).toContain('Wake off');
+
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>('button[aria-label="Wake word on karo"]')!.click();
+    });
+    await flushMicro();
+    expect(el.querySelector('button[aria-label="Wake word band karo"]')).not.toBeNull();
+    expect(el.textContent).toContain('“Hey Vani” sun rahi hoon');
+    expect(speech.startCalls).toHaveLength(1);
+    expect(speech.startCalls[0]).toMatchObject({ lang: 'hi-IN', partialResults: true });
+
+    await act(async () => {
+      speech.emit({ type: 'partial', text: 'Hey Vani, ek chhoti kahani sunao' });
+    });
+    await flush(150);
+    expect(window.location.hash).toBe('#/chat');
+    expect(el.textContent).toContain('ek chhoti kahani sunao');
+  });
+
+  it('opens dictation for a follow-up command after a bare wake word', async () => {
+    const speech = new FakeSpeechEngine();
+    speech.permissionState = 'granted';
+    setSpeechEngineForTests(speech);
+    const data = readyData();
+    data.conversations = [];
+    data.activeConversationId = null;
+    const el = await boot('home', data);
+
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>('button[aria-label="Wake word on karo"]')!.click();
+    });
+    await flushMicro();
+    expect(speech.startCalls).toHaveLength(1);
+
+    await act(async () => {
+      speech.emit({ type: 'partial', text: 'hey vani' });
+    });
+    await flushMicro();
+    // Wake loop paused itself; Home started a normal dictation session for the command.
+    expect(speech.startCalls).toHaveLength(2);
+    expect(el.querySelector('button[aria-label="Stop listening"]')).not.toBeNull();
+    expect(el.textContent).toContain('Bol rahe ho');
+
+    await act(async () => {
+      speech.emit({ type: 'partial', text: 'chai banao' });
+    });
+    expect(el.querySelector('[data-testid="home-partial"]')?.textContent).toContain('chai banao');
+    await act(async () => {
+      speech.emit({ type: 'final', text: 'chai banao' });
+    });
+    await flush(150);
+    expect(window.location.hash).toBe('#/chat');
+    expect(el.textContent).toContain('chai banao');
+  });
+
+  it('dictates into the Chat composer without auto-sending in normal mode', async () => {
+    const speech = new FakeSpeechEngine();
+    speech.permissionState = 'granted';
+    setSpeechEngineForTests(speech);
+    const data = readyData();
+    data.conversations = [];
+    data.activeConversationId = null;
+    const el = await boot('chat', data);
+
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>('button[aria-label="Start talking"]')!.click();
+    });
+    await flushMicro();
+    expect(speech.startCalls).toHaveLength(1);
+    expect(el.querySelector('button[aria-label="Stop listening"]')).not.toBeNull();
+
+    await act(async () => {
+      speech.emit({ type: 'partial', text: 'namaste vani' });
+    });
+    expect(el.querySelector('[data-testid="chat-partial"]')?.textContent).toContain('namaste vani');
+
+    // Tap mic again to stop: partial is kept and the engine final lands in the draft.
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>('button[aria-label="Stop listening"]')!.click();
+    });
+    await flushMicro();
+    expect(speech.stopCalls).toBe(1);
+    await act(async () => {
+      speech.emit({ type: 'final', text: 'namaste vani, kaise ho' });
+    });
+    await flushMicro();
+    expect(el.querySelector<HTMLInputElement>('input[aria-label="Message"]')!.value).toBe('namaste vani, kaise ho');
+    expect(el.querySelector('[data-testid="chat-partial"]')).toBeNull();
+    expect(el.querySelector('button[aria-label="Start talking"]')).not.toBeNull();
+  });
+
+  it('speaks replies through the shared TTS engine with Suno / Stop and surfaces engine errors', async () => {
+    const tts = new FakeTtsEngine();
+    setTtsEngineForTests(tts);
+    const el = await boot('chat', readyData());
+
+    await act(async () => {
+      buttonByText(el, /Suno/).click();
+    });
+    expect(tts.spoken).toHaveLength(1);
+    expect(tts.spoken[0]).toMatchObject({ id: 'm-seed-2', text: expect.stringContaining('Yaad hai'), lang: 'hi-IN', rate: 1, pitch: 1 });
+    expect(buttonByText(el, /Stop/)).not.toBeNull();
+
+    await act(async () => {
+      tts.emit({ type: 'error', id: 'm-seed-2', code: 'tts_failed' });
+    });
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Awaaz nahi nikli');
+    expect(buttonByText(el, /Suno/)).not.toBeNull();
+
+    await act(async () => {
+      buttonByText(el, /Suno/).click();
+    });
+    expect(buttonByText(el, /Stop/)).not.toBeNull();
+    await act(async () => {
+      buttonByText(el, /Stop/).click();
+    });
+    expect(tts.stopCalls).toBe(1);
+    expect(buttonByText(el, /Suno/)).not.toBeNull();
+  });
+
+  it('auto-speaks a streamed reply through the active TTS engine', async () => {
+    const tts = new FakeTtsEngine();
+    tts.autoDone = true;
+    setTtsEngineForTests(tts);
+    stubFetch((url) => {
+      if (url.includes('generativelanguage.googleapis.com')) return fakeRes(geminiSse(['Namaste, ', 'Aakash!']));
+      throw new Error(`unexpected fetch ${url}`);
+    });
+    const data = readyData();
+    data.conversations = [];
+    data.activeConversationId = null;
+    data.secrets = { gemini: GEMINI_KEY, groq: '', openrouter: '' };
+    const el = await boot('chat', data);
+
+    await sendChat(el, 'chai banao');
+    await flush(300);
+    expect(el.textContent).toContain('Namaste, Aakash!');
+    expect(tts.spoken).toHaveLength(1);
+    expect(tts.spoken[0]).toMatchObject({ text: 'Namaste, Aakash!', lang: 'hi-IN', rate: 1, pitch: 1 });
+  });
+
+  it('honours the barge-in setting when starting dictation during playback', async () => {
+    const speech = new FakeSpeechEngine();
+    speech.permissionState = 'granted';
+    let tts = new FakeTtsEngine();
+    setSpeechEngineForTests(speech);
+    setTtsEngineForTests(tts);
+    const data = readyData();
+    data.settings = { ...data.settings, bargeIn: false };
+    const el = await boot('chat', data);
+
+    await act(async () => {
+      buttonByText(el, /Suno/).click();
+    });
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>('button[aria-label="Start talking"]')!.click();
+    });
+    await flushMicro();
+    // Barge-in off: mic stays closed, TTS keeps playing, and the user is told why.
+    expect(speech.startCalls).toHaveLength(0);
+    expect(tts.stopCalls).toBe(0);
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Barge-in off');
+    expect(buttonByText(el, /Stop/)).not.toBeNull();
+
+    await cleanup();
+    tts = new FakeTtsEngine();
+    setTtsEngineForTests(tts);
+    const el2 = await boot('chat', readyData());
+    await act(async () => {
+      buttonByText(el2, /Suno/).click();
+    });
+    await act(async () => {
+      el2.querySelector<HTMLButtonElement>('button[aria-label="Start talking"]')!.click();
+    });
+    await flushMicro();
+    // Barge-in on (default): TTS stops immediately and dictation starts.
+    expect(tts.stopCalls).toBe(1);
+    expect(speech.startCalls).toHaveLength(1);
+    expect(el2.querySelector('button[aria-label="Stop listening"]')).not.toBeNull();
+    expect(buttonByText(el2, /Suno/)).not.toBeNull();
+  });
+
+  it('auto-sends in continuous mode and re-opens the mic after the reply until stopped manually', async () => {
+    const speech = new FakeSpeechEngine();
+    speech.permissionState = 'granted';
+    const tts = new FakeTtsEngine();
+    setSpeechEngineForTests(speech);
+    setTtsEngineForTests(tts);
+    stubFetch((url) => {
+      if (url.includes('generativelanguage.googleapis.com')) return fakeRes(geminiSse(['Theek hai.']));
+      throw new Error(`unexpected fetch ${url}`);
+    });
+    const data = readyData();
+    data.conversations = [];
+    data.activeConversationId = null;
+    data.secrets = { gemini: GEMINI_KEY, groq: '', openrouter: '' };
+    data.settings = { ...data.settings, continuous: true, autoSpeak: false };
+    const el = await boot('chat', data);
+
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>('button[aria-label="Start talking"]')!.click();
+    });
+    await flushMicro();
+    expect(speech.startCalls).toHaveLength(1);
+
+    await act(async () => {
+      speech.emit({ type: 'final', text: 'chai banao' });
+    });
+    await flush(300);
+    expect(el.textContent).toContain('chai banao');
+    expect(el.textContent).toContain('Theek hai.');
+    expect(tts.spoken).toHaveLength(0);
+    expect((el.textContent!.match(/chai banao/g) ?? []).length).toBe(1);
+    expect(speech.startCalls).toHaveLength(2);
+    expect(el.querySelector('button[aria-label="Stop listening"]')).not.toBeNull();
+
+    // Tapping Stop ends continuous mode and keeps the transcript as a draft instead of sending it.
+    await act(async () => {
+      speech.emit({ type: 'partial', text: 'ruk gaya' });
+    });
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>('button[aria-label="Stop listening"]')!.click();
+    });
+    await flushMicro();
+    await act(async () => {
+      speech.emit({ type: 'final', text: 'ruk gaya' });
+    });
+    await flush(300);
+    expect(el.querySelector<HTMLInputElement>('input[aria-label="Message"]')!.value).toBe('ruk gaya');
+    expect(speech.startCalls).toHaveLength(2);
+  });
+
+  it('waits for an auto-spoken reply to finish before re-opening the mic in continuous mode', async () => {
+    const speech = new FakeSpeechEngine();
+    speech.permissionState = 'granted';
+    const tts = new FakeTtsEngine();
+    setSpeechEngineForTests(speech);
+    setTtsEngineForTests(tts);
+    stubFetch((url) => {
+      if (url.includes('generativelanguage.googleapis.com')) return fakeRes(geminiSse(['Theek hai.']));
+      throw new Error(`unexpected fetch ${url}`);
+    });
+    const data = readyData();
+    data.conversations = [];
+    data.activeConversationId = null;
+    data.secrets = { gemini: GEMINI_KEY, groq: '', openrouter: '' };
+    data.settings = { ...data.settings, continuous: true, autoSpeak: true };
+    const el = await boot('chat', data);
+
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>('button[aria-label="Start talking"]')!.click();
+    });
+    await flushMicro();
+    await act(async () => {
+      speech.emit({ type: 'final', text: 'chai banao' });
+    });
+    await flush(300);
+    expect(tts.spoken).toHaveLength(1);
+    expect(speech.startCalls).toHaveLength(1);
+
+    const id = tts.spoken[0].id ?? '';
+    await act(async () => {
+      tts.emit({ type: 'start', id });
+      tts.emit({ type: 'done', id });
+    });
+    await flush(20);
+    expect(speech.startCalls).toHaveLength(2);
+    expect(el.querySelector('button[aria-label="Stop listening"]')).not.toBeNull();
+  });
+
+  it('Voice Engine loads real voices, saves language/voice choices and previews through TTS', async () => {
+    const tts = new FakeTtsEngine();
+    setTtsEngineForTests(tts);
+    const el = await boot('settings/voice', readyData());
+    await flushMicro();
+    expect(tts.initCalls).toBe(1);
+    expect(el.textContent).toContain('2 voices mili');
+
+    const voiceSelect = el.querySelector<HTMLSelectElement>('select[aria-label="TTS voice"]')!;
+    expect(voiceSelect).not.toBeNull();
+    expect(Array.from(voiceSelect.options).map((o) => o.value)).toEqual(['', 'hi-in-x-hie-local', 'en-in-x-ene-network']);
+    const langSelect = el.querySelector<HTMLSelectElement>('select[aria-label="Voice language"]')!;
+    expect(langSelect.value).toBe('hi-IN');
+
+    await act(async () => {
+      setSelectValue(langSelect, 'en-IN');
+    });
+    await act(async () => {
+      setSelectValue(voiceSelect, 'en-in-x-ene-network');
+    });
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="On-device speech recognition"]')!.click();
+    });
+    await flush(200);
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY)!) as AppData;
+    expect(stored.values['voice.lang']).toBe('en-IN');
+    expect(stored.values['voice.ttsVoice']).toBe('en-in-x-ene-network');
+    expect(stored.flags['voice.preferOfflineStt']).toBe(true);
+
+    await act(async () => {
+      buttonByText(el, /Awaaz sun ke dekho/).click();
+    });
+    expect(tts.spoken).toHaveLength(1);
+    expect(tts.spoken[0]).toMatchObject({
+      id: 'voice-preview', lang: 'en-IN', voice: 'en-in-x-ene-network', rate: 1, pitch: 1,
+      text: expect.stringContaining('Namaste'),
+    });
+    expect(el.textContent).toContain('Bol rahi hoon');
+    expect(buttonByText(el, /Dobara sun ke dekho/)).not.toBeNull();
+
+    await act(async () => {
+      buttonByText(el, /^Stop$/).click();
+    });
+    expect(tts.stopCalls).toBe(1);
+    expect(buttonByText(el, /Awaaz sun ke dekho/)).not.toBeNull();
+  });
+
+  it('Voice Engine mic test streams live transcripts and reports permission errors', async () => {
+    const speech = new FakeSpeechEngine();
+    speech.permissionState = 'granted';
+    setSpeechEngineForTests(speech);
+    const el = await boot('settings/voice', readyData());
+
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>('button[aria-label="Mic test karo"]')!.click();
+    });
+    await flushMicro();
+    expect(speech.startCalls).toHaveLength(1);
+    expect(speech.startCalls[0]).toMatchObject({ lang: 'hi-IN', preferOffline: false });
+
+    await act(async () => {
+      speech.emit({ type: 'partial', text: 'mera naam aakash hai' });
+    });
+    expect(el.querySelector('[data-testid="mic-test-live"]')?.textContent).toContain('mera naam aakash hai');
+    await act(async () => {
+      speech.emit({ type: 'final', text: 'Mera naam Aakash hai' });
+    });
+    expect(el.querySelector('[data-testid="mic-test-result"]')?.textContent).toContain('Mera naam Aakash hai');
+
+    speech.permissionState = 'denied';
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>('button[aria-label="Mic test karo"]')!.click();
+    });
+    await flushMicro();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Microphone ki permission nahi mili');
+  });
+
+  it('onboarding asks for real microphone permission through the speech engine', async () => {
+    const speech = new FakeSpeechEngine();
+    speech.permissionState = 'prompt';
+    speech.requestResult = 'granted';
+    setSpeechEngineForTests(speech);
+    localStorage.clear();
+    window.location.hash = '#/home';
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(<App />);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1400);
+    });
+    expect(host.textContent).toContain('Namaste, main');
+
+    await act(async () => {
+      buttonByText(host!, /Shuru karo/).click();
+    });
+    await act(async () => {
+      buttonByText(host!, /Abhi skip karo/).click();
+    });
+    expect(host.textContent).toContain('Sunne do, phir');
+
+    await act(async () => {
+      buttonByText(host!, /Allow mic/).click();
+    });
+    await flushMicro();
+    expect(speech.requestCalls).toBe(1);
+    expect(buttonByText(host!, /Allowed/)).not.toBeNull();
+    await act(async () => {
+      buttonByText(host!, /Aage badho/).click();
+    });
+    expect(host.textContent).toContain('Taaki phone Vani');
+  });
+
+  it('Permissions page requests the real mic permission and reports OS denials', async () => {
+    const speech = new FakeSpeechEngine();
+    speech.permissionState = 'prompt';
+    speech.requestResult = 'granted';
+    setSpeechEngineForTests(speech);
+    const el = await boot('settings/permissions', readyData());
+
+    await act(async () => {
+      buttonByText(el, /Allow mic/).click();
+    });
+    await flushMicro();
+    expect(speech.requestCalls).toBe(1);
+    expect(buttonByText(el, /Allowed/)).not.toBeNull();
+
+    // Revoke in-app, then simulate the OS denying the next dialog.
+    await act(async () => {
+      buttonByText(el, /Allowed/).click();
+    });
+    speech.permissionState = 'prompt';
+    speech.requestResult = 'denied';
+    await act(async () => {
+      buttonByText(el, /Allow mic/).click();
+    });
+    await flushMicro();
+    expect(speech.requestCalls).toBe(2);
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Mic permission deny ho gayi');
+
+    // The user re-opens the system dialog from Settings (can ask again).
+    speech.permissionState = 'prompt';
+    await act(async () => {
+      buttonByText(el, /Sab allow karo/).click();
+    });
+    await flushMicro();
+    expect(speech.requestCalls).toBe(3);
+    expect(el.textContent).toContain('8 of 9 allowed');
   });
 });

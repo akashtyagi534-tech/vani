@@ -28,7 +28,7 @@ export const PAGES: PageMeta[] = [
   // Vani
   { id: 'personal', title: 'Personal', sub: 'Naam, mood aur Vani kaise baat kare', icon: User, group: 'vani', custom: true, keywords: 'name mood nickname greeting' },
   { id: 'brain', title: 'Brain & Providers', sub: 'BYOK keys + models: Gemini, Groq, OpenRouter', icon: BrainCircuit, group: 'vani', custom: true, keywords: 'api key gemini groq openrouter model temperature byok provider' },
-  { id: 'voice', title: 'Voice Engine', sub: 'Speech rate, pitch, barge-in, wake word', icon: Volume2, group: 'vani', custom: true, keywords: 'tts speech rate pitch wake word continuous barge echo bluetooth mic' },
+  { id: 'voice', title: 'Voice Engine', sub: 'STT, native TTS, language, mic test, wake word', icon: Volume2, group: 'vani', custom: true, keywords: 'tts stt speech recognition voice language native wake word continuous barge echo bluetooth mic offline on-device rate pitch' },
   { id: 'memory', title: 'Memory', sub: 'Jo baatein Vani yaad rakhti hai', icon: Database, group: 'vani', custom: true, keywords: 'yaadein memories notes remember' },
   { id: 'agents', title: 'Sub-agents', sub: '16 specialist helpers on/off karo', icon: Wand2, group: 'vani', custom: true, keywords: 'agents subagents coding study search research music weather phone' },
   { id: 'appearance', title: 'Appearance', sub: '10 themes, 8 orb styles, fonts, motion', icon: Palette, group: 'vani', custom: true, keywords: 'theme orb color font size radius appearance glow' },

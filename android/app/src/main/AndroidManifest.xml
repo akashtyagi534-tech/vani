@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Lets the WebView discover the on-device speech recognition and TTS engines (Phase 2 voice). -->
+    <!-- Lets the app discover the system speech recognition and TTS engines (voice input + replies). -->
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />

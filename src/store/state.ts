@@ -2,6 +2,7 @@ import { DEFAULT_THEME, type FontChoice, type ThemeId, isThemeId } from '../lib/
 import { ORB_STYLE_IDS, type OrbStyleId, isOrbStyleId } from '../lib/orbs';
 import { MOODS, type MoodId } from '../lib/moods';
 import { PROVIDER_IDS, cleanModelId, isProviderId, type ProviderId } from '../lib/ai/catalog';
+import { DEFAULT_VOICE_LANG, cleanVoiceLangPref } from '../lib/voice/language';
 
 export type { ProviderId };
 
@@ -112,7 +113,7 @@ export type AppAction =
   | { type: 'HYDRATE'; data: AppData };
 
 export const STORAGE_KEY = 'vani.app.v1';
-export const STATE_VERSION = 2;
+export const STATE_VERSION = 3;
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: DEFAULT_THEME,
@@ -124,7 +125,8 @@ export const DEFAULT_SETTINGS: Settings = {
   orbTint: null,
   userName: '',
   mood: 'chill',
-  wakeEnabled: true,
+  // Phase 3: wake-word listening runs a foreground SpeechRecognizer loop, so it is opt-in.
+  wakeEnabled: false,
   wakeWord: 'Hey Vani',
   continuous: false,
   bargeIn: true,
@@ -138,6 +140,7 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 export const DEFAULT_FLAGS: Record<string, boolean> = {
+  'voice.preferOfflineStt': false,
   'voice.echoCancel': true,
   'voice.btMic': false,
   'voice.earpiece': false,
@@ -181,6 +184,8 @@ export const DEFAULT_FLAGS: Record<string, boolean> = {
 };
 
 export const DEFAULT_VALUES: Record<string, string | number> = {
+  'voice.lang': DEFAULT_VOICE_LANG,
+  'voice.ttsVoice': '',
   'beh.sensitivity': 60,
   'beh.idleTimeout': 45,
   'beh.voiceIdle': 12,
@@ -332,6 +337,7 @@ export function sanitizeHydrated(parsed: Partial<AppData>): AppData {
   // Phase 1 had a single global `settings.model` override — move it to the active provider.
   const legacyModel = cleanModelId(s.model);
   if (legacyModel && !models[provider]) models[provider] = legacyModel;
+  const parsedVersion = typeof parsed.version === 'number' && Number.isFinite(parsed.version) ? parsed.version : 1;
   const settings: Settings = {
     ...base.settings,
     ...s,
@@ -348,6 +354,9 @@ export function sanitizeHydrated(parsed: Partial<AppData>): AppData {
     models,
   };
   delete (settings as unknown as Record<string, unknown>).model;
+  // Phase 3 made the wake word opt-in (foreground mic loop). Existing installs that never
+  // chose it explicitly start with wake listening off; the user can switch it on in Voice Engine.
+  if (parsedVersion < 3) settings.wakeEnabled = false;
   const rawSecrets: Record<string, unknown> =
     parsed.secrets && typeof parsed.secrets === 'object' ? (parsed.secrets as Record<string, unknown>) : {};
   const secrets: Secrets = {
@@ -356,7 +365,15 @@ export function sanitizeHydrated(parsed: Partial<AppData>): AppData {
     openrouter: typeof rawSecrets.openrouter === 'string' ? rawSecrets.openrouter.trim() : '',
   };
   const flags = { ...base.flags, ...(parsed.flags && typeof parsed.flags === 'object' ? parsed.flags : {}) };
-  const values = { ...base.values, ...(parsed.values && typeof parsed.values === 'object' ? parsed.values : {}) };
+  const rawValues: Record<string, unknown> =
+    parsed.values && typeof parsed.values === 'object' ? (parsed.values as Record<string, unknown>) : {};
+  const values: Record<string, string | number> = { ...base.values };
+  for (const [key, value] of Object.entries(rawValues)) {
+    if (typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))) values[key] = value;
+  }
+  values['voice.lang'] = cleanVoiceLangPref(values['voice.lang']);
+  values['voice.ttsVoice'] = typeof values['voice.ttsVoice'] === 'string' ? values['voice.ttsVoice'].trim() : '';
+  values['beh.voiceIdle'] = clampNum(toNumber(values['beh.voiceIdle']), 4, 40, 12);
   const agents = { ...base.agents, ...(parsed.agents && typeof parsed.agents === 'object' ? parsed.agents : {}) };
   const permissions = { ...base.permissions, ...(parsed.permissions && typeof parsed.permissions === 'object' ? parsed.permissions : {}) };
   // An explicit empty array is a real state (the user cleared every chat), so only
@@ -407,6 +424,12 @@ export function sanitizeHydrated(parsed: Partial<AppData>): AppData {
 function clampNum(v: unknown, min: number, max: number, fallback: number): number {
   if (typeof v !== 'number' || Number.isNaN(v)) return fallback;
   return Math.min(max, Math.max(min, v));
+}
+
+function toNumber(v: unknown): number {
+  if (typeof v === 'number') return v;
+  if (typeof v === 'string' && v.trim() !== '') return Number(v);
+  return NaN;
 }
 
 export function reducer(state: AppData, action: AppAction): AppData {

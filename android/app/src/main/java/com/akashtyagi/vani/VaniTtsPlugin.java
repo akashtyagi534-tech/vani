@@ -1,0 +1,359 @@
+package com.akashtyagi.vani;
+
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * VaniTts — native Android TextToSpeech bridge.
+ *
+ *  - init(): starts the system TTS engine, resolves { ready, engine, voices }.
+ *  - getVoices(): { voices: [{ name, label, locale, network }] } (capped, hi + en first).
+ *  - speak({ text, id, lang, rate, pitch, voice }): QUEUE_FLUSH utterance, resolves { started }.
+ *    Events go to "ttsEvent" listeners: { type: "start" | "done" | "error", id, code?, message? }.
+ *  - stop(): stops the current utterance.
+ *
+ * Calls made while the engine is still binding are queued and answered as soon as onInit fires,
+ * so JS never has to poll. Engine shutdown and TTS stopping happen when the app goes background.
+ */
+@CapacitorPlugin(name = "VaniTts")
+public class VaniTtsPlugin extends Plugin {
+
+    private interface Action {
+        void run();
+    }
+
+    private static final class PendingOp {
+        final PluginCall call;
+        final Action action;
+
+        PendingOp(PluginCall call, Action action) {
+            this.call = call;
+            this.action = action;
+        }
+    }
+
+    private static final int MAX_VOICES = 80;
+
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final List<PendingOp> pending = new ArrayList<>();
+    private TextToSpeech tts;
+    private boolean ready = false;
+    private boolean initFailed = false;
+    private boolean destroyed = false;
+
+    private final UtteranceProgressListener progressListener = new UtteranceProgressListener() {
+        @Override
+        public void onStart(String utteranceId) {
+            emit("start", utteranceId, null);
+        }
+
+        @Override
+        public void onDone(String utteranceId) {
+            emit("done", utteranceId, null);
+        }
+
+        @Override
+        public void onError(String utteranceId) {
+            emit("error", utteranceId, "tts_failed");
+        }
+
+        @Override
+        public void onError(String utteranceId, int errorCode) {
+            emit("error", utteranceId, "tts_failed");
+        }
+
+        @Override
+        public void onStop(String utteranceId, boolean interrupted) {
+            // QUEUE_FLUSH / stop() can end an utterance without onDone — let JS clear its state.
+            emit("done", utteranceId, null);
+        }
+    };
+
+    private void onMain(Runnable r) {
+        if (Looper.myLooper() == Looper.getMainLooper()) r.run();
+        else mainHandler.post(r);
+    }
+
+    private void emit(String type, String id, String code) {
+        if (destroyed) return;
+        JSObject ev = new JSObject();
+        ev.put("type", type);
+        if (id != null) ev.put("id", id);
+        if (code != null) ev.put("code", code);
+        notifyListeners("ttsEvent", ev);
+    }
+
+    private static String safeMsg(Exception e) {
+        String m = e.getMessage();
+        return m == null || m.trim().isEmpty() ? e.getClass().getSimpleName() : m;
+    }
+
+    private void rejectPending(String message, Exception ex) {
+        List<PendingOp> ops = new ArrayList<>(pending);
+        pending.clear();
+        for (PendingOp op : ops) {
+            if (ex != null) op.call.reject(message, "tts_unavailable", ex);
+            else op.call.reject(message, "tts_unavailable");
+        }
+    }
+
+    private void initEngine() {
+        initFailed = false;
+        try {
+            tts = new TextToSpeech(getContext().getApplicationContext(), status -> onMain(() -> {
+                if (destroyed) return;
+                if (status == TextToSpeech.SUCCESS && tts != null) {
+                    ready = true;
+                    initFailed = false;
+                    try {
+                        tts.setLanguage(Locale.forLanguageTag("hi-IN"));
+                    } catch (Exception ignored) {}
+                    try {
+                        tts.setOnUtteranceProgressListener(progressListener);
+                    } catch (Exception ignored) {}
+                    List<PendingOp> ops = new ArrayList<>(pending);
+                    pending.clear();
+                    for (PendingOp op : ops) {
+                        try {
+                            op.action.run();
+                        } catch (Exception e) {
+                            op.call.reject("Awaaz nahi nikli: " + safeMsg(e), "tts_failed", e);
+                        }
+                    }
+                } else {
+                    ready = false;
+                    initFailed = true;
+                    tts = null;
+                    rejectPending("TTS engine start nahi hua", null);
+                }
+            }));
+        } catch (Exception e) {
+            ready = false;
+            initFailed = true;
+            tts = null;
+            rejectPending("TTS engine start nahi hua: " + safeMsg(e), e);
+        }
+    }
+
+    private void withTts(PluginCall call, final Action action) {
+        onMain(() -> {
+            if (destroyed) {
+                call.reject("TTS plugin destroyed", "tts_unavailable");
+                return;
+            }
+            if (ready) {
+                action.run();
+                return;
+            }
+            if (initFailed) {
+                // Allow a retry if the engine may now be installed / available.
+                initFailed = false;
+            }
+            pending.add(new PendingOp(call, action));
+            if (tts == null) initEngine();
+        });
+    }
+
+    private static int localeRank(Locale locale) {
+        if (locale == null) return 9;
+        String lang = locale.getLanguage() == null ? "" : locale.getLanguage().toLowerCase(Locale.ROOT);
+        String country = locale.getCountry() == null ? "" : locale.getCountry().toUpperCase(Locale.ROOT);
+        if (lang.equals("hi")) return 0;
+        if (lang.equals("en") && country.equals("IN")) return 1;
+        if (lang.equals("en")) return 2;
+        return 3;
+    }
+
+    private JSArray collectVoices() {
+        JSArray arr = new JSArray();
+        if (tts == null) return arr;
+        Set<Voice> voices;
+        try {
+            voices = tts.getVoices();
+        } catch (Exception ignored) {
+            return arr;
+        }
+        if (voices == null || voices.isEmpty()) return arr;
+        List<Voice> list = new ArrayList<>();
+        for (Voice v : voices) {
+            if (v != null) list.add(v);
+        }
+        Collections.sort(list, (a, b) -> {
+            int ra = localeRank(a.getLocale());
+            int rb = localeRank(b.getLocale());
+            if (ra != rb) return ra - rb;
+            String ta = a.getLocale() != null ? a.getLocale().toLanguageTag() : "";
+            String tb = b.getLocale() != null ? b.getLocale().toLanguageTag() : "";
+            int c = ta.compareToIgnoreCase(tb);
+            if (c != 0) return c;
+            String na = a.getName() == null ? "" : a.getName();
+            String nb = b.getName() == null ? "" : b.getName();
+            return na.compareToIgnoreCase(nb);
+        });
+        int count = 0;
+        for (Voice v : list) {
+            if (count >= MAX_VOICES) break;
+            JSObject o = new JSObject();
+            String name = v.getName() == null ? "" : v.getName();
+            Locale locale = v.getLocale();
+            String tag = locale != null ? locale.toLanguageTag() : "";
+            String display = locale != null ? locale.getDisplayName(Locale.ENGLISH) : tag;
+            o.put("name", name);
+            o.put("locale", tag);
+            o.put("label", display + " · " + name);
+            o.put("network", v.isNetworkConnectionRequired());
+            arr.put(o);
+            count++;
+        }
+        return arr;
+    }
+
+    @PluginMethod
+    public void init(PluginCall call) {
+        withTts(call, () -> {
+            JSObject res = new JSObject();
+            res.put("ready", true);
+            String engine = "";
+            try {
+                engine = tts.getDefaultEngine();
+            } catch (Exception ignored) {}
+            res.put("engine", engine == null ? "" : engine);
+            res.put("voices", collectVoices());
+            call.resolve(res);
+        });
+    }
+
+    @PluginMethod
+    public void getVoices(PluginCall call) {
+        withTts(call, () -> {
+            JSObject res = new JSObject();
+            res.put("voices", collectVoices());
+            call.resolve(res);
+        });
+    }
+
+    @PluginMethod
+    public void speak(PluginCall call) {
+        String rawText = call.getString("text", "");
+        if (rawText == null || rawText.trim().isEmpty()) {
+            call.reject("Text khaali hai", "bad_request");
+            return;
+        }
+        final String text = rawText.trim();
+        String rawId = call.getString("id");
+        final String id = rawId == null || rawId.isEmpty() ? "u" + System.currentTimeMillis() : rawId;
+        final String lang = call.getString("lang", "hi-IN");
+        Float rawRate = call.getFloat("rate", 1.0f);
+        Float rawPitch = call.getFloat("pitch", 1.0f);
+        final float rate = Math.max(0.3f, Math.min(3.0f, rawRate == null ? 1.0f : rawRate));
+        final float pitch = Math.max(0.3f, Math.min(2.5f, rawPitch == null ? 1.0f : rawPitch));
+        final String voiceName = call.getString("voice", null);
+
+        withTts(call, () -> {
+            int result;
+            try {
+                if (tts == null) {
+                    call.reject("TTS engine taiyaar nahi hai", "tts_unavailable");
+                    return;
+                }
+                tts.setSpeechRate(rate);
+                tts.setPitch(pitch);
+                boolean voiceSet = false;
+                if (voiceName != null && !voiceName.isEmpty()) {
+                    try {
+                        Set<Voice> installed = tts.getVoices();
+                        if (installed != null) {
+                            for (Voice v : installed) {
+                                if (v != null && voiceName.equals(v.getName())) {
+                                    voiceSet = tts.setVoice(v) == TextToSpeech.SUCCESS;
+                                    break;
+                                }
+                            }
+                        }
+                    } catch (Exception ignored) {}
+                }
+                if (!voiceSet) {
+                    Locale locale = Locale.forLanguageTag(lang == null || lang.isEmpty() ? "hi-IN" : lang);
+                    int avail = tts.setLanguage(locale);
+                    if (avail == TextToSpeech.LANG_MISSING_DATA || avail == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        int fallback = tts.setLanguage(new Locale("en", "IN"));
+                        if (fallback == TextToSpeech.LANG_MISSING_DATA || fallback == TextToSpeech.LANG_NOT_SUPPORTED) {
+                            tts.setLanguage(Locale.US);
+                        }
+                    }
+                }
+                result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id);
+            } catch (Exception e) {
+                call.reject("Awaaz nahi nikli: " + safeMsg(e), "tts_failed", e);
+                return;
+            }
+            if (result == TextToSpeech.SUCCESS) {
+                JSObject res = new JSObject();
+                res.put("started", true);
+                call.resolve(res);
+            } else {
+                call.reject("Awaaz nahi nikli", "tts_failed");
+            }
+        });
+    }
+
+    @PluginMethod
+    public void stop(PluginCall call) {
+        onMain(() -> {
+            if (tts != null && ready) {
+                try {
+                    tts.stop();
+                } catch (Exception ignored) {}
+            }
+            JSObject res = new JSObject();
+            res.put("stopped", true);
+            call.resolve(res);
+        });
+    }
+
+    @Override
+    protected void handleOnStop() {
+        onMain(() -> {
+            if (tts != null && ready) {
+                try {
+                    tts.stop();
+                } catch (Exception ignored) {}
+            }
+        });
+        super.handleOnStop();
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        onMain(() -> {
+            destroyed = true;
+            pending.clear();
+            TextToSpeech engine = tts;
+            tts = null;
+            ready = false;
+            if (engine != null) {
+                try {
+                    engine.stop();
+                } catch (Exception ignored) {}
+                try {
+                    engine.shutdown();
+                } catch (Exception ignored) {}
+            }
+        });
+        super.handleOnDestroy();
+    }
+}

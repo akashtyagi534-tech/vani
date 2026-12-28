@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BrainCircuit, Check, CheckCircle2, Database, Eye, EyeOff, KeyRound, Layers, Mic, Palette, Plus,
-  RotateCcw, Save, Sparkles, Trash2, Volume2, WandSparkles,
+  RotateCcw, Save, Sparkles, Square, Trash2, Volume2, WandSparkles,
 } from 'lucide-react';
 import { useApp } from '../../store/AppStore';
 import { PROVIDERS, keyLooksValid, makeId, maskKey, type ProviderId } from '../../store/state';
@@ -15,6 +15,10 @@ import { SettingsPageShell } from './Page';
 import { MODEL_CATALOG, PROVIDER_LABELS, defaultModel, resolveModel } from '../../lib/ai/catalog';
 import { testConnection } from '../../lib/ai/client';
 import { toAiError } from '../../lib/ai/errors';
+import {
+  VOICE_LANGS, activeTtsEngine, cleanVoiceLangPref, idleTimeoutMs, resolveVoiceLang, speakText, stopSpeaking,
+  useDictation, useTts, type TtsVoice,
+} from '../../lib/voice';
 
 const TINTS: { hex: string | null; name: string }[] = [
   { hex: null, name: 'Theme default' },
@@ -450,43 +454,200 @@ export function BrainPage() {
 
 export function VoicePage() {
   const { data, setSetting, setFlag, setValue } = useApp();
-  const { settings, flags } = data;
-  const [preview, setPreview] = useState(false);
-  const [speechError, setSpeechError] = useState('');
+  const { settings, flags, values } = data;
+  const tts = useTts();
+  const langPref = cleanVoiceLangPref(values['voice.lang']);
+  const voiceLang = resolveVoiceLang(langPref);
+  const savedVoice = typeof values['voice.ttsVoice'] === 'string' ? values['voice.ttsVoice'].trim() : '';
+  const preferOffline = Boolean(flags['voice.preferOfflineStt']);
+  const showTranscript = flags['voice.showTranscript'] !== false;
+  const voiceIdleMs = idleTimeoutMs(values['beh.voiceIdle']);
 
-  const speakSample = () => {
-    setSpeechError('');
-    if (typeof speechSynthesis === 'undefined') {
-      setSpeechError('Is device/browser me speech synthesis available nahi hai. Phase 3 me native TTS aayega.');
+  const [voices, setVoices] = useState<TtsVoice[]>([]);
+  const [engineInfo, setEngineInfo] = useState<{ ready: boolean; engine?: string } | null>(null);
+  const [voicesLoading, setVoicesLoading] = useState(true);
+  const [voiceError, setVoiceError] = useState('');
+  const [micHeard, setMicHeard] = useState('');
+  const aliveRef = useRef(true);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    const engine = activeTtsEngine();
+    setVoicesLoading(true);
+    engine
+      .init()
+      .then((res) => {
+        if (!aliveRef.current) return;
+        setVoices(res.voices);
+        setEngineInfo({ ready: res.ready, engine: res.engine });
+        setVoicesLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (!aliveRef.current) return;
+        setVoicesLoading(false);
+        setEngineInfo({ ready: false });
+        setVoiceError(err instanceof Error && err.message ? err.message : 'Voice list load nahi hui.');
+      });
+    return () => {
+      aliveRef.current = false;
+      stopSpeaking();
+    };
+  }, []);
+
+  const mic = useDictation({
+    lang: voiceLang,
+    preferOffline,
+    idleTimeoutMs: voiceIdleMs,
+    onFinal: (text) => setMicHeard(text),
+  });
+
+  const startMicTest = () => {
+    if (mic.listening) {
+      mic.stop();
       return;
     }
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(`Namaste ${settings.userName || 'Dost'}, main Vani hoon. Aaj kya karna hai?`);
-    u.lang = 'hi-IN';
-    u.rate = settings.ttsRate;
-    u.pitch = settings.pitch;
-    u.onstart = () => setPreview(true);
-    u.onend = () => setPreview(false);
-    u.onerror = () => setPreview(false);
-    speechSynthesis.speak(u);
-    setPreview(true);
+    if (mic.state === 'error') mic.clearError();
+    setMicHeard('');
+    void mic.start();
   };
+
+  const speakSample = () => {
+    setVoiceError('');
+    void speakText({
+      text: `Namaste ${settings.userName || 'Dost'}, main Vani hoon. Aaj kya karna hai?`,
+      id: 'voice-preview',
+      lang: voiceLang,
+      rate: settings.ttsRate,
+      pitch: settings.pitch,
+      voice: savedVoice || undefined,
+    }).catch((err: unknown) => {
+      setVoiceError(err instanceof Error && err.message ? err.message : 'Awaaz shuru nahi ho payi.');
+    });
+  };
+
+  const engineTitle =
+    tts.engine === 'native' ? 'Native Android TextToSpeech' : tts.engine === 'web' ? 'Browser speechSynthesis' : 'TTS engine';
+  const engineMissing = engineInfo !== null && !engineInfo.ready;
+  const errorText = voiceError || tts.error;
+  const voiceOptions = savedVoice && !voices.some((v) => v.id === savedVoice)
+    ? [{ id: savedVoice, label: `${savedVoice} (saved)`, locale: '' }, ...voices]
+    : voices;
 
   return (
     <SettingsPageShell title="Voice Engine">
       <div className="card text-center" style={{ background: 'linear-gradient(160deg, var(--accent-soft), transparent 70%)' }}>
         <div className="eyebrow">Awaaz ka jaadu</div>
         <div className="h-[52px] mt-3">
-          <Waveform active={preview} bars={34} height={44} />
+          <Waveform active={tts.speaking} bars={34} height={44} />
         </div>
         <p className="sub mt-2">
-          {preview ? 'Bol rahi hoon…' : 'Phase 1 me preview browser ki TTS se chalta hai. Native voice + waveform Phase 3 me.'}
+          {tts.speaking
+            ? `Bol rahi hoon… (${engineTitle})`
+            : engineMissing
+              ? 'Is device par TTS engine nahi mila — Android Settings → Text-to-speech output check karo.'
+              : tts.engine === 'native'
+                ? 'Native Android voice taiyaar hai — preview chala ke suno.'
+                : 'Browser preview voice — Android app me native TextToSpeech use hota hai.'}
         </p>
-        <button type="button" className="btn btn-primary mt-3" onClick={speakSample}>
-          <Volume2 size={17} /> {preview ? 'Dobara sun ke dekho' : 'Awaaz sun ke dekho'}
-        </button>
-        {speechError && <p className="tiny danger mt-2">{speechError}</p>}
+        <div className="flex gap-2 justify-center mt-3">
+          <button type="button" className="btn btn-primary" onClick={speakSample}>
+            <Volume2 size={17} /> {tts.speaking ? 'Dobara sun ke dekho' : 'Awaaz sun ke dekho'}
+          </button>
+          {tts.speaking && (
+            <button type="button" className="btn" onClick={() => stopSpeaking()}>
+              <Square size={14} /> Stop
+            </button>
+          )}
+        </div>
+        {errorText && <p className="tiny danger mt-2" role="alert">{errorText}</p>}
       </div>
+
+      <Section title="Awaaz aur bhasha">
+        <div className="list">
+          <div className="px-4 py-3">
+            <label htmlFor="voice-lang" className="text-[0.94rem] font-semibold block">Bhasha</label>
+            <p className="text-[0.76rem] muted mt-0.5 leading-snug">Speech recognition aur TTS dono isi bhasha me chalenge.</p>
+            <select
+              id="voice-lang"
+              className="input mt-2.5"
+              value={langPref}
+              onChange={(e) => setValue('voice.lang', e.target.value)}
+              aria-label="Voice language"
+            >
+              {VOICE_LANGS.map((l) => (
+                <option key={l.value} value={l.value}>{l.label} — {l.hint}</option>
+              ))}
+            </select>
+          </div>
+          <div className="px-4 py-3">
+            <label htmlFor="voice-tts" className="text-[0.94rem] font-semibold block">TTS voice</label>
+            <p className="text-[0.76rem] muted mt-0.5 leading-snug">
+              {voicesLoading
+                ? 'Engine se voices load ho rahi hain…'
+                : voices.length > 0
+                  ? `${voices.length} voices mili · ${engineTitle}`
+                  : 'Engine ne voice list nahi di — bhasha ke hisaab se default voice use hogi.'}
+            </p>
+            <select
+              id="voice-tts"
+              className="input mt-2.5"
+              value={savedVoice}
+              onChange={(e) => setValue('voice.ttsVoice', e.target.value)}
+              aria-label="TTS voice"
+            >
+              <option value="">Auto (bhasha ke hisaab se)</option>
+              {voiceOptions.map((v) => (
+                <option key={v.id} value={v.id}>{v.label}{v.network ? ' · net' : ''}</option>
+              ))}
+            </select>
+          </div>
+          <ToggleRow
+            icon={<Mic size={17} />}
+            title="On-device speech recognition"
+            sub="Android 13+ par bina network STT try karo (device par engine ho to)"
+            on={preferOffline}
+            onChange={(v) => setFlag('voice.preferOfflineStt', v)}
+          />
+          <ToggleRow
+            icon={<Layers size={17} />}
+            title="Live transcript dikhao"
+            sub="Bolte waqt shabd orb ke neeche dikhein"
+            on={showTranscript}
+            onChange={(v) => setFlag('voice.showTranscript', v)}
+          />
+        </div>
+      </Section>
+
+      <Section title="Mic test">
+        <div className="card">
+          <div className="flex items-center gap-3 justify-between">
+            <div className="min-w-0">
+              <div className="font-semibold text-[0.94rem]">Live mic test</div>
+              <p className="tiny mt-0.5 leading-snug">Mic kholo aur kuch bolo — asli transcript aur waveform yahin dikhega.</p>
+            </div>
+            <button
+              type="button"
+              className={`btn btn-sm shrink-0 ${mic.listening ? '' : 'btn-primary'}`}
+              onClick={startMicTest}
+              aria-label={mic.listening ? 'Stop mic test' : 'Mic test karo'}
+            >
+              {mic.listening ? <><Square size={13} /> Stop</> : <><Mic size={14} /> Mic test karo</>}
+            </button>
+          </div>
+          <div className="mt-3 h-10">
+            <Waveform active={mic.listening} level={mic.listening ? mic.rms : null} bars={30} height={38} />
+          </div>
+          {mic.listening && (
+            <p className="text-[0.86rem] mt-2" aria-live="polite" data-testid="mic-test-live">
+              {mic.partial ? `“${mic.partial}”` : mic.state === 'stopping' ? 'Ruk rahi hoon…' : 'Sun rahi hoon…'}
+            </p>
+          )}
+          {!mic.listening && micHeard && (
+            <p className="text-[0.86rem] mt-2" data-testid="mic-test-result">Suna: “{micHeard}”</p>
+          )}
+          {mic.error && <p className="tiny danger mt-2" role="alert">{mic.error}</p>}
+        </div>
+      </Section>
 
       <Section title="Wake word">
         <div className="list">
@@ -510,17 +671,17 @@ export function VoicePage() {
               autoComplete="off"
             />
           </div>
-          <SliderRow
-            title="Wake sensitivity"
-            sub="Zyada = halki awaaz par bhi jag jaye"
-            value={Number(data.values['aware.wakeSensitivity'] ?? 70)}
-            min={0}
-            max={100}
-            step={5}
-            onChange={(v) => setValue('aware.wakeSensitivity', v)}
-            format={(v) => `${v}%`}
+          <ToggleRow
+            icon={<Sparkles size={17} />}
+            title="Wake beep"
+            sub="Wake word sunte hi halka beep"
+            on={flags['voice.wakeBeep'] !== false}
+            onChange={(v) => setFlag('voice.wakeBeep', v)}
           />
         </div>
+        <p className="tiny mt-2 px-1 leading-snug">
+          Wake listening sirf Home screen khula hone par chalti hai (foreground). App background me jaate hi mic band ho jaata hai — background wake Phase 4 me aayega.
+        </p>
       </Section>
 
       <Section title="Conversation flow">
@@ -542,14 +703,15 @@ export function VoicePage() {
         </div>
       </Section>
 
-      <Section title="Audio routing">
+      <Section title="Audio routing (advanced)">
+        <p className="tiny px-1 mb-2 leading-snug">
+          Ye preferences yaad rehti hain, lekin abhi Android ka system speech engine audio route khud chunta hai — inka asar custom audio engine ke saath agle phase me aayega.
+        </p>
         <div className="list">
           <ToggleRow icon={<Volume2 size={17} />} title="Echo cancellation" sub="Speaker par jab Vani bole to khud ko na suno" on={Boolean(flags['voice.echoCancel'])} onChange={(v) => setFlag('voice.echoCancel', v)} />
           <ToggleRow icon={<Mic size={17} />} title="Bluetooth mic prefer karo" sub="Earbuds judne par unhi ka mic use karo" on={Boolean(flags['voice.btMic'])} onChange={(v) => setFlag('voice.btMic', v)} />
           <ToggleRow icon={<Volume2 size={17} />} title="Earpiece se sunao" sub="Public place me privacy ke liye" on={Boolean(flags['voice.earpiece'])} onChange={(v) => setFlag('voice.earpiece', v)} />
-          <ToggleRow icon={<Sparkles size={17} />} title="Wake beep" sub="Wake word sunte hi halka beep" on={Boolean(flags['voice.wakeBeep'])} onChange={(v) => setFlag('voice.wakeBeep', v)} />
           <ToggleRow icon={<Sparkles size={17} />} title="Low latency mode" sub="Streaming shuru hote hi bolna shuru" on={Boolean(flags['voice.lowLatency'])} onChange={(v) => setFlag('voice.lowLatency', v)} />
-          <ToggleRow icon={<Layers size={17} />} title="Live transcript dikhao" sub="Bolte waqt shabd screen par aayein" on={Boolean(flags['voice.showTranscript'])} onChange={(v) => setFlag('voice.showTranscript', v)} />
         </div>
       </Section>
     </SettingsPageShell>

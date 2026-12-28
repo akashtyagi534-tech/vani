@@ -1,0 +1,461 @@
+import {
+  VaniTts,
+  isNativeAndroid,
+  type NativeTtsEvent,
+  type NativeTtsVoice,
+  type VaniTtsPlugin,
+} from '../native';
+import {
+  VoiceError,
+  ttsErrorMessage,
+  type SpeakOptions,
+  type TtsEngine,
+  type TtsEngineKind,
+  type TtsEvent,
+  type TtsInitResult,
+  type TtsVoice,
+} from './types';
+
+function clamp(n: unknown, min: number, max: number, fallback: number): number {
+  const value = typeof n === 'number' && Number.isFinite(n) ? n : fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
+function errorText(err: unknown): string {
+  if (err && typeof err === 'object') {
+    const e = err as { message?: unknown; errorMessage?: unknown; code?: unknown };
+    if (typeof e.message === 'string' && e.message.trim()) return e.message;
+    if (typeof e.errorMessage === 'string' && e.errorMessage.trim()) return e.errorMessage;
+    if (typeof e.code === 'string' && e.code.trim()) return e.code;
+  }
+  return typeof err === 'string' ? err : '';
+}
+
+function mapNativeVoice(v: NativeTtsVoice): TtsVoice {
+  const name = typeof v?.name === 'string' ? v.name : '';
+  const locale = typeof v?.locale === 'string' ? v.locale : '';
+  const label = typeof v?.label === 'string' && v.label.trim() ? v.label : `${locale || 'voice'} · ${name}`;
+  return { id: name, label, locale, network: Boolean(v?.network) };
+}
+
+function mapNativeTtsEvent(ev: NativeTtsEvent): TtsEvent {
+  if (ev?.type === 'start') return { type: 'start', id: ev.id };
+  if (ev?.type === 'done') return { type: 'done', id: ev.id };
+  return { type: 'error', id: ev?.id, code: ev?.code || 'tts_failed', message: ev?.message };
+}
+
+/** Native Android TTS engine backed by VaniTtsPlugin (android.speech.tts.TextToSpeech). */
+export function createNativeTtsEngine(plugin: VaniTtsPlugin = VaniTts): TtsEngine {
+  const listeners = new Set<(event: TtsEvent) => void>();
+  let bound = false;
+  let cachedVoices: TtsVoice[] = [];
+
+  const emit = (event: TtsEvent) => {
+    for (const listener of Array.from(listeners)) {
+      try {
+        listener(event);
+      } catch {
+        /* isolate subscriber errors */
+      }
+    }
+  };
+
+  const bind = () => {
+    if (bound) return;
+    bound = true;
+    try {
+      Promise.resolve(plugin.addListener('ttsEvent', (ev) => emit(mapNativeTtsEvent(ev)))).catch(() => {
+        bound = false;
+      });
+    } catch {
+      bound = false;
+    }
+  };
+
+  return {
+    kind: 'native',
+    async init() {
+      bind();
+      try {
+        const res = await plugin.init();
+        cachedVoices = Array.isArray(res?.voices) ? res.voices.map(mapNativeVoice).filter((v) => v.id) : [];
+        return { ready: Boolean(res?.ready), engine: res?.engine || undefined, voices: cachedVoices };
+      } catch (err) {
+        throw new VoiceError('tts_unavailable', errorText(err) || ttsErrorMessage('tts_unavailable'));
+      }
+    },
+    async listVoices() {
+      bind();
+      try {
+        const res = await plugin.getVoices();
+        cachedVoices = Array.isArray(res?.voices) ? res.voices.map(mapNativeVoice).filter((v) => v.id) : cachedVoices;
+        return cachedVoices;
+      } catch (err) {
+        throw new VoiceError('tts_unavailable', errorText(err) || ttsErrorMessage('tts_unavailable'));
+      }
+    },
+    async speak(opts: SpeakOptions) {
+      bind();
+      try {
+        await plugin.speak({
+          text: opts.text,
+          id: opts.id,
+          lang: opts.lang || 'hi-IN',
+          rate: clamp(opts.rate, 0.3, 3, 1),
+          pitch: clamp(opts.pitch, 0.3, 2.5, 1),
+          voice: opts.voice || undefined,
+        });
+      } catch (err) {
+        const message = errorText(err);
+        throw new VoiceError('tts_failed', message || ttsErrorMessage('tts_failed'));
+      }
+    },
+    async stop() {
+      try {
+        await plugin.stop();
+      } catch {
+        /* nothing playing */
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      bind();
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+/* ─────────────────────────── Web Speech Synthesis fallback (dev browser only) ─────────────────────────── */
+
+type WebVoiceLike = { voiceURI?: string; name: string; lang: string; localService?: boolean };
+type WebUtteranceLike = {
+  text: string;
+  lang: string;
+  rate: number;
+  pitch: number;
+  voice: WebVoiceLike | null;
+  onstart: (() => void) | null;
+  onend: (() => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+};
+type WebSynthLike = {
+  getVoices(): WebVoiceLike[];
+  speak(u: WebUtteranceLike): void;
+  cancel(): void;
+  speaking?: boolean;
+  pending?: boolean;
+  addEventListener?: (type: string, cb: () => void) => void;
+  removeEventListener?: (type: string, cb: () => void) => void;
+};
+type WebSynthesisGlobals = {
+  speechSynthesis?: WebSynthLike;
+  SpeechSynthesisUtterance?: new (text: string) => WebUtteranceLike;
+};
+
+function webSynth(): WebSynthLike | null {
+  const g = globalThis as unknown as WebSynthesisGlobals;
+  return g.speechSynthesis && g.SpeechSynthesisUtterance ? g.speechSynthesis : null;
+}
+
+function webUtteranceCtor(): (new (text: string) => WebUtteranceLike) | null {
+  const g = globalThis as unknown as WebSynthesisGlobals;
+  return webSynth() ? (g.SpeechSynthesisUtterance ?? null) : null;
+}
+
+function mapWebVoices(voices: WebVoiceLike[]): TtsVoice[] {
+  const seen = new Set<string>();
+  const out: TtsVoice[] = [];
+  for (const v of voices) {
+    if (!v || typeof v.name !== 'string' || !v.name) continue;
+    const id = typeof v.voiceURI === 'string' && v.voiceURI ? v.voiceURI : v.name;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const locale = typeof v.lang === 'string' ? v.lang : '';
+    out.push({ id, label: `${v.name} (${locale})`, locale, network: v.localService === false });
+  }
+  return out;
+}
+
+/** Browser SpeechSynthesis engine — used by `pnpm dev` and as a fallback on non-Android targets. */
+export function createWebTtsEngine(): TtsEngine {
+  const listeners = new Set<(event: TtsEvent) => void>();
+  let seq = 0;
+
+  const emit = (event: TtsEvent) => {
+    for (const listener of Array.from(listeners)) {
+      try {
+        listener(event);
+      } catch {
+        /* isolate subscriber errors */
+      }
+    }
+  };
+
+  return {
+    kind: 'web',
+    async init() {
+      const synth = webSynth();
+      if (!synth) return { ready: false, voices: [] };
+      let voices = mapWebVoices(safeVoices(synth));
+      if (voices.length === 0 && typeof synth.addEventListener === 'function') {
+        voices = await new Promise<TtsVoice[]>((resolve) => {
+          let settled = false;
+          const done = () => {
+            if (settled) return;
+            settled = true;
+            try {
+              synth.removeEventListener?.('voiceschanged', done);
+            } catch {
+              /* ignore */
+            }
+            resolve(mapWebVoices(safeVoices(synth)));
+          };
+          try {
+            synth.addEventListener?.('voiceschanged', done);
+          } catch {
+            /* ignore */
+          }
+          setTimeout(done, 700);
+        });
+      }
+      return { ready: true, voices };
+    },
+    async listVoices() {
+      const synth = webSynth();
+      return synth ? mapWebVoices(safeVoices(synth)) : [];
+    },
+    async speak(opts: SpeakOptions) {
+      const synth = webSynth();
+      const Ctor = webUtteranceCtor();
+      if (!synth || !Ctor) throw new VoiceError('tts_unavailable');
+      const mySeq = (seq += 1);
+      const id = opts.id ?? `u${mySeq}`;
+      try {
+        if (synth.speaking || synth.pending) synth.cancel();
+      } catch {
+        /* ignore */
+      }
+      let utterance: WebUtteranceLike;
+      try {
+        utterance = new Ctor(opts.text);
+      } catch (err) {
+        throw new VoiceError('tts_failed', errorText(err) || undefined);
+      }
+      utterance.lang = opts.lang || 'hi-IN';
+      utterance.rate = clamp(opts.rate, 0.5, 2.5, 1);
+      utterance.pitch = clamp(opts.pitch, 0.5, 2, 1);
+      if (opts.voice) {
+        const match = safeVoices(synth).find((v) => v.voiceURI === opts.voice || v.name === opts.voice || (v as WebVoiceLike).name === opts.voice);
+        if (match) {
+          utterance.voice = match;
+          if (match.lang) utterance.lang = match.lang;
+        }
+      }
+      utterance.onstart = () => {
+        if (mySeq !== seq) return;
+        emit({ type: 'start', id });
+      };
+      utterance.onend = () => {
+        if (mySeq !== seq) return;
+        emit({ type: 'done', id });
+      };
+      utterance.onerror = (event) => {
+        if (mySeq !== seq) return;
+        const reason = event?.error || '';
+        if (reason === 'interrupted' || reason === 'canceled') return;
+        emit({ type: 'error', id, code: 'tts_failed', message: reason });
+      };
+      try {
+        synth.speak(utterance);
+      } catch (err) {
+        if (mySeq === seq) emit({ type: 'error', id, code: 'tts_failed', message: errorText(err) });
+        throw new VoiceError('tts_failed', errorText(err) || undefined);
+      }
+    },
+    async stop() {
+      seq += 1;
+      try {
+        webSynth()?.cancel();
+      } catch {
+        /* ignore */
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+function safeVoices(synth: WebSynthLike): WebVoiceLike[] {
+  try {
+    const list = synth.getVoices();
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+let nativeTts: TtsEngine | null = null;
+let webTts: TtsEngine | null = null;
+let overrideTts: TtsEngine | null = null;
+
+/** Pick the TTS engine for the current platform (native Android plugin, else browser TTS). */
+export function activeTtsEngine(): TtsEngine {
+  if (overrideTts) return overrideTts;
+  if (isNativeAndroid()) return (nativeTts ??= createNativeTtsEngine(VaniTts));
+  return (webTts ??= createWebTtsEngine());
+}
+
+/* ─────────────────────────── Shared playback controller ─────────────────────────── */
+
+export type TtsSnapshot = {
+  speaking: boolean;
+  speakingId: string | null;
+  /** Last TTS failure message (friendly Hinglish); cleared on the next speak / stop. */
+  error: string | null;
+  engine: TtsEngineKind;
+};
+
+let snapshot: TtsSnapshot = { speaking: false, speakingId: null, error: null, engine: 'unsupported' };
+let boundEngine: TtsEngine | null = null;
+let boundUnsub: (() => void) | null = null;
+let currentId: string | null = null;
+let speakSeq = 0;
+const ttsListeners = new Set<(snapshot: TtsSnapshot) => void>();
+
+function publish(next: { speaking: boolean; speakingId: string | null; error: string | null }) {
+  snapshot = { ...next, engine: activeTtsEngine().kind };
+  for (const listener of Array.from(ttsListeners)) {
+    try {
+      listener(snapshot);
+    } catch {
+      /* isolate subscriber errors */
+    }
+  }
+}
+
+function ensureBound() {
+  const engine = activeTtsEngine();
+  if (boundEngine === engine) return;
+  try {
+    boundUnsub?.();
+  } catch {
+    /* ignore */
+  }
+  boundUnsub = null;
+  boundEngine = engine;
+  boundUnsub = engine.subscribe((ev) => {
+    if (!currentId) return;
+    if (ev.id && ev.id !== currentId) return;
+    if (ev.type === 'start') {
+      publish({ speaking: true, speakingId: currentId, error: null });
+      return;
+    }
+    currentId = null;
+    if (ev.type === 'error') {
+      publish({ speaking: false, speakingId: null, error: ttsErrorMessage(ev.code) });
+    } else {
+      publish({ speaking: false, speakingId: null, error: null });
+    }
+  });
+}
+
+/** Snapshot of the global TTS playback state (syncs engine kind with the active platform). */
+export function getTtsSnapshot(): TtsSnapshot {
+  return { ...snapshot, engine: activeTtsEngine().kind };
+}
+
+export function subscribeTts(listener: (snapshot: TtsSnapshot) => void): () => void {
+  ttsListeners.add(listener);
+  try {
+    listener(getTtsSnapshot());
+  } catch {
+    /* ignore */
+  }
+  return () => {
+    ttsListeners.delete(listener);
+  };
+}
+
+/**
+ * Speak text through the active engine. Any utterance already playing is stopped first.
+ * State is published optimistically; engine "start" / "done" / "error" events update it.
+ */
+export async function speakText(opts: {
+  text: string;
+  id: string;
+  lang?: string;
+  rate?: number;
+  pitch?: number;
+  voice?: string;
+}): Promise<void> {
+  const text = (opts.text ?? '').trim();
+  if (!text) return;
+  const engine = activeTtsEngine();
+  ensureBound();
+  const seq = (speakSeq += 1);
+  if (currentId) {
+    try {
+      await engine.stop();
+    } catch {
+      /* ignore */
+    }
+  }
+  if (seq !== speakSeq) return;
+  currentId = opts.id;
+  publish({ speaking: true, speakingId: opts.id, error: null });
+  try {
+    await engine.speak({
+      text,
+      id: opts.id,
+      lang: opts.lang,
+      rate: opts.rate,
+      pitch: opts.pitch,
+      voice: opts.voice || undefined,
+    });
+  } catch (err) {
+    if (seq === speakSeq && currentId === opts.id) {
+      currentId = null;
+      const code = err instanceof VoiceError ? err.code : 'tts_failed';
+      const msg = ttsErrorMessage(code);
+      publish({ speaking: false, speakingId: null, error: msg });
+      throw new VoiceError(code === 'tts_unavailable' ? 'tts_unavailable' : 'tts_failed', msg);
+    }
+  }
+}
+
+/** Stop whatever is playing (or queued) and clear the speaking state immediately. */
+export function stopSpeaking(): void {
+  const engine = activeTtsEngine();
+  ensureBound();
+  speakSeq += 1;
+  const wasActive = currentId !== null || snapshot.speaking || snapshot.speakingId !== null || snapshot.error !== null;
+  currentId = null;
+  if (wasActive) publish({ speaking: false, speakingId: null, error: null });
+  try {
+    void Promise.resolve(engine.stop()).catch(() => undefined);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Test seam: inject a fake TTS engine (or null to restore the platform engine). */
+export function setTtsEngineForTests(engine: TtsEngine | null): void {
+  overrideTts = engine;
+  try {
+    boundUnsub?.();
+  } catch {
+    /* ignore */
+  }
+  boundUnsub = null;
+  boundEngine = null;
+  currentId = null;
+  speakSeq += 1;
+  snapshot = { speaking: false, speakingId: null, error: null, engine: activeTtsEngine().kind };
+  publish({ speaking: false, speakingId: null, error: null });
+}

@@ -157,31 +157,32 @@ jobs:
           TAG="${RELEASE_TAG:?missing release tag}"
           TITLE="Vani v${VANI_VERSION_NAME}"
           NOTES=$(cat <<EOF
-          ## Vani v${VANI_VERSION_NAME} — Phase 2 (BYOK AI)
+          ## Vani v${VANI_VERSION_NAME} — Phase 3 (Real voice)
 
-          Vani is a clean-room voice-first AI assistant for Android (\`com.akashtyagi.vani\`). Is release me Vani asli AI se jud gayi hai — tumhari apni API key ke saath.
+          Vani ab bol kar sun sakti hai. Ye clean-room Android voice-first assistant hai (\`com.akashtyagi.vani\`) — BYOK AI ke saath ab asli native speech recognition aur native TextToSpeech.
 
           ### Is release me kya naya hai
-          - **Live AI chat (BYOK):** Gemini, Groq aur OpenRouter ke liye real streaming replies — SSE tokens chat bubble me live aate hain. Non-streaming fallback bhi hai.
-          - **Native Android HTTP bridge (\`VaniHttp\`):** requests WebView ke bajaye Android \`HttpURLConnection\` se jaati hain, isliye koi CORS dikkat nahi. Timeout, 401/403 (galat key), 402 (credits), 429 (rate limit + Retry-After), 5xx, offline aur empty reply ke liye saaf Hinglish errors.
-          - **Chat controls:** reply ke beech me Stop (adhoora text rehta hai), error par "Dobara koshish karo" / regenerate, copy, "Suno" TTS, provider + model chip se picker sheet (har provider ke models + custom model ID).
-          - **Secure key storage (\`VaniSecure\`):** API keys Android Keystore ke AES-256-GCM key se encrypt hokar app-private storage me rehti hain (Keystore se key export nahi hoti). App state / localStorage me keys kabhi save nahi hoti; Phase 1 ki keys pehle launch par automatically migrate ho jaati hain. Browser preview/tests ke liye alag dev fallback vault hai.
-          - **Brain & Providers:** per-provider model (curated chips + custom ID), real "Live test karo" / "Connection test", masked saved keys, key delete, temperature aur auto-speak.
-          - **Onboarding:** "Test & save" ab provider ko real request bhej kar key verify karta hai, saath me "Bina test ke save karo" option.
-          - **Backup:** export me API keys by default nahi jaati; import par aayi keys seedha secure storage me jaati hain, app state me nahi.
-          - **Baaki sab waisa hi:** 10 themes, 8 orb styles, Play (Chess, Snake, Ludo, Carrom), 7 tools, 21 settings pages, passcode-locked Secret Settings.
+          - **Native STT (\`VaniSpeech\`):** Android \`SpeechRecognizer\` se live partial transcript, real mic RMS waveform, session-safe events (purane session ke late events ignore), error mapping (no match, timeout, network, busy, permission, audio, language).
+          - **Native TTS (\`VaniTts\`):** Android \`TextToSpeech\` — voice list (Hindi/English first), rate/pitch, "Suno" / Stop aur auto-speak dono shared TTS controller se.
+          - **Home:** orb par tap karke bolo, live transcript + waveform, mic permission error clear message ke saath, opt-in foreground "Hey Vani" wake word (background me jaate hi band, permission/error backoff ke saath), wake beep.
+          - **Chat:** composer mic, floating partial pill, manual stop par text draft me aata hai, continuous mode me auto-send aur jawab ke baad mic khud khulta hai, barge-in on/off respect hota hai.
+          - **Voice Engine settings:** asli voice list, bhasha (Hindi/English India/US/UK/auto), TTS voice select, on-device STT preference (Android 13+), live mic test, wake-word settings, conversation flow aur audio routing preferences.
+          - **Permissions:** onboarding aur Settings → Permissions me "Allow mic" asli Android RECORD_AUDIO dialog kholta hai; deny hone par Android Settings ka raasta batata hai.
+          - **State v3:** naye voice settings + upgrade par wake word opt-in (default off) + voice values ki sanitisation.
+          - **Baaki sab waisa hi:** BYOK chat (Gemini, Groq, OpenRouter) native HTTP bridge + SSE se, Android Keystore me keys, 10 themes, 8 orb styles, Play, 7 tools, 21 settings pages.
 
           ### Privacy & safety
-          - App me koi hardcoded API key nahi hai; key sirf chune hue provider ke request header me jaati hai (URL me nahi).
-          - \`allowBackup=false\` + backup export me keys off by default — keys accidental cloud/file backup me nahi jaati.
-          - Chat / yaadein / settings phone par local rehte hain; sirf chat text provider ko jaata hai.
+          - Speech recognition device ke Android speech service se hota hai; on-device preference Android 13+ par bina network ka try karta hai.
+          - Wake word sirf foreground me chalta hai; app background me jaate hi mic band.
+          - API keys Android Keystore (AES-256-GCM) me encrypted, app state / backup me nahi.
+          - \`allowBackup=false\` + cleartext HTTP blocked.
 
           ### Install
           1. APK download karo aur install karo (unknown sources allow karna padega).
-          2. App kholo → Onboarding me Gemini / Groq / OpenRouter ki apni key daalo, ya Settings → Brain & Providers me baad me.
-          3. SHA-256 checksum \`$APK_NAME.sha256\` se verify kar sakte ho.
+          2. App kholo → Onboarding me mic allow karo; AI ke liye apni Gemini / Groq / OpenRouter key daalo (ya baad me Settings → Brain & Providers).
+          3. Home par orb dabao ya "Hey Vani" wake on karke bolo. SHA-256 checksum \`$APK_NAME.sha256\` se verify kar sakte ho.
 
-          **Agla phase:** real voice — mic capture, speech-to-text, native TTS aur waveform.
+          **Agla phase:** tools & skills — reminders, weather, study, code, PC relay aur real system integrations.
           EOF
           )
           if gh release view "$TAG" >/dev/null 2>&1; then

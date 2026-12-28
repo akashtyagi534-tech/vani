@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, Check, ChevronDown, Copy, History, KeyRound, MessageSquarePlus, RotateCcw, Sparkles, Square, Trash2,
+  ArrowUp, Check, ChevronDown, Copy, History, KeyRound, MessageSquarePlus, Mic, RotateCcw, Sparkles, Square, Trash2,
   TriangleAlert, Volume2, X,
 } from 'lucide-react';
 import { useApp } from '../store/AppStore';
@@ -12,6 +12,10 @@ import { streamChat, type ChatTurn } from '../lib/ai/client';
 import { buildSystemPrompt } from '../lib/ai/providers';
 import { missingKeyError, toAiError } from '../lib/ai/errors';
 import { getMood } from '../lib/moods';
+import {
+  idleTimeoutMs, resolveVoiceLang, speakText, stopSpeaking as stopTtsPlayback, useDictation, useTts,
+  type Dictation,
+} from '../lib/voice';
 
 const SUGGESTIONS = [
   'Aaj ka plan banao',
@@ -27,10 +31,6 @@ function toTurns(messages: ChatMessage[]): ChatTurn[] {
     .map((m) => ({ role: m.role, text: m.text }));
 }
 
-function ttsAvailable(): boolean {
-  return typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
-}
-
 export function ChatScreen() {
   const { data, dispatch, navigate, secretsReady } = useApp();
   const { settings, secrets } = data;
@@ -38,7 +38,6 @@ export function ChatScreen() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
-  const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [ttsNotice, setTtsNotice] = useState('');
   const [streamingConvId, setStreamingConvId] = useState<string | null>(null);
@@ -47,6 +46,13 @@ export function ChatScreen() {
   const attemptedRef = useRef<Set<string>>(new Set());
   const noticeTimer = useRef<number | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const tts = useTts();
+  const dictRef = useRef<Dictation | null>(null);
+  const continuousRef = useRef(false);
+  const continuousConvRef = useRef<string | null>(null);
+  const awaitingTtsRef = useRef(false);
+  const wasSpeakingRef = useRef(false);
+  const manualStopRef = useRef(false);
 
   const active = useMemo(
     () => data.conversations.find((c) => c.id === data.activeConversationId) ?? data.conversations[0] ?? null,
@@ -62,6 +68,10 @@ export function ChatScreen() {
   const provider = settings.provider;
   const resolvedModel = resolveModel(settings.models, provider);
   const activeKey = (secrets[provider] ?? '').trim();
+  const voiceLang = resolveVoiceLang(data.values['voice.lang']);
+  const preferOffline = Boolean(data.flags['voice.preferOfflineStt']);
+  const idleMs = idleTimeoutMs(data.values['beh.voiceIdle']);
+  const savedVoice = typeof data.values['voice.ttsVoice'] === 'string' ? data.values['voice.ttsVoice'] : '';
 
   const flashTtsNotice = (text: string) => {
     setTtsNotice(text);
@@ -69,37 +79,120 @@ export function ChatScreen() {
     noticeTimer.current = window.setTimeout(() => setTtsNotice(''), 3200);
   };
 
+  const clearContinuous = () => {
+    continuousRef.current = false;
+    continuousConvRef.current = null;
+    awaitingTtsRef.current = false;
+  };
+
   const stopSpeaking = () => {
-    if (ttsAvailable()) speechSynthesis.cancel();
-    setSpeakingId(null);
+    awaitingTtsRef.current = false;
+    stopTtsPlayback();
   };
 
   const speakStart = (id: string, text: string) => {
-    if (!ttsAvailable()) {
-      flashTtsNotice('Is device par browser TTS available nahi hai — native awaaz agle phase me aayegi.');
-      return;
-    }
-    try {
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'hi-IN';
-      u.rate = settings.ttsRate;
-      u.pitch = settings.pitch;
-      u.onend = () => setSpeakingId((cur) => (cur === id ? null : cur));
-      u.onerror = () => setSpeakingId((cur) => (cur === id ? null : cur));
-      speechSynthesis.speak(u);
-      setSpeakingId(id);
-    } catch {
-      flashTtsNotice('Awaaz shuru nahi ho payi is device par.');
-    }
+    void speakText({
+      text,
+      id,
+      lang: voiceLang,
+      rate: settings.ttsRate,
+      pitch: settings.pitch,
+      voice: savedVoice || undefined,
+    }).catch((err: unknown) => {
+      awaitingTtsRef.current = false;
+      const message = err instanceof Error && err.message ? err.message : 'Awaaz is device par shuru nahi ho payi.';
+      flashTtsNotice(message);
+      // TTS could not even start: do not leave a continuous-listening loop armed.
+      continuousRef.current = false;
+      continuousConvRef.current = null;
+    });
   };
 
   const speak = (id: string, text: string) => {
-    if (speakingId === id) {
+    if (tts.speakingId === id) {
       stopSpeaking();
       return;
     }
     speakStart(id, text);
+  };
+
+  /** Schedule the next continuous-mode dictation after the current turn fully settles. */
+  const scheduleListen = () => {
+    window.setTimeout(() => {
+      if (continuousRef.current) void dictRef.current?.start();
+    }, 0);
+  };
+
+  const ensureConversation = (): string => {
+    if (active) return active.id;
+    const id = makeId('conv');
+    dispatch({ type: 'NEW_CONVERSATION', id, now: Date.now() });
+    return id;
+  };
+
+  const send = (text?: string, opts?: { fromVoice?: boolean }): boolean => {
+    const value = (text ?? draft).trim();
+    if (!value || waiting || anyStreaming) return false;
+    const fromVoice = Boolean(opts?.fromVoice);
+    if (!fromVoice) clearContinuous();
+    const convId = ensureConversation();
+    if (fromVoice) {
+      continuousRef.current = settings.continuous;
+      continuousConvRef.current = settings.continuous ? convId : null;
+    }
+    const msgId = makeId('msg');
+    dispatch({
+      type: 'ADD_MESSAGE',
+      conversationId: convId,
+      message: { id: msgId, role: 'user', text: value, ts: Date.now() },
+    });
+    setDraft('');
+    return true;
+  };
+
+  const dict = useDictation({
+    lang: voiceLang,
+    preferOffline,
+    idleTimeoutMs: idleMs,
+    onFinal: (text) => {
+      const clean = text.trim();
+      const manual = manualStopRef.current;
+      manualStopRef.current = false;
+      if (!clean) return;
+      if (settings.continuous && !manual) {
+        // Continuous mode: send right away; the reply flow re-opens the mic afterwards.
+        if (!send(clean, { fromVoice: true })) clearContinuous();
+      } else {
+        // Manual stop (or continuous off): put the transcript in the composer for review.
+        setDraft((prev) => (prev.trim() ? `${prev.trim()} ${clean}` : clean));
+      }
+    },
+    onError: () => {
+      manualStopRef.current = false;
+      clearContinuous();
+    },
+  });
+  dictRef.current = dict;
+
+  const toggleMic = () => {
+    if (dict.listening) {
+      manualStopRef.current = true;
+      clearContinuous();
+      dict.stop();
+      return;
+    }
+    if (waiting || anyStreaming) return;
+    if (tts.speaking) {
+      if (!settings.bargeIn) {
+        flashTtsNotice('Barge-in off hai — pehle Suno rok do.');
+        return;
+      }
+      stopSpeaking();
+    }
+    if (dict.state === 'error') dict.clearError();
+    manualStopRef.current = false;
+    setTtsNotice('');
+    void dict.start();
   };
 
   /**
@@ -168,7 +261,14 @@ export function ChatScreen() {
           return;
         }
         dispatch({ type: 'END_REPLY', conversationId: convId, messageId: assistantId, patch: { pending: false } });
-        if (autoSpeak && text.trim() && ttsAvailable()) speakStart(assistantId, text);
+        const continueFlow =
+          continuousRef.current && continuousConvRef.current === convId && !controller.signal.aborted;
+        if (autoSpeak && text.trim()) {
+          if (continueFlow) awaitingTtsRef.current = true;
+          speakStart(assistantId, text);
+        } else if (continueFlow) {
+          scheduleListen();
+        }
       })
       .catch((err: unknown) => {
         if (abortRef.current === controller) abortRef.current = null;
@@ -177,6 +277,7 @@ export function ChatScreen() {
           setStreamingConvId((cur) => (cur === convId ? null : cur));
         }
         const aiErr = toAiError(err, PROVIDER_LABELS[provider]);
+        if (continuousConvRef.current === convId) clearContinuous();
         if (aiErr.code === 'aborted') {
           dispatch({
             type: 'END_REPLY',
@@ -213,38 +314,41 @@ export function ChatScreen() {
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
-      if (ttsAvailable()) speechSynthesis.cancel();
+      clearContinuous();
+      stopTtsPlayback();
       if (noticeTimer.current) window.clearTimeout(noticeTimer.current);
     };
   }, []);
 
-  const ensureConversation = (): string => {
-    if (active) return active.id;
-    const id = makeId('conv');
-    dispatch({ type: 'NEW_CONVERSATION', id, now: Date.now() });
-    return id;
-  };
-
-  const send = (text?: string) => {
-    const value = (text ?? draft).trim();
-    if (!value || waiting || anyStreaming) return;
-    const convId = ensureConversation();
-    const msgId = makeId('msg');
-    dispatch({
-      type: 'ADD_MESSAGE',
-      conversationId: convId,
-      message: { id: msgId, role: 'user', text: value, ts: Date.now() },
-    });
-    setDraft('');
-  };
+  // When an auto-spoken reply finishes, re-open the mic for the next turn in continuous mode.
+  useEffect(() => {
+    if (tts.speaking) {
+      wasSpeakingRef.current = true;
+      return;
+    }
+    if (!wasSpeakingRef.current) return;
+    wasSpeakingRef.current = false;
+    if (!awaitingTtsRef.current) return;
+    awaitingTtsRef.current = false;
+    if (tts.error) {
+      clearContinuous();
+    } else if (continuousRef.current) {
+      scheduleListen();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tts.speaking, tts.error]);
 
   const stop = () => {
     abortRef.current?.abort();
+    clearContinuous();
+    dictRef.current?.cancel();
     stopSpeaking();
   };
 
   const newChat = () => {
     abortRef.current?.abort();
+    clearContinuous();
+    dictRef.current?.cancel();
     stopSpeaking();
     const id = makeId('conv');
     dispatch({ type: 'NEW_CONVERSATION', id, now: Date.now() });
@@ -276,6 +380,8 @@ export function ChatScreen() {
     if (lastUserIdx < 0) return;
     const kept = all.slice(0, lastUserIdx + 1);
     const lastUser = kept[kept.length - 1];
+    clearContinuous();
+    dictRef.current?.cancel();
     stopSpeaking();
     attemptedRef.current.delete(lastUser.id);
     dispatch({ type: 'TRUNCATE_AFTER_LAST_USER', conversationId: activeId });
@@ -285,6 +391,9 @@ export function ChatScreen() {
   const clearActive = () => {
     if (!active) return;
     if (streamingConvId === active.id) abortRef.current?.abort();
+    clearContinuous();
+    dictRef.current?.cancel();
+    stopSpeaking();
     dispatch({ type: 'CLEAR_CONVERSATION', id: active.id });
     setClearOpen(false);
   };
@@ -463,7 +572,7 @@ export function ChatScreen() {
                       <Copy size={13} /> {copiedId === m.id ? 'Copied' : 'Copy'}
                     </button>
                     <button type="button" className="btn btn-ghost btn-sm" style={{ height: 30, padding: '0 9px' }} onClick={() => speak(m.id, m.text)}>
-                      {speakingId === m.id ? <Square size={12} /> : <Volume2 size={13} />} {speakingId === m.id ? 'Stop' : 'Suno'}
+                      {tts.speakingId === m.id ? <Square size={12} /> : <Volume2 size={13} />} {tts.speakingId === m.id ? 'Stop' : 'Suno'}
                     </button>
                     {m.stopped && <span className="tiny ml-1">Rok diya</span>}
                     {m.provider && (
@@ -494,9 +603,30 @@ export function ChatScreen() {
         </div>
       )}
 
-      {ttsNotice && (
+      {(dict.listening || dict.error || tts.error || ttsNotice) && (
         <div className="fixed left-0 right-0 z-30 flex justify-center px-4 pointer-events-none" style={{ bottom: 'calc(var(--nav-h) + var(--safe-bottom) + 78px)' }}>
-          <span className="pill text-center" style={{ background: 'var(--surface-2)' }}>{ttsNotice}</span>
+          {dict.listening ? (
+            <span className="pill text-center" data-testid="chat-partial" style={{ background: 'var(--surface-2)', maxWidth: '100%' }}>
+              <Mic size={13} className="accent shrink-0" />
+              <span className="truncate">
+                {dict.partial
+                  ? `“${dict.partial}”`
+                  : dict.state === 'stopping'
+                    ? 'Ruk rahi hoon…'
+                    : dict.state === 'starting'
+                      ? 'Mic khul raha hai…'
+                      : 'Sun rahi hoon…'}
+              </span>
+            </span>
+          ) : (
+            <span
+              className="pill text-center"
+              role="alert"
+              style={{ background: 'var(--surface-2)', color: dict.error ? 'var(--danger)' : undefined }}
+            >
+              {dict.error || tts.error || ttsNotice}
+            </span>
+          )}
         </div>
       )}
 
@@ -507,11 +637,35 @@ export function ChatScreen() {
         onSubmit={(e) => { e.preventDefault(); send(); }}
       >
         <div className="w-full max-w-[560px] px-[18px] pointer-events-auto">
-          <div className="flex items-center gap-2 card" style={{ padding: 6, borderRadius: 18 }}>
+          <div className="flex items-center gap-1.5 card" style={{ padding: 6, borderRadius: 18 }}>
+            <button
+              type="button"
+              onClick={toggleMic}
+              disabled={!dict.listening && (waiting || anyStreaming)}
+              className="w-10 h-10 rounded-xl grid place-items-center shrink-0"
+              style={{
+                background: dict.listening ? 'var(--accent)' : 'var(--surface-3)',
+                color: dict.listening ? 'var(--accent-ink)' : 'var(--text)',
+                border: dict.listening ? '1px solid transparent' : '1px solid var(--border)',
+                cursor: 'pointer',
+                opacity: !dict.listening && (waiting || anyStreaming) ? 0.45 : 1,
+              }}
+              aria-label={dict.listening ? 'Stop listening' : 'Start talking'}
+            >
+              {dict.listening ? <Square size={14} fill="currentColor" /> : <Mic size={18} />}
+            </button>
             <input
-              className="flex-1 bg-transparent outline-none px-2.5 text-[0.94rem] min-w-0"
+              className="flex-1 bg-transparent outline-none px-1.5 text-[0.94rem] min-w-0"
               style={{ color: 'var(--text)', height: 40, border: 0 }}
-              placeholder={waiting ? 'Vani likh rahi hai…' : anyStreaming ? 'Doosri chat me reply chal raha hai…' : 'Message likho…'}
+              placeholder={
+                dict.listening
+                  ? 'Sun rahi hoon… bol do'
+                  : waiting
+                    ? 'Vani likh rahi hai…'
+                    : anyStreaming
+                      ? 'Doosri chat me reply chal raha hai…'
+                      : 'Message likho…'
+              }
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               aria-label="Message"

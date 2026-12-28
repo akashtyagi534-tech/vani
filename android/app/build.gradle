@@ -10,7 +10,7 @@ def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 // Single source of truth for the app version: CI env > Gradle property > package.json.
 // versionCode = semver code * 10000 + CI run number, so every build is a strict
 // upgrade (10k builds of headroom per version before the run counter wraps).
-def vaniPkgVersion = '0.2.0'
+def vaniPkgVersion = '0.3.0'
 try {
     def pkg = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json'))
     if (pkg.version) vaniPkgVersion = pkg.version.toString().trim()

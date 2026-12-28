@@ -1,7 +1,23 @@
 import { useEffect, useRef } from 'react';
 
-export function Waveform({ active = true, bars = 28, height = 36 }: { active?: boolean; bars?: number; height?: number }) {
+/**
+ * Canvas waveform. Without `level` it plays a gentle animated pattern when `active`.
+ * Pass a real normalized input level (0..1, e.g. SpeechRecognizer RMS) to drive the bars from live audio.
+ */
+export function Waveform({
+  active = true,
+  bars = 28,
+  height = 36,
+  level = null,
+}: {
+  active?: boolean;
+  bars?: number;
+  height?: number;
+  level?: number | null;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const levelRef = useRef<number | null>(level);
+  levelRef.current = level;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -26,11 +42,23 @@ export function Waveform({ active = true, bars = 28, height = 36 }: { active?: b
       const accent2 = getComputedStyle(document.documentElement).getPropertyValue('--accent-2').trim() || '#7b61ff';
       const gap = w / bars;
       const bw = Math.max(2, gap * 0.42);
+      const live = levelRef.current;
+      const hasLive = typeof live === 'number' && Number.isFinite(live);
+      const liveLevel = hasLive ? Math.min(1, Math.max(0, live as number)) : 0;
       for (let i = 0; i < bars; i++) {
         const center = Math.abs(i - (bars - 1) / 2) / ((bars - 1) / 2);
         const envelope = 1 - center * 0.72;
         const speed = 2.4 + (i % 5) * 0.35;
-        const amp = active ? 0.25 + 0.75 * Math.abs(Math.sin(t * speed + i * 0.72) * Math.cos(t * 1.1 + i * 0.31)) : 0.1 + 0.06 * Math.sin(t * 0.8 + i);
+        let amp: number;
+        if (!active) {
+          amp = hasLive ? 0.08 + 0.1 * liveLevel : 0.1 + 0.06 * Math.sin(t * 0.8 + i);
+        } else if (hasLive) {
+          // RMS-driven: overall height follows the microphone level, bars shimmer with the voice.
+          const shimmer = 0.55 + 0.45 * Math.abs(Math.sin(t * speed + i * 0.72) * Math.cos(t * 1.1 + i * 0.31));
+          amp = 0.08 + 0.92 * liveLevel * shimmer;
+        } else {
+          amp = 0.25 + 0.75 * Math.abs(Math.sin(t * speed + i * 0.72) * Math.cos(t * 1.1 + i * 0.31));
+        }
         const bh = Math.max(2, h * amp * envelope);
         const x = i * gap + (gap - bw) / 2;
         const y = (h - bh) / 2;

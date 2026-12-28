@@ -1,15 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, Check, Clock3, MessageCircle, Mic, MicOff, Palette, Send, Settings2, Sparkles, Square, Volume2,
+  ArrowUp, Check, Clock3, MessageCircle, Mic, Palette, Settings2, Sparkles, Square, TriangleAlert, Volume2,
 } from 'lucide-react';
 import { useApp } from '../store/AppStore';
 import { Orb } from '../ui/Orb';
 import { Waveform } from '../ui/Waveform';
-import { Logo, Section, Sheet } from '../ui/kit';
+import { Logo, Sheet } from '../ui/kit';
 import { ORB_STATE_LABEL, ORB_STYLES, type OrbState } from '../lib/orbs';
 import { MOODS, getMood, type MoodId } from '../lib/moods';
 import { THEMES } from '../lib/themes';
 import { makeId } from '../store/state';
+import {
+  idleTimeoutMs,
+  playWakeBeep,
+  resolveVoiceLang,
+  stopSpeaking,
+  useDictation,
+  useTts,
+  useWakeWord,
+  type WakeController,
+} from '../lib/voice';
 
 const QUICK_PROMPTS = [
   { label: 'Aaj ka plan banao', icon: Clock3 },
@@ -27,13 +37,12 @@ function greeting(hour: number): string {
 }
 
 export function HomeScreen() {
-  const { data, navigate, setSetting, setFlag, dispatch } = useApp();
-  const { settings } = data;
-  const [orbState, setOrbState] = useState<OrbState>('idle');
+  const { data, navigate, setSetting, dispatch } = useApp();
+  const { settings, flags, values } = data;
   const [orbSheet, setOrbSheet] = useState(false);
   const [moodSheet, setMoodSheet] = useState(false);
   const [draft, setDraft] = useState('');
-  const timers = useRef<number[]>([]);
+  const [commandMode, setCommandMode] = useState(false);
   const mood = getMood(settings.mood);
   const hour = useMemo(() => new Date().getHours(), []);
   const displayName = settings.userName || 'Dost';
@@ -41,27 +50,11 @@ export function HomeScreen() {
   const activeConv = data.conversations.find((c) => c.id === data.activeConversationId) ?? data.conversations[0];
   const recent = activeConv?.messages.slice(-2) ?? [];
 
-  const clearTimers = () => {
-    timers.current.forEach((t) => window.clearTimeout(t));
-    timers.current = [];
-  };
-
-  useEffect(() => clearTimers, []);
-
-  const tapOrb = () => {
-    clearTimers();
-    if (orbState === 'listening') {
-      setOrbState('thinking');
-      timers.current.push(window.setTimeout(() => setOrbState('speaking'), 900));
-      timers.current.push(window.setTimeout(() => setOrbState('idle'), 2800));
-    } else if (orbState === 'idle') {
-      setOrbState('listening');
-    } else if (orbState === 'error') {
-      setOrbState('idle');
-    } else {
-      setOrbState('idle');
-    }
-  };
+  const voiceLang = resolveVoiceLang(values['voice.lang']);
+  const preferOffline = Boolean(flags['voice.preferOfflineStt']);
+  const showTranscript = flags['voice.showTranscript'] !== false;
+  const tts = useTts();
+  const wakeRef = useRef<WakeController | null>(null);
 
   const pushToChat = (text: string) => {
     const trimmed = text.trim();
@@ -74,9 +67,112 @@ export function HomeScreen() {
     }
     dispatch({ type: 'ADD_MESSAGE', conversationId: convId, message: { id: makeId('msg', now), role: 'user', text: trimmed, ts: now } });
     setDraft('');
-    setOrbState('idle');
     navigate('chat');
   };
+
+  const dictation = useDictation({
+    lang: voiceLang,
+    preferOffline,
+    idleTimeoutMs: idleTimeoutMs(values['beh.voiceIdle']),
+    onFinal: (text) => {
+      setCommandMode(false);
+      pushToChat(text);
+    },
+    onEnd: (reason) => {
+      if (reason === 'error' || reason === 'empty' || reason === 'cancelled') {
+        setCommandMode(false);
+        wakeRef.current?.resume();
+      }
+    },
+  });
+
+  const wake = useWakeWord({
+    enabled: settings.wakeEnabled,
+    phrase: settings.wakeWord,
+    lang: voiceLang,
+    preferOffline,
+    onWake: (command) => {
+      if (tts.speaking) {
+        if (!settings.bargeIn) {
+          wakeRef.current?.resume();
+          return;
+        }
+        stopSpeaking();
+      }
+      if (flags['voice.wakeBeep'] !== false) playWakeBeep();
+      const rest = command.trim();
+      if (rest) {
+        pushToChat(rest);
+        return;
+      }
+      setCommandMode(true);
+      void dictation.start();
+    },
+  });
+  wakeRef.current = wake;
+
+  // Leaving Home (navigate to Chat/Play/Settings) frees the microphone and stops playback.
+  useEffect(() => {
+    return () => {
+      setCommandMode(false);
+      stopSpeaking();
+    };
+  }, []);
+
+  const toggleDictation = () => {
+    if (dictation.listening) {
+      dictation.stop();
+      return;
+    }
+    if (dictation.state === 'error') dictation.clearError();
+    if (tts.speaking) {
+      if (!settings.bargeIn) return;
+      stopSpeaking();
+    }
+    setCommandMode(false);
+    wake.pause();
+    void dictation.start().then((started) => {
+      if (!started && wakeRef.current?.status === 'paused') wakeRef.current.resume();
+    });
+  };
+
+  const orbState: OrbState = dictation.listening
+    ? 'listening'
+    : tts.speaking
+      ? 'speaking'
+      : dictation.state === 'error'
+        ? 'error'
+        : 'idle';
+
+  const orbHint =
+    orbState === 'listening'
+      ? dictation.state === 'stopping'
+        ? 'Ruk rahi hoon…'
+        : 'Bol rahe ho… sun rahi hoon'
+      : orbState === 'speaking'
+        ? 'Bol rahi hoon…'
+        : orbState === 'error'
+          ? 'Awaaz samajh nahi aayi'
+          : 'Orb pe tap karo ya neeche likho';
+
+  const wakeLabel = !settings.wakeEnabled
+    ? 'Wake off'
+    : wake.status === 'listening' || wake.status === 'starting'
+      ? `“${settings.wakeWord}” sun rahi hoon`
+      : wake.status === 'paused'
+        ? 'Wake paused'
+        : wake.status === 'blocked'
+          ? 'Wake: mic permission chahiye'
+          : wake.status === 'unsupported'
+            ? 'Wake yahan available nahi'
+            : 'Wake on ho raha hai…';
+  const wakeTone =
+    settings.wakeEnabled && (wake.status === 'listening' || wake.status === 'starting') ? 'accent' : 'muted';
+
+  const wakeDot =
+    settings.wakeEnabled && (wake.status === 'listening' || wake.status === 'starting');
+
+  const speakNotice = dictation.error ?? tts.error ?? '';
 
   return (
     <div className="screen screen-with-nav flex flex-col">
@@ -90,7 +186,20 @@ export function HomeScreen() {
               <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--ok)' }} /> ONLINE
             </span>
           </div>
-          <div className="tiny truncate">{settings.wakeEnabled ? `“${settings.wakeWord}” bolne par jaag jayegi` : 'Wake word off hai'}</div>
+          <button
+            type="button"
+            onClick={() => setSetting('wakeEnabled', !settings.wakeEnabled)}
+            aria-label={settings.wakeEnabled ? 'Wake word band karo' : 'Wake word on karo'}
+            aria-pressed={settings.wakeEnabled}
+            className="tiny truncate flex items-center gap-1.5"
+            style={{ color: wakeTone === 'accent' ? 'var(--accent)' : undefined, background: 'none', border: 0, padding: 0, cursor: 'pointer', maxWidth: '100%' }}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full shrink-0 ${wakeDot ? 'pulse' : ''}`}
+              style={{ background: wakeDot ? 'var(--accent)' : 'var(--faint)' }}
+            />
+            <span className="truncate">{wakeLabel}</span>
+          </button>
         </div>
         <button type="button" className="icon-btn" onClick={() => setMoodSheet(true)} aria-label="Mood" title="Mood">
           <Sparkles size={18} />
@@ -99,6 +208,25 @@ export function HomeScreen() {
           <Settings2 size={18} />
         </button>
       </header>
+
+      {settings.wakeEnabled && wake.error && (
+        <div className="mt-2 flex items-start gap-2" role="alert">
+          <TriangleAlert size={14} className="shrink-0 mt-0.5" style={{ color: 'var(--danger)' }} />
+          <p className="tiny" style={{ color: 'var(--text)' }}>
+            {wake.error}
+            {wake.status === 'blocked' && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm ml-1"
+                style={{ height: 24, padding: '0 6px' }}
+                onClick={() => wake.retry()}
+              >
+                Dobara try karo
+              </button>
+            )}
+          </p>
+        </div>
+      )}
 
       {/* greeting */}
       <div className="mt-5 flex items-start justify-between gap-3">
@@ -115,23 +243,45 @@ export function HomeScreen() {
       <div className="relative flex-1 flex flex-col items-center justify-center min-h-[290px] mt-2">
         <button
           type="button"
-          onClick={tapOrb}
+          onClick={toggleDictation}
           className="relative rounded-full outline-none active:scale-[0.98] transition-transform"
-          aria-label={`Vani orb, ${orbState}. Tap to ${orbState === 'idle' ? 'start listening' : 'stop'}`}
+          aria-label={`Vani orb, ${orbState}. Tap to ${dictation.listening ? 'stop listening' : 'start listening'}`}
         >
           <Orb state={orbState} styleId={settings.orbStyle} size={280} />
         </button>
-        <div className="text-center -mt-2 relative z-10 pointer-events-none">
+        <div className="text-center -mt-2 relative z-10 pointer-events-none px-4 max-w-[320px]">
           <div className="font-semibold text-[0.95rem] tracking-tight">
             {orbState === 'idle' ? `Ready, ${displayName}` : ORB_STATE_LABEL[orbState]}
           </div>
-          <div className="tiny mt-0.5">
-            {orbState === 'idle' ? 'Orb pe tap karo ya neeche likho' : orbState === 'listening' ? 'Bol rahe ho… sun rahi hoon' : orbState === 'thinking' ? 'Soch rahi hai…' : 'Abhi sirf chat — awaaz agle update me'}
-          </div>
+          <div className="tiny mt-0.5">{orbHint}</div>
+          {dictation.listening && showTranscript && dictation.partial && (
+            <div
+              className="mt-1.5 text-[0.86rem] leading-snug"
+              style={{ color: 'var(--text)' }}
+              aria-live="polite"
+              data-testid="home-partial"
+            >
+              “{dictation.partial}”
+            </div>
+          )}
+          {!dictation.listening && tts.speaking && (
+            <div className="tiny mt-1 accent">Awaaz aa rahi hai — mic dabao to barge-in ho jayega</div>
+          )}
         </div>
         <div className="w-[220px] mt-3 h-9">
-          <Waveform active={orbState === 'listening' || orbState === 'speaking'} height={36} />
+          <Waveform
+            active={dictation.listening || tts.speaking}
+            level={dictation.listening ? dictation.rms : null}
+            height={36}
+          />
         </div>
+        {speakNotice && !dictation.listening && (
+          <div className="mt-2 px-4 max-w-[340px] text-center" role="alert">
+            <p className="tiny" style={{ color: dictation.error ? 'var(--danger)' : 'var(--muted)' }}>
+              {commandMode ? 'Wake word ke baad kuch sunai nahi diya — dobara bolo.' : speakNotice}
+            </p>
+          </div>
+        )}
       </div>
 
       {/* quick actions */}
@@ -182,20 +332,20 @@ export function HomeScreen() {
           className="icon-btn"
           style={{
             width: 48, height: 48, borderRadius: 16,
-            background: orbState === 'listening' ? 'var(--accent)' : undefined,
-            color: orbState === 'listening' ? 'var(--accent-ink)' : undefined,
-            borderColor: orbState === 'listening' ? 'transparent' : undefined,
+            background: dictation.listening ? 'var(--accent)' : undefined,
+            color: dictation.listening ? 'var(--accent-ink)' : undefined,
+            borderColor: dictation.listening ? 'transparent' : undefined,
           }}
-          onClick={tapOrb}
-          aria-label={orbState === 'listening' ? 'Stop listening' : 'Start talking'}
+          onClick={toggleDictation}
+          aria-label={dictation.listening ? 'Stop listening' : 'Start talking'}
         >
-          {orbState === 'listening' ? <Square size={17} /> : <Mic size={18} />}
+          {dictation.listening ? <Square size={17} /> : <Mic size={18} />}
         </button>
         <div className="relative flex-1">
           <input
             className="input pr-12"
             style={{ height: 48, borderRadius: 16 }}
-            placeholder="Kuch bhi poochho…"
+            placeholder={dictation.listening ? 'Sun rahi hoon… bol do' : 'Kuch bhi poochho…'}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             aria-label="Message Vani"
@@ -219,7 +369,7 @@ export function HomeScreen() {
 
       <OrbSheet open={orbSheet} onClose={() => setOrbSheet(false)} />
       <Sheet open={moodSheet} onClose={() => setMoodSheet(false)} title="Aaj ka mood">
-        <p className="sub mb-3">Mood se Vani ke replies ka rang badalta hai. Demo me sirf label badlega.</p>
+        <p className="sub mb-3">Mood se Vani ke replies ka tone badalta hai (system prompt me jaata hai).</p>
         <div className="grid grid-cols-2 gap-2.5">
           {MOODS.map((m) => (
             <button
@@ -238,9 +388,6 @@ export function HomeScreen() {
           ))}
         </div>
       </Sheet>
-
-      {/* unused imports guard (kept for future voice controls) */}
-      <span className="hidden"><MicOff size={1} /><Send size={1} /></span>
     </div>
   );
 }
