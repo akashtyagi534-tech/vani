@@ -33,9 +33,9 @@ function fakeStorage(): Storage {
 }
 
 describe('themes', () => {
-  it('ships exactly 11 themes with unique ids', () => {
-    expect(THEMES).toHaveLength(11);
-    expect(new Set(THEME_IDS).size).toBe(11);
+  it('ships exactly 12 themes with unique ids', () => {
+    expect(THEMES).toHaveLength(12);
+    expect(new Set(THEME_IDS).size).toBe(12);
   });
 
   it('defines matching CSS token blocks for every theme', () => {

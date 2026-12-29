@@ -149,6 +149,44 @@ public class VaniAutomationPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void startFloatingBubble(PluginCall call) {
+        Context ctx = getContext();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(ctx)) {
+            call.reject("Display over other apps permission chahiye.", "overlay_denied");
+            return;
+        }
+        String style = "orb".equals(call.getString("style", "island")) ? "orb" : "island";
+        try {
+            VaniFloatingBubbleService.startBubble(ctx, style);
+            JSObject out = new JSObject();
+            out.put("running", true);
+            out.put("style", style);
+            call.resolve(out);
+        } catch (Exception e) {
+            call.reject("Floating bubble start failed: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void stopFloatingBubble(PluginCall call) {
+        VaniFloatingBubbleService.stopBubble(getContext());
+        JSObject out = new JSObject();
+        out.put("running", false);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void getFloatingBubbleStatus(PluginCall call) {
+        Context ctx = getContext();
+        boolean permitted = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(ctx);
+        JSObject out = new JSObject();
+        out.put("running", VaniFloatingBubbleService.isRunning());
+        out.put("style", VaniFloatingBubbleService.getActiveStyle());
+        out.put("permitted", permitted);
+        call.resolve(out);
+    }
+
+    @PluginMethod
     public void readScreenText(PluginCall call) {
         VaniAccessibilityService svc = VaniAccessibilityService.getInstance();
         if (svc == null) {

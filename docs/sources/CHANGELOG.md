@@ -1,5 +1,12 @@
 # Vani Changelog
 
+## v3.5.0 (2026-12-29) — MIT Maya-ai-automation-android Selective Port: Floating Bubble/Island, Cartesia Neural Voice & Amethyst Glass
+- **Provenance:** Read-only selective port from `akashtyagi534-tech/Maya-ai-automation-android` (`c9a0581083bfa2775e1a59ff1560e0a106ebfa06`, MIT) preserved in `third_party/maya-ai-automation-android/{LICENSE,PROVENANCE.md}`; source repo untouched.
+- **Real Draggable Floating Bubble / Island (`VaniFloatingBubbleService.java`):** Supports both `Gol orb` and `Island (camera ke paas)` overlay styles via `TYPE_APPLICATION_OVERLAY`, explicit `Settings.canDrawOverlays` check, Android 14/15 `onTimeout()` safeguard, `"Band karo"` notification action, and `BehaviourPage` wiring.
+- **Cartesia Sonic Neural Girl Voice (`src/lib/voice/cartesiaTts.ts` + `CartesiaVoiceCard.tsx`):** Upgraded to official `/tts/bytes` (`sonic-multilingual`) with Keystore-encrypted BYOK API key, live `/voices` fetch, MP3 playback, and automatic fallback to Vani's auto-female Android/Piper TTS.
+- **UI Polish (`amethyst-glass` theme #12 + Chat):** Added `Amethyst Glass` dark purple/blue/cyan theme (`Color.kt`, keeping `frost` default), asymmetric chat bubble corners (`20/20/4/20px`), and animated 3-dot `ThinkingIndicator`.
+- **Safety:** Skipped `RootShell.kt` and silent `SmsReceiver.kt`/`PhoneStateReceiver.kt`.
+
 ## v3.4.1 (2026-12-29) — Default Girl Voice (Auto-Female TTS) & Babu-Shona-Jaanu Companion Style
 - **Auto Female Voice Selection (`VaniTtsPlugin.java` + `src/lib/voice/tts.ts`):** When no explicit voice is selected and pitch ≥ `0.92`, Vani automatically picks the highest-scoring installed female Hindi/English voice (deprioritizing male voice IDs). Deep male presets (`Venom`/`Asur`/`Kaal`) remain unaffected.
 - **Warmer Sweet Default Prosody:** `DEFAULT_SETTINGS` updated to `mood: 'loving'`, `pitch: 1.14`, `ttsRate: 0.96`; `DEFAULT_MAYA_VOICE_ID` set to `maya_Despina` (`Mulaayam`).

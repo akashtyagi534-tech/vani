@@ -88,6 +88,11 @@
             android:foregroundServiceType="microphone|dataSync" />
 
         <service
+            android:name=".VaniFloatingBubbleService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
             android:name=".VaniAccessibilityService"
             android:exported="false"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

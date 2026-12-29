@@ -153,7 +153,7 @@ export async function clearSecrets(driver: SecretDriver = activeSecretDriver()):
   for (const p of PROVIDER_IDS) await driver.remove(NATIVE_PREFIX + p);
 }
 
-export type OptionalSecretId = 'googlePlaces' | 'tavily' | 'brave' | 'imageOpenai' | 'imageTogether';
+export type OptionalSecretId = 'googlePlaces' | 'tavily' | 'brave' | 'imageOpenai' | 'imageTogether' | 'cartesia';
 const OPTIONAL_PREFIX = 'optional.';
 
 export async function loadOptionalSecret(

@@ -176,6 +176,9 @@ export interface VaniAutomationPlugin {
   setAutoStartOnBoot(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
   startForegroundVoice(): Promise<{ running: boolean }>;
   stopForegroundVoice(): Promise<{ running: boolean }>;
+  startFloatingBubble(options?: { style?: 'orb' | 'island' }): Promise<{ running: boolean; style: string }>;
+  stopFloatingBubble(): Promise<{ running: boolean }>;
+  getFloatingBubbleStatus(): Promise<{ running: boolean; style: string; permitted: boolean }>;
   readScreenText(): Promise<{ text: string }>;
   tapScreenText(options: { text: string }): Promise<{ ok: boolean }>;
   typeScreenText(options: { text: string }): Promise<{ ok: boolean }>;

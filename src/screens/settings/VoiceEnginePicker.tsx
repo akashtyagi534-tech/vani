@@ -17,6 +17,7 @@ import {
   type VoiceNormalProfileId,
 } from '../../lib/voice/mayaVoices';
 import { speakText, stopSpeaking } from '../../lib/voice';
+import { CartesiaVoiceCard } from './CartesiaVoiceCard';
 
 export function VoiceEnginePicker() {
   const { data, setSetting, setValue, setFlag } = useApp();
@@ -421,6 +422,8 @@ export function VoiceEnginePicker() {
           </span>
         </div>
       </div>
+
+      <CartesiaVoiceCard />
     </div>
   );
 }

@@ -30,14 +30,15 @@ import { speakText } from '../lib/voice';
 type LocalNotice = { id: string; title: string; body: string; when: string };
 
 const VANI_ANNOUNCEMENT: LocalNotice = {
-  id: 'vani-v341',
-  title: 'Vani Ultra 3.4.1: Sweet Girl Voice (Auto-Female) & Babu-Shona-Jaanu Mode',
+  id: 'vani-v350',
+  title: 'Vani Ultra 3.5.0: Draggable Floating Bubble/Island, Cartesia Neural Girl Voice & Amethyst Glass Theme',
   body: [
-    'Auto Female Voice (Android + Web TTS): Jab koi specific male voice select nahi hogi, Vani automatically installed female Hindi/English voice chunegi (pitch 1.14, rate 0.96, default Mulaayam / Despina).',
-    'Default Romantic Companion Style: "Babu, shona, jaanu, aap kaise ho babu?" pyaara feminine Hinglish tone default active hai — saare safety rules (zero explicit content, minor-safety auto-lock to Friendly, voice-change block) 100% active rehte hain.',
-    'One-Tap Preset: Settings → Voice Engine me "Cute Girl Voice (Babu · Shona · Jaanu)" button se purane install par bhi turant switch + preview suno.',
+    'Real Floating Bubble / Island (MIT Maya-ai-automation-android port): Settings → Behaviour → "Dusre apps ke upar Vani" ab asli Android SYSTEM_ALERT_WINDOW draggable Gol orb / top camera-cutout Island chalata hai (Android 14/15/16 safe).',
+    'Cartesia Sonic Neural Voice (BYOK): Settings → Voice Engine me encrypted Keystore-backed Cartesia API key + live voice picker (sonic-multilingual Hindi/English girl voice, auto fallback to Android/Piper TTS).',
+    'Amethyst Glass Theme (#12) & Chat Polish: Deep purple/blue/cyan dark glass theme (Color.kt), asymmetric rounded chat bubbles aur smooth 3-dot animated ThinkingIndicator (Frost default barkarar).',
+    'Clean MIT Provenance: third_party/maya-ai-automation-android/ me exact commit SHA (c9a0581) aur LICENSE preserved — original repo untouched.',
   ].join('\n\n'),
-  when: 'Aaj · v3.4.1',
+  when: 'Aaj · v3.5.0',
 };
 
 export function NotificationsScreen() {

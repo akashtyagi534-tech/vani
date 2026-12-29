@@ -605,7 +605,7 @@ export function ChatScreen() {
                 <div key={m.id} className="flex flex-col items-end">
                   <div
                     className="max-w-[84%] px-3.5 py-2.5 text-[0.92rem] leading-relaxed"
-                    style={{ background: 'var(--accent)', color: 'var(--accent-ink)', borderRadius: '18px 18px 6px 18px', fontWeight: 500 }}
+                    style={{ background: 'var(--accent)', color: 'var(--accent-ink)', borderRadius: '20px 20px 4px 20px', fontWeight: 500 }}
                   >
                     <span style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{m.text}</span>
                   </div>
@@ -681,14 +681,12 @@ export function ChatScreen() {
               <div key={m.id} className="flex flex-col items-start">
                 <div
                   className="max-w-[84%] px-3.5 py-2.5 text-[0.92rem] leading-relaxed"
-                  style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: '18px 18px 18px 6px' }}
+                  style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: '20px 20px 20px 4px' }}
                 >
                   <div className="mono-label mb-1" style={{ color: 'var(--accent)' }}>VANI</div>
                   {!hasText && pending ? (
-                    <div className="flex items-center gap-1.5 py-1" aria-label="Vani likh rahi hai">
-                      {[0, 1, 2].map((i) => (
-                        <span key={i} className="w-1.5 h-1.5 rounded-full pulse" style={{ background: 'var(--accent)', animationDelay: `${i * 0.18}s` }} />
-                      ))}
+                    <div className="thinking-dots" aria-label="Vani likh rahi hai">
+                      <span /><span /><span />
                     </div>
                   ) : (
                     <span className={pending ? 'caret' : undefined} style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{m.text}</span>

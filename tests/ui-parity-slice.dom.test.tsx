@@ -153,7 +153,7 @@ describe('v3.4.0 Frost Companion Home & unified drawer', () => {
     expect(groups).toEqual(['KAAM-KAAJ', 'SYSTEM', 'AUR']);
     expect(panel!.textContent).not.toContain('VANI ULTRA (10 MODULES)');
     expect(panel!.querySelectorAll('.drawer-item').length).toBeGreaterThanOrEqual(20);
-    expect(panel!.querySelector('.drawer-foot')?.textContent).toContain('v3.4.1');
+    expect(panel!.querySelector('.drawer-foot')?.textContent).toContain('v3.5.0');
   });
 
   it('renders Look & Voice Style presets as a horizontal card strip with orb thumbnails and working apply + preview actions', async () => {

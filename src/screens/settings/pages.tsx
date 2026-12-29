@@ -1253,7 +1253,7 @@ export function AppearancePage() {
         </div>
       </div>
 
-      <Section title="Theme" hint="11 original looks — Frost default, Cyber neon bhi available">
+      <Section title="Theme" hint="12 original looks — Frost default, Amethyst Glass & Cyber bhi available">
         <div className="grid grid-cols-2 gap-2.5">
           {THEMES.map((t) => {
             const active = settings.theme === t.id;

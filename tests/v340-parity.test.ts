@@ -107,7 +107,7 @@ describe('v3.4.0 Frost Default Theme, Optional Keystore APIs & Settings Registry
   it('restores frost as default theme while keeping cyber available', () => {
     expect(DEFAULT_THEME).toBe('frost');
     expect(THEMES.some((t) => t.id === 'cyber')).toBe(true);
-    expect(THEMES.length).toBe(11);
+    expect(THEMES.length).toBe(12);
   });
 
   it('registers Advanced, Optional, Behaviour and Secret Settings pages', () => {

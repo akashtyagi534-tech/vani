@@ -272,6 +272,43 @@ export function BehaviourPage() {
   const { flags, settings, values } = data;
   const overlayStyle = values['appearance.overlayStyle'] === 'orb' ? 'orb' : 'island';
   const [bootStatus, setBootStatus] = useState('');
+  const [bubbleStatus, setBubbleStatus] = useState('');
+
+  const handleToggleBubble = async (next: boolean) => {
+    setFlag('appearance.floatingOrb', next);
+    if (!isNativeAndroid()) {
+      setBubbleStatus(next ? 'Preview mode: Android phone par system overlay bubble chalega.' : '');
+      return;
+    }
+    try {
+      if (!next) {
+        await VaniAutomation.stopFloatingBubble();
+        setBubbleStatus('Floating bubble band ho gaya.');
+        return;
+      }
+      const perm = await VaniAutomation.getPermissionStatus();
+      if (!perm.overlay) {
+        await VaniAutomation.openSystemSettings({ target: 'overlay' });
+        setBubbleStatus('Pehle "Display over other apps" allow karo, phir switch ON karo.');
+        return;
+      }
+      await VaniAutomation.startFloatingBubble({ style: overlayStyle });
+      setBubbleStatus(`Floating ${overlayStyle === 'orb' ? 'Gol orb' : 'Island'} start ho gaya!`);
+    } catch (err) {
+      setBubbleStatus(err instanceof Error ? err.message : 'Floating bubble start fail hua.');
+    }
+  };
+
+  const handleOverlayStyle = async (style: 'island' | 'orb') => {
+    setValue('appearance.overlayStyle', style);
+    if (isNativeAndroid() && flags['appearance.floatingOrb']) {
+      try {
+        await VaniAutomation.startFloatingBubble({ style });
+      } catch {
+        /* ignore if permission missing */
+      }
+    }
+  };
 
   const handleAutoBoot = async (on: boolean) => {
     setFlag('beh.bootStart', on);
@@ -303,7 +340,7 @@ export function BehaviourPage() {
               aria-checked={Boolean(flags['appearance.floatingOrb'])}
               data-on={Boolean(flags['appearance.floatingOrb'])}
               aria-label="Dusre apps ke upar Vani"
-              onClick={() => setFlag('appearance.floatingOrb', !flags['appearance.floatingOrb'])}
+              onClick={() => void handleToggleBubble(!flags['appearance.floatingOrb'])}
             />
           </div>
 
@@ -318,7 +355,7 @@ export function BehaviourPage() {
                   key={opt.id}
                   type="button"
                   className={active ? 'radio-card-active' : 'radio-card'}
-                  onClick={() => setValue('appearance.overlayStyle', opt.id)}
+                  onClick={() => void handleOverlayStyle(opt.id)}
                   aria-pressed={active}
                 >
                   <span className="font-bold text-[0.94rem]">{opt.label}</span>
@@ -327,6 +364,7 @@ export function BehaviourPage() {
               );
             })}
           </div>
+          {bubbleStatus && <p className="tiny mt-2.5 accent">{bubbleStatus}</p>}
         </div>
 
         <div className="list mt-3">

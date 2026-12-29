@@ -9,6 +9,7 @@ export type ThemeId =
   | 'aurora'
   | 'cherry'
   | 'frost'
+  | 'amethyst-glass'
   | 'daybreak';
 
 export type ThemeMeta = {
@@ -24,6 +25,7 @@ export type ThemeMeta = {
 export const THEMES: ThemeMeta[] = [
   { id: 'frost', name: 'Frost', blurb: 'Soft ice-blue neumorphic daylight theme — default Vani look.', mode: 'light', swatch: ['#e6eef8', '#f5f9ff', '#2e86f5'], orb: ['#3b82f6', '#06b6d4', '#60a5fa'] },
   { id: 'cyber', name: 'Cyber Vani', blurb: 'Neon blue & violet dark glass companion HUD.', mode: 'dark', swatch: ['#05091c', '#131d47', '#38bdf8'], orb: ['#38bdf8', '#a855f7', '#60a5fa'] },
+  { id: 'amethyst-glass', name: 'Amethyst Glass', blurb: 'Deep purple, blue & cyan dark glass palette (MIT Color.kt).', mode: 'dark', swatch: ['#0a0a0f', '#1a1a2e', '#9c27b0'], orb: ['#9c27b0', '#2196f3', '#00bcd4'] },
   { id: 'midnight', name: 'Midnight', blurb: 'Deep navy night with a clean cyan pulse.', mode: 'dark', swatch: ['#070b14', '#0f1729', '#4cc9f0'], orb: ['#4cc9f0', '#7b61ff', '#22d3ee'] },
   { id: 'obsidian', name: 'Obsidian', blurb: 'Neutral graphite with an icy silver accent. Minimal and sharp.', mode: 'dark', swatch: ['#0a0b0d', '#15181d', '#e6edf3'], orb: ['#e6edf3', '#7dd3fc', '#94a3b8'] },
   { id: 'abyss', name: 'Abyss', blurb: 'Deep-sea teal and electric aqua. Cool, focused, quiet.', mode: 'dark', swatch: ['#031317', '#0a2a31', '#1ee3cf'], orb: ['#1ee3cf', '#38bdf8', '#0ea5a5'] },

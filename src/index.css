@@ -16,7 +16,18 @@
   --nav-h: 68px;
 }
 
-/* 11 themes */
+/* 12 themes */
+[data-theme='amethyst-glass'] {
+  --bg: #0a0a0f; --bg-2: #121222; --surface: #1a1a2e; --surface-2: #252540; --surface-3: #303055;
+  --border: rgba(255, 255, 255, 0.16); --border-strong: rgba(156, 39, 176, 0.55);
+  --text: #e8e8f0; --muted: #b0b0c8; --faint: #787898;
+  --accent: #9c27b0; --accent-2: #2196f3; --accent-ink: #ffffff; --accent-soft: rgba(156, 39, 176, 0.2);
+  --ok: #4caf50; --warn: #fbbf24; --danger: #cf6679;
+  --glow: rgba(0, 188, 212, 0.42);
+  --orb-a: #9c27b0; --orb-b: #2196f3; --orb-c: #00bcd4;
+  --nav: rgba(16, 16, 28, 0.9); --scrim: rgba(6, 6, 12, 0.78);
+  --scheme: dark;
+}
 [data-theme='cyber'] {
   --bg: #05091c; --bg-2: #0a1030; --surface: rgba(14, 22, 58, 0.78); --surface-2: rgba(23, 35, 84, 0.86); --surface-3: rgba(36, 52, 118, 0.9);
   --border: rgba(78, 168, 255, 0.36); --border-strong: rgba(139, 92, 246, 0.62);
@@ -1334,4 +1345,28 @@ input, textarea { user-select: text; }
   background: linear-gradient(135deg, rgba(214, 231, 255, 0.9), rgba(235, 244, 255, 0.92));
   border-color: rgba(255, 255, 255, 0.9);
   box-shadow: 5px 5px 14px rgba(145, 176, 219, 0.28), -4px -4px 10px rgba(255, 255, 255, 0.88);
+}
+
+/* 3-dot animated ThinkingIndicator (adapted from MIT ChatScreen.kt) */
+.thinking-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+}
+
+.thinking-dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  animation: vani-think-dot 1.05s ease-in-out infinite;
+}
+
+.thinking-dots span:nth-child(2) { animation-delay: 0.16s; }
+.thinking-dots span:nth-child(3) { animation-delay: 0.32s; }
+
+@keyframes vani-think-dot {
+  0%, 80%, 100% { opacity: 0.32; transform: scale(0.84); }
+  40% { opacity: 1; transform: scale(1.1); }
 }
