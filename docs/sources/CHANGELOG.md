@@ -1,5 +1,14 @@
 # Vani Changelog
 
+## v0.9.0 — 2026-12-29 (Soft Ice-Blue Neumorphic Reference UI, Drawer, Scan, Yaadein, Notifications, Persona & Messaging)
+
+- Upgraded `frost` to the default soft ice-blue neumorphic UI (`#E6EEF8`, `#0D1B3E`, `#2E86F5` → `#5BB2FF`, raised dual shadows, inset inputs, rounded pills). All 9 other themes preserved.
+- Replaced 4-slot bottom nav with 5-slot reference bottom bar: `Home` · `Scan` · `[Center Azure Mic/Stop FAB]` · `Yaadein` · `Chat`.
+- Added slide-out `AppDrawer` (`≡`) with live search (`Settings me dhundo`) covering all tools, settings, marketplaces, models, status, and rules.
+- Added dedicated `NotificationsScreen` (exact raised neumorphic card + `Sab hatao` + live `VaniNotificationListener` buffer + `Vani v0.9.0` update notes), `ScanScreen` (`VANI VISION` OCR HUD), `YaadeinScreen` (memories CRUD + `Sikhe hue tasks` macro runner with `Chalao`), `PersonaPage` (8 orb personas + `Dance karo` animation + voice preview), and `MessagesSettingsPage` (WhatsApp/Telegram/imo opt-in OFF-by-default auto-reply settings).
+- Added `telegram` and `imo` app launch aliases in `VaniToolsPlugin.java`, `<queries>` in `AndroidManifest.xml`, and `open_app` tool description.
+- Preserved all v0.8.0 ONNX Runtime 1.22.0 (Silero VAD), Google LiteRT 1.4.0 (DTLN-AEC), live `AudioRecord` PCM engine, 6 native Android services, 22 offline skills, 8 plugins, local RAG, and signing keystore.
+
 ## v0.8.0 — 2026-12-29 (Real ONNX Runtime Silero VAD, LiteRT DTLN-AEC, Live AudioEngine & Status Dashboard)
 
 - Integrated **`com.microsoft.onnxruntime:onnxruntime-android:1.22.0`** and **`com.google.ai.edge.litert:litert:1.4.0`** (`arm64-v8a` + `armeabi-v7a` ABI filters, explicit R8 keep rules).

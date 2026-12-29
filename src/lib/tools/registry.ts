@@ -192,7 +192,7 @@ export const TOOLS: ToolDefinition[] = [
     agent: 'phone',
     label: 'app',
     description:
-      'Open an installed app by name. Known names: youtube, whatsapp, maps, settings, spotify, gmail, chrome, phone, messages, clock, calendar, playstore, instagram, camera.',
+      'Open an installed app by name. Known names: youtube, whatsapp, telegram, imo, maps, settings, spotify, gmail, chrome, phone, messages, clock, calendar, playstore, instagram, camera.',
     parameters: objectSchema({ name: { type: 'string', description: 'App name or alias, e.g. youtube.' } }, ['name']),
     async execute(args, ctx) {
       const name = strArg(args, 'name').toLowerCase();

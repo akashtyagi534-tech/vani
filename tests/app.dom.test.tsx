@@ -316,20 +316,22 @@ describe('App shell (jsdom smoke)', () => {
     const el = await boot('home', readyData());
     const buttons = Array.from(el.querySelectorAll<HTMLButtonElement>('.bottom-nav .nav-item'));
     expect(buttons.length).toBe(4);
+    expect(el.querySelector('button.nav-mic-fab[aria-label="Speak to Vani"]')).not.toBeNull();
     await act(async () => {
       buttons[1].click();
     });
-    expect(window.location.hash).toBe('#/chat');
-    expect(el.querySelector('input[aria-label="Message"]')).not.toBeNull();
+    expect(window.location.hash).toBe('#/scan');
+    expect(el.textContent).toContain('Scanner');
     await act(async () => {
       buttons[2].click();
     });
-    expect(window.location.hash).toBe('#/play');
+    expect(window.location.hash).toBe('#/yaadein');
+    expect(el.textContent).toContain('Yaadein');
     await act(async () => {
       buttons[3].click();
     });
-    expect(window.location.hash).toBe('#/settings');
-    expect(el.textContent).toContain('Settings');
+    expect(window.location.hash).toBe('#/chat');
+    expect(el.querySelector('input[aria-label="Message"]')).not.toBeNull();
   });
 
   it('streams a real Gemini reply into chat and keeps the key out of app storage', async () => {
@@ -551,8 +553,8 @@ describe('App shell (jsdom smoke)', () => {
     }
   });
 
-  it('renders all 28 settings pages', async () => {
-    expect(PAGES.length).toBe(28);
+  it('renders all 30 settings pages', async () => {
+    expect(PAGES.length).toBe(30);
     const data = readyData();
     for (const p of PAGES) {
       const el = await boot(`settings/${p.id}`, data);
@@ -626,7 +628,7 @@ describe('Real voice UI (jsdom + fake engines)', () => {
     const el = await boot('home', data);
 
     await act(async () => {
-      el.querySelector<HTMLButtonElement>('button[aria-label="Start talking"]')!.click();
+      el.querySelector<HTMLButtonElement>('button[aria-label="Speak to Vani"]')!.click();
     });
     await flushMicro();
     expect(speech.startCalls).toHaveLength(1);
@@ -662,13 +664,13 @@ describe('Real voice UI (jsdom + fake engines)', () => {
     const el = await boot('home', readyData());
 
     await act(async () => {
-      el.querySelector<HTMLButtonElement>('button[aria-label="Start talking"]')!.click();
+      el.querySelector<HTMLButtonElement>('button[aria-label="Speak to Vani"]')!.click();
     });
     await flushMicro();
     expect(speech.startCalls).toHaveLength(0);
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Microphone ki permission nahi mili');
     expect(el.querySelector('[data-testid="home-partial"]')).toBeNull();
-    expect(el.querySelector('button[aria-label="Start talking"]')).not.toBeNull();
+    expect(el.querySelector('button[aria-label="Speak to Vani"]')).not.toBeNull();
   });
 
   it('enables the foreground wake word from Home and sends the trailing command to Chat', async () => {

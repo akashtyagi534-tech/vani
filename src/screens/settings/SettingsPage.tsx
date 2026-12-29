@@ -6,10 +6,13 @@ import { AgentsPage, AppearancePage, BrainPage, MemoryPage, PersonalPage, VoiceP
 import { AboutPage, BackupPage, ConnectorsPage, DecisionLogPage, PermissionsPage, SecretPage } from './pages2';
 import { PluginMarketplacePage, RagKnowledgePage, SecurityOwnershipPage, SkillsMarketplacePage } from './EcosystemPages';
 import { AutomationMacrosPage, ModelManagerPage, SystemStatusPage } from './RecoveryPages';
+import { MessagesSettingsPage, PersonaPage } from '../ReferenceScreens';
 import { GenericSettingsPage } from './GenericPage';
 
 const CUSTOM: Record<string, () => React.ReactNode> = {
   personal: PersonalPage,
+  persona: PersonaPage,
+  messages: MessagesSettingsPage,
   brain: BrainPage,
   voice: VoicePage,
   models: ModelManagerPage,

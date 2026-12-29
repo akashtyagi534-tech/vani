@@ -21,7 +21,7 @@ export type ThemeMeta = {
 };
 
 export const THEMES: ThemeMeta[] = [
-  { id: 'midnight', name: 'Midnight', blurb: 'Deep navy night with a clean cyan pulse. The default Vani look.', mode: 'dark', swatch: ['#070b14', '#0f1729', '#4cc9f0'], orb: ['#4cc9f0', '#7b61ff', '#22d3ee'] },
+  { id: 'midnight', name: 'Midnight', blurb: 'Deep navy night with a clean cyan pulse.', mode: 'dark', swatch: ['#070b14', '#0f1729', '#4cc9f0'], orb: ['#4cc9f0', '#7b61ff', '#22d3ee'] },
   { id: 'obsidian', name: 'Obsidian', blurb: 'Neutral graphite with an icy silver accent. Minimal and sharp.', mode: 'dark', swatch: ['#0a0b0d', '#15181d', '#e6edf3'], orb: ['#e6edf3', '#7dd3fc', '#94a3b8'] },
   { id: 'abyss', name: 'Abyss', blurb: 'Deep-sea teal and electric aqua. Cool, focused, quiet.', mode: 'dark', swatch: ['#031317', '#0a2a31', '#1ee3cf'], orb: ['#1ee3cf', '#38bdf8', '#0ea5a5'] },
   { id: 'ember', name: 'Ember', blurb: 'Warm carbon and amber glow for late-night sessions.', mode: 'dark', swatch: ['#120b08', '#22160f', '#ff9f43'], orb: ['#ffb347', '#ff5e3a', '#ffd166'] },
@@ -29,15 +29,15 @@ export const THEMES: ThemeMeta[] = [
   { id: 'nocturne', name: 'Nocturne', blurb: 'Indigo depth with a violet glow. Calm, warm, a little dreamy.', mode: 'dark', swatch: ['#0c0a1e', '#18153d', '#a78bfa'], orb: ['#a78bfa', '#6366f1', '#e879f9'] },
   { id: 'aurora', name: 'Aurora', blurb: 'Pine-dark green with mint and sky ribbons.', mode: 'dark', swatch: ['#051210', '#0c2923', '#5eead4'], orb: ['#5eead4', '#86efac', '#38bdf8'] },
   { id: 'cherry', name: 'Cherry Neon', blurb: 'Black cherry with a hot pink shock. Loud on purpose.', mode: 'dark', swatch: ['#14060f', '#250d1c', '#ff2d87'], orb: ['#ff2d87', '#ff6b6b', '#ff9ecd'] },
-  { id: 'frost', name: 'Frost', blurb: 'Light, crisp ice-blue theme for daylight use.', mode: 'light', swatch: ['#eef3fa', '#ffffff', '#2563eb'], orb: ['#3b82f6', '#06b6d4', '#818cf8'] },
+  { id: 'frost', name: 'Frost', blurb: 'Soft ice-blue neumorphic daylight theme — the default Vani look.', mode: 'light', swatch: ['#e6eef8', '#f5f9ff', '#2e86f5'], orb: ['#3b82f6', '#06b6d4', '#60a5fa'] },
   { id: 'daybreak', name: 'Daybreak', blurb: 'Warm paper light with an ember-orange accent.', mode: 'light', swatch: ['#faf4ec', '#fffdf9', '#ea580c'], orb: ['#fb923c', '#f59e0b', '#f472b6'] },
 ];
 
 export const THEME_IDS = THEMES.map((t) => t.id);
-export const DEFAULT_THEME: ThemeId = 'midnight';
+export const DEFAULT_THEME: ThemeId = 'frost';
 
 export function getTheme(id: string | undefined | null): ThemeMeta {
-  return THEMES.find((t) => t.id === id) ?? THEMES[0];
+  return THEMES.find((t) => t.id === id) ?? THEMES.find((t) => t.id === DEFAULT_THEME) ?? THEMES[0];
 }
 
 export function isThemeId(v: unknown): v is ThemeId {
@@ -47,7 +47,7 @@ export function isThemeId(v: unknown): v is ThemeId {
 export function applyTheme(id: ThemeId) {
   if (typeof document === 'undefined') return;
   document.documentElement.setAttribute('data-theme', id);
-  const meta = THEMES.find((t) => t.id === id) ?? THEMES[0];
+  const meta = getTheme(id);
   const scheme = meta.mode === 'light' ? 'light' : 'dark';
   document.documentElement.style.colorScheme = scheme;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', meta.swatch[0]);

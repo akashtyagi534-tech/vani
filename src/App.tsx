@@ -10,6 +10,7 @@ import { ChessGame, LudoGame, SnakeGame, CarromGame } from './screens/play/Games
 import { BrowserTool, CodeTool, ImagesTool, MarketTool, RelayTool, StudyTool, TerminalTool } from './screens/tools/Tools';
 import { FilesTool, OcrTool, TranslateTool } from './screens/tools/ExtraTools';
 import { RagKnowledgePage } from './screens/settings/EcosystemPages';
+import { NotificationsScreen, ScanScreen, YaadeinScreen } from './screens/ReferenceScreens';
 import { SettingsHub } from './screens/settings/SettingsHub';
 import { SettingsPage } from './screens/settings/SettingsPage';
 import { BottomNav } from './ui/BottomNav';
@@ -75,6 +76,18 @@ function Router() {
       case '':
         page = <HomeScreen />;
         showNav = true;
+        break;
+      case 'scan':
+        page = <ScanScreen />;
+        showNav = true;
+        break;
+      case 'yaadein':
+        page = <YaadeinScreen />;
+        showNav = true;
+        break;
+      case 'notifications':
+        page = <NotificationsScreen />;
+        showNav = false;
         break;
       case 'chat':
         page = <ChatScreen />;

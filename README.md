@@ -3,9 +3,26 @@
 Clean-room Android app (`com.akashtyagi.vani`) built with **React 19 + TypeScript + Vite + Tailwind CSS v4 + Capacitor 9**.
 Vani is voice-first, works in Hinglish, and is **BYOK** (bring your own key): you add your own Gemini, Groq or OpenRouter key in Settings → Brain. No keys are hardcoded, bundled or shipped.
 
-> Status: **Phase 6 (`v0.6.0`) complete** — permanent source ownership under `akashtyagi534-tech`, 22 offline Skills Marketplace, 8 Android-safe Plugin Marketplace (6 MIT ports), local offline RAG with citations, Security & Ownership dashboard, Self-Upgrade proposals, Translate, Camera/OCR (BYOK vision), and Files & Notes. See [docs/sources/RECOVERY.md](docs/sources/RECOVERY.md) and [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
+> Status: **Phase 9 (`v0.9.0`) complete** — soft ice-blue neumorphic `frost` default UI, 5-slot bottom bar (`Home` · `Scan` · `[Mic FAB]` · `Yaadein` · `Chat`), slide-out `AppDrawer`, `Notifications`, `Vani Vision` scanner HUD, `Yaadein` + macros, `Persona` + Dance mode, opt-in `Messages & Auto-Reply` (WhatsApp/Telegram/imo), real ONNX Runtime 1.22.0 (`Silero VAD`) + Google LiteRT 1.4.0 (`DTLN-AEC`), live 16 kHz `AudioRecord` DSP pipeline, 6 native Android services, 30 settings pages, 22 offline skills, 8 plugins, and local RAG. See [docs/sources/RECOVERY.md](docs/sources/RECOVERY.md) and [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
 
-## Phase 6 features (new in `0.6.0`)
+## Phase 9 features (new in `0.9.0`)
+
+- **Soft ice-blue neumorphic UI (`frost` default)**: `#E6EEF8` background, `#0D1B3E` navy text, `#2E86F5` → `#5BB2FF` azure accents, dual raised shadows, inset inputs, rounded pills (all 9 dark/light themes preserved).
+- **5-slot bottom nav + live mic handoff**: `Home`, `Scan`, center circular azure mic/stop button synced to real dictation state (also hands off into listening from other tabs), `Yaadein`, and `Chat`.
+- **Slide-out `AppDrawer` (`≡`)**: searchable quick access (`Settings me dhundo`) to all tools, settings, marketplaces, models, status, rules, and notifications.
+- **Reference screens**: `NotificationsScreen` (live notification buffer + `Sab hatao`), `ScanScreen` (`VANI VISION` HUD + Gemini BYOK OCR + Save to RAG), `YaadeinScreen` (memories CRUD + 5 built-in `Sikhe hue tasks` macro runners), `PersonaPage` (8 orb personas + `Dance karo` + voice preview), and `MessagesSettingsPage` (WhatsApp, Telegram, imo opt-in OFF-by-default auto-reply draft switches + quick open).
+- **Messaging aliases**: added `telegram` and `imo` to `VaniToolsPlugin.java`, `<queries>` in `AndroidManifest.xml`, and `open_app` tool metadata.
+
+## Phase 8 features (in `0.8.0`)
+
+- **Real ML audio runtimes**: `com.microsoft.onnxruntime:onnxruntime-android:1.22.0` (`SileroVadProcessor.java`) and `com.google.ai.edge.litert:litert:1.4.0` (`Fft512.java` + `DtlnAecProcessor.java`), `arm64-v8a` + `armeabi-v7a` `.so` libraries included uncompressed for 16 KB alignment.
+- **Live PCM DSP pipeline**: `VaniAudioEnginePlugin.java` (16 kHz mono `AudioRecord`, DTLN-AEC → Silero VAD → wake slot, diagnostics), `VaniWakeWordEngine.java` (honest custom TFLite slot with foreground `SpeechRecognizer` fallback when no trained model is present), retry/cancel/verify `VaniModelPlugin.java`, and `Settings → System Status`.
+
+## Phase 7 features (in `0.7.0`)
+
+- **Native Android recovery**: `VaniAccessibilityService` (Payment Guard), `VaniNotificationListener`, `VaniForegroundService`, `VaniBootReceiver` (opt-in), `VaniVoiceInteractionService`, `VaniRecognitionService`, `VaniAutomationPlugin`, declarative macro engine (6 built-in macros), Bengali (`bn-IN`, `bn-BD`) support, and EN/HI/BN Voice Guardian.
+
+## Phase 6 features (in `0.6.0`)
 
 - **Owned Independent Mirrors (`akashtyagi534-tech`)**: `maya-plugins-marketplace` (MIT), `Maya-RAG` (MIT), `hunter-tts-lab` (MIT), `Turmux-setup` (MIT), plus clean-room `vani-skills-catalog` (MIT, 22 skills). Zero runtime requests to `HunterisLive-1`.
 - **Skills Marketplace (`Settings → Skills Marketplace`)**: 22 bundled offline clean-room Hinglish/English playbooks (`daily-briefing`, `whatsapp-assistant`, `call-secretary`, `photo-share`, `music-dj`, `phone-care`, `study-focus`, `image-gen-guide`, plus 14 productivity/device/security playbooks), search, category filters, SHA-256 verification, install/uninstall/toggle, playbook viewer, optional read-only diff check against your own repo, and AI tools `list_skills` / `use_skill`.

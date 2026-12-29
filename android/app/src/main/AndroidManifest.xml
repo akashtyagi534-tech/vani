@@ -14,6 +14,8 @@
         <!-- Apps Vani's open_app tool can launch (Android 11+ package visibility). -->
         <package android:name="com.google.android.youtube" />
         <package android:name="com.whatsapp" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="com.imo.android.imoim" />
         <package android:name="com.google.android.apps.maps" />
         <package android:name="com.android.settings" />
         <package android:name="com.spotify.music" />

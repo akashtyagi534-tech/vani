@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, Check, Clock3, MessageCircle, Mic, Palette, Settings2, Sparkles, Square, TriangleAlert, Volume2,
+  ArrowUp, Bell, BookOpen, Check, CloudSun, GraduationCap, Menu, Music, Paperclip, Send, Sparkles, TriangleAlert,
 } from 'lucide-react';
 import { useApp } from '../store/AppStore';
 import { Orb } from '../ui/Orb';
 import { Waveform } from '../ui/Waveform';
-import { Logo, Sheet } from '../ui/kit';
+import { AppDrawer } from '../ui/AppDrawer';
+import { consumePendingMicToggle, emitMicListening } from '../ui/BottomNav';
+import { Sheet } from '../ui/kit';
 import { ORB_STATE_LABEL, ORB_STYLES, type OrbState } from '../lib/orbs';
 import { MOODS, getMood, type MoodId } from '../lib/moods';
 import { THEMES } from '../lib/themes';
@@ -21,11 +23,10 @@ import {
   type WakeController,
 } from '../lib/voice';
 
-const QUICK_PROMPTS = [
-  { label: 'Aaj ka plan banao', icon: Clock3 },
-  { label: 'Ek chhoti si kahani sunao', icon: Sparkles },
-  { label: 'Mera favourite gaana bajao', icon: Volume2 },
-  { label: 'Focus timer lagao', icon: Clock3 },
+const QUICK_PILLS = [
+  { label: 'Gaane', icon: Music, action: 'chat:Ek badhiya mood playlist suggest karo' },
+  { label: 'Padhai', icon: GraduationCap, action: 'route:tools/study' },
+  { label: 'Journal', icon: BookOpen, action: 'route:tools/files' },
 ];
 
 function greeting(hour: number): string {
@@ -41,14 +42,14 @@ export function HomeScreen() {
   const { settings, flags, values } = data;
   const [orbSheet, setOrbSheet] = useState(false);
   const [moodSheet, setMoodSheet] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [dancing, setDancing] = useState(false);
   const [draft, setDraft] = useState('');
   const [commandMode, setCommandMode] = useState(false);
   const mood = getMood(settings.mood);
-  const hour = useMemo(() => new Date().getHours(), []);
+  const nowDate = useMemo(() => new Date(), []);
+  const hour = nowDate.getHours();
   const displayName = settings.userName || 'Dost';
-
-  const activeConv = data.conversations.find((c) => c.id === data.activeConversationId) ?? data.conversations[0];
-  const recent = activeConv?.messages.slice(-2) ?? [];
 
   const voiceLang = resolveVoiceLang(values['voice.lang']);
   const preferOffline = Boolean(flags['voice.preferOfflineStt']);
@@ -59,6 +60,10 @@ export function HomeScreen() {
   const pushToChat = (text: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
+    if (/dance karo|nachho|naacho/i.test(trimmed)) {
+      setDancing(true);
+      window.setTimeout(() => setDancing(false), 5500);
+    }
     let convId = data.activeConversationId;
     const now = Date.now();
     if (!convId || !data.conversations.some((c) => c.id === convId)) {
@@ -111,9 +116,24 @@ export function HomeScreen() {
   });
   wakeRef.current = wake;
 
+  // Listen for the center circular mic FAB on BottomNav (including handoff from another tab).
+  const toggleRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    const handler = () => toggleRef.current();
+    window.addEventListener('vani:toggle-mic', handler);
+    if (consumePendingMicToggle()) toggleRef.current();
+    return () => window.removeEventListener('vani:toggle-mic', handler);
+  }, []);
+
+  // Sync live dictation state back to BottomNav's center mic FAB.
+  useEffect(() => {
+    emitMicListening(dictation.listening);
+  }, [dictation.listening]);
+
   // Leaving Home (navigate to Chat/Play/Settings) frees the microphone and stops playback.
   useEffect(() => {
     return () => {
+      emitMicListening(false);
       setCommandMode(false);
       stopSpeaking();
     };
@@ -135,6 +155,7 @@ export function HomeScreen() {
       if (!started && wakeRef.current?.status === 'paused') wakeRef.current.resume();
     });
   };
+  toggleRef.current = toggleDictation;
 
   const orbState: OrbState = dictation.listening
     ? 'listening'
@@ -176,15 +197,14 @@ export function HomeScreen() {
 
   return (
     <div className="screen screen-with-nav flex flex-col">
-      {/* header */}
+      {/* Top bar matching reference UI */}
       <header className="flex items-center gap-3">
-        <Logo size={36} />
+        <button type="button" className="icon-btn" onClick={() => setDrawerOpen(true)} aria-label="Menu">
+          <Menu size={20} />
+        </button>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <span className="font-bold text-[1.08rem] tracking-tight">Vani</span>
-            <span className="pill pill-ok" style={{ padding: '2px 8px', fontSize: '0.64rem' }}>
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--ok)' }} /> ONLINE
-            </span>
+            <span className="font-extrabold text-[1.22rem] tracking-tight">Vani</span>
           </div>
           <button
             type="button"
@@ -201,13 +221,24 @@ export function HomeScreen() {
             <span className="truncate">{wakeLabel}</span>
           </button>
         </div>
-        <button type="button" className="icon-btn" onClick={() => setMoodSheet(true)} aria-label="Mood" title="Mood">
-          <Sparkles size={18} />
-        </button>
-        <button type="button" className="icon-btn" onClick={() => navigate('settings')} aria-label="Settings">
-          <Settings2 size={18} />
+        <button type="button" className="icon-btn" onClick={() => navigate('notifications')} aria-label="Notifications">
+          <Bell size={19} />
         </button>
       </header>
+
+      {/* Free BYOK status banner (no lockwall) */}
+      <button
+        type="button"
+        className="card card-tight mt-3 flex items-center justify-between gap-2 w-full text-left"
+        style={{ borderRadius: 18, padding: '10px 14px', cursor: 'pointer' }}
+        onClick={() => navigate('settings/brain')}
+      >
+        <div className="min-w-0">
+          <div className="text-[0.78rem] font-bold truncate">BYOK mode · {settings.provider.toUpperCase()}</div>
+          <div className="tiny truncate">22 skills · 8 plugins · ONNX + LiteRT ready</div>
+        </div>
+        <span className="text-[0.76rem] font-bold accent shrink-0">Setup →</span>
+      </button>
 
       {settings.wakeEnabled && wake.error && (
         <div className="mt-2 flex items-start gap-2" role="alert">
@@ -228,124 +259,138 @@ export function HomeScreen() {
         </div>
       )}
 
-      {/* greeting */}
-      <div className="mt-5 flex items-start justify-between gap-3">
+      {/* Greeting + Mood pill */}
+      <div className="mt-4 flex items-start justify-between gap-3">
         <div>
-          <h1 className="h1">{greeting(hour)},<br />{displayName}.</h1>
-          <p className="sub mt-1.5">Kya karna hai aaj?</p>
+          <h1 className="h1" style={{ fontSize: '1.55rem', fontWeight: 800 }}>
+            {greeting(hour)},<br />{displayName}
+          </h1>
+          <button
+            type="button"
+            onClick={toggleDictation}
+            className="tiny mt-1 text-left"
+            style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', color: dictation.listening ? 'var(--accent)' : 'var(--muted)' }}
+          >
+            {dictation.listening ? 'Sun rahi hoon… bol do' : 'Mic mute hai — unmute ke liye tap karo'}
+          </button>
         </div>
-        <button type="button" className="pill pill-accent shrink-0" onClick={() => setMoodSheet(true)} style={{ cursor: 'pointer' }}>
-          Mood · {mood.name}
+        <button
+          type="button"
+          className="card card-tight shrink-0 text-center"
+          onClick={() => setMoodSheet(true)}
+          style={{ cursor: 'pointer', padding: '8px 12px', borderRadius: 16 }}
+        >
+          <div className="text-[0.75rem] font-bold accent flex items-center gap-1">
+            <Sparkles size={12} /> {mood.emojiFree}
+          </div>
+          <div className="tiny font-semibold">{mood.name}</div>
         </button>
       </div>
 
-      {/* orb stage */}
-      <div className="relative flex-1 flex flex-col items-center justify-center min-h-[290px] mt-2">
+      {/* Centerpiece Vani Orb stage */}
+      <div className="relative flex-1 flex flex-col items-center justify-center min-h-[245px]">
         <button
           type="button"
           onClick={toggleDictation}
-          className="relative rounded-full outline-none active:scale-[0.98] transition-transform"
+          className={`relative rounded-full outline-none active:scale-[0.97] transition-transform ${dancing ? 'orb-dance' : ''}`}
           aria-label={`Vani orb, ${orbState}. Tap to ${dictation.listening ? 'stop listening' : 'start listening'}`}
         >
-          <Orb state={orbState} styleId={settings.orbStyle} size={280} />
+          <Orb state={orbState} styleId={settings.orbStyle} size={230} />
         </button>
         <div className="text-center -mt-2 relative z-10 pointer-events-none px-4 max-w-[320px]">
-          <div className="font-semibold text-[0.95rem] tracking-tight">
+          <div className="font-bold text-[0.9rem]">
             {orbState === 'idle' ? `Ready, ${displayName}` : ORB_STATE_LABEL[orbState]}
           </div>
-          <div className="tiny mt-0.5">{orbHint}</div>
+          <div className="tiny">{orbHint}</div>
           {dictation.listening && showTranscript && dictation.partial && (
-            <div
-              className="mt-1.5 text-[0.86rem] leading-snug"
-              style={{ color: 'var(--text)' }}
-              aria-live="polite"
-              data-testid="home-partial"
-            >
+            <div className="mt-1 text-[0.86rem] leading-snug" style={{ color: 'var(--text)' }} aria-live="polite" data-testid="home-partial">
               “{dictation.partial}”
             </div>
           )}
-          {!dictation.listening && tts.speaking && (
-            <div className="tiny mt-1 accent">Awaaz aa rahi hai — mic dabao to barge-in ho jayega</div>
-          )}
         </div>
-        <div className="w-[220px] mt-3 h-9">
-          <Waveform
-            active={dictation.listening || tts.speaking}
-            level={dictation.listening ? dictation.rms : null}
-            height={36}
-          />
+        <div className="w-[200px] mt-1.5 h-8">
+          <Waveform active={dictation.listening || tts.speaking} level={dictation.listening ? dictation.rms : null} height={32} />
         </div>
         {speakNotice && !dictation.listening && (
-          <div className="mt-2 px-4 max-w-[340px] text-center" role="alert">
-            <p className="tiny" style={{ color: dictation.error ? 'var(--danger)' : 'var(--muted)' }}>
-              {commandMode ? 'Wake word ke baad kuch sunai nahi diya — dobara bolo.' : speakNotice}
-            </p>
-          </div>
+          <p className="tiny text-center mt-1" role="alert" style={{ color: dictation.error ? 'var(--danger)' : 'var(--muted)' }}>
+            {commandMode ? 'Wake word ke baad kuch sunai nahi diya — dobara bolo.' : speakNotice}
+          </p>
         )}
       </div>
 
-      {/* quick actions */}
-      <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1" style={{ scrollbarWidth: 'none' }}>
-        <button type="button" className="chip" onClick={() => setOrbSheet(true)}>
-          <Palette size={14} className="accent" /> {ORB_STYLES.find((o) => o.id === settings.orbStyle)?.name}
-        </button>
-        {QUICK_PROMPTS.map((q) => {
+      {/* 3 Quick pills: Gaane, Padhai, Journal */}
+      <div className="grid grid-cols-3 gap-2">
+        {QUICK_PILLS.map((q) => {
           const Icon = q.icon;
           return (
-            <button key={q.label} type="button" className="chip" onClick={() => pushToChat(q.label)}>
+            <button
+              key={q.label}
+              type="button"
+              className="chip justify-center"
+              onClick={() => {
+                if (q.action.startsWith('route:')) navigate(q.action.slice(6));
+                else pushToChat(q.action.slice(5));
+              }}
+            >
               <Icon size={14} className="accent" /> {q.label}
             </button>
           );
         })}
       </div>
 
-      {/* transcript peek */}
-      {recent.length > 0 && (
+      {/* 3 Mini info cards: Mausam, Aaj, Mood */}
+      <div className="grid grid-cols-3 gap-2.5 mt-2.5">
         <button
           type="button"
-          className="card card-tight mt-3 text-left w-full"
-          onClick={() => navigate('chat')}
-          style={{ cursor: 'pointer' }}
+          className="card card-tight text-left"
+          style={{ cursor: 'pointer', padding: '10px 11px' }}
+          onClick={() => pushToChat('Aaj ka mausam batao')}
         >
-          <div className="flex items-center justify-between gap-2 mb-1.5">
-            <span className="eyebrow flex items-center gap-1.5"><MessageCircle size={12} /> Pichli baat</span>
-            <span className="tiny">kholo →</span>
-          </div>
-          {recent.map((m) => (
-            <div key={m.id} className="flex items-start gap-2 py-0.5">
-              <span className="mono-label shrink-0 mt-0.5" style={{ width: 40 }}>{m.role === 'vani' ? 'VANI' : 'YOU'}</span>
-              <span className="text-[0.82rem] leading-snug line-clamp-2" style={{ color: m.role === 'vani' ? 'var(--text)' : 'var(--muted)' }}>
-                {m.text}
-              </span>
-            </div>
-          ))}
+          <div className="tiny flex items-center gap-1"><CloudSun size={12} className="accent" /> Mausam</div>
+          <div className="font-bold text-[0.9rem] mt-0.5">Live</div>
+          <div className="tiny">Tap karo</div>
         </button>
-      )}
+        <button
+          type="button"
+          className="card card-tight text-left"
+          style={{ cursor: 'pointer', padding: '10px 11px' }}
+          onClick={() => navigate('settings/skills')}
+        >
+          <div className="tiny">Aaj</div>
+          <div className="font-extrabold text-[1rem] mt-0.5">{nowDate.getDate()}</div>
+          <div className="tiny">{nowDate.toLocaleDateString('en-IN', { weekday: 'short', month: 'short' })}</div>
+        </button>
+        <button
+          type="button"
+          className="card card-tight text-left"
+          style={{ cursor: 'pointer', padding: '10px 11px' }}
+          onClick={() => navigate('settings/persona')}
+        >
+          <div className="tiny">Mood</div>
+          <div className="font-bold text-[0.9rem] mt-0.5 truncate">{mood.name}</div>
+          <div className="tiny">Persona →</div>
+        </button>
+      </div>
 
-      {/* input dock */}
+      {/* Docked neumorphic input bar matching reference UI */}
       <form
-        className="mt-3 flex items-center gap-2"
+        className="mt-2.5 flex items-center gap-2"
         onSubmit={(e) => { e.preventDefault(); pushToChat(draft); }}
       >
-        <button
-          type="button"
-          className="icon-btn"
-          style={{
-            width: 48, height: 48, borderRadius: 16,
-            background: dictation.listening ? 'var(--accent)' : undefined,
-            color: dictation.listening ? 'var(--accent-ink)' : undefined,
-            borderColor: dictation.listening ? 'transparent' : undefined,
-          }}
-          onClick={toggleDictation}
-          aria-label={dictation.listening ? 'Stop listening' : 'Start talking'}
-        >
-          {dictation.listening ? <Square size={17} /> : <Mic size={18} />}
-        </button>
-        <div className="relative flex-1">
+        <div className="relative flex-1 flex items-center">
+          <button
+            type="button"
+            className="absolute left-2.5 grid place-items-center"
+            style={{ width: 32, height: 32, border: 0, background: 'transparent', color: 'var(--muted)', cursor: 'pointer' }}
+            onClick={() => navigate('scan')}
+            aria-label="Scan or attach image"
+          >
+            <Paperclip size={17} />
+          </button>
           <input
-            className="input pr-12"
-            style={{ height: 48, borderRadius: 16 }}
-            placeholder={dictation.listening ? 'Sun rahi hoon… bol do' : 'Kuch bhi poochho…'}
+            className="input"
+            style={{ height: 46, borderRadius: 999, paddingLeft: 42, paddingRight: 48 }}
+            placeholder={dictation.listening ? 'Sun rahi hoon… bol do' : 'Vani se kuch bhi poochho…'}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             aria-label="Message Vani"
@@ -353,20 +398,21 @@ export function HomeScreen() {
           />
           <button
             type="submit"
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center rounded-xl"
+            className="absolute right-1.5 grid place-items-center rounded-full"
             style={{
-              width: 36, height: 36, border: 0, cursor: 'pointer',
-              background: draft.trim() ? 'var(--accent)' : 'var(--surface-3)',
-              color: draft.trim() ? 'var(--accent-ink)' : 'var(--faint)',
+              width: 34, height: 34, border: 0, cursor: 'pointer',
+              background: draft.trim() ? 'linear-gradient(135deg, var(--accent), var(--accent-2))' : 'var(--surface-3)',
+              color: draft.trim() ? '#fff' : 'var(--faint)',
             }}
             aria-label="Send"
             disabled={!draft.trim()}
           >
-            <ArrowUp size={18} />
+            {draft.trim() ? <Send size={15} /> : <ArrowUp size={16} />}
           </button>
         </div>
       </form>
 
+      <AppDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} />
       <OrbSheet open={orbSheet} onClose={() => setOrbSheet(false)} />
       <Sheet open={moodSheet} onClose={() => setMoodSheet(false)} title="Aaj ka mood">
         <p className="sub mb-3">Mood se Vani ke replies ka tone badalta hai (system prompt me jaata hai).</p>

@@ -1,6 +1,6 @@
 import {
   Accessibility, AlarmClock, AppWindow, BatteryCharging, Bell, BookOpen, BrainCircuit, CloudDownload, Database, Eye,
-  FileLock2, Fingerprint, History, KeyRound, Layers, LifeBuoy, ListChecks, Lock, Mic, Package, Palette, Phone, Plug, PlugZap,
+  FileLock2, Fingerprint, History, KeyRound, Layers, LifeBuoy, ListChecks, Lock, MessageSquare, Mic, Package, Palette, Phone, Plug, PlugZap,
   ScrollText, ShieldAlert, ShieldCheck, Smartphone, Sparkles, Timer, User, Volume2, Wand2, Workflow, Zap, Cpu, Activity,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -27,6 +27,8 @@ export const GROUPS: { id: GroupId; label: string; hint: string }[] = [
 export const PAGES: PageMeta[] = [
   // Vani
   { id: 'personal', title: 'Personal', sub: 'Naam, mood aur Vani kaise baat kare', icon: User, group: 'vani', custom: true, keywords: 'name mood nickname greeting' },
+  { id: 'persona', title: 'Persona', sub: '8 orb styles, dance mode, mood & voice preview', icon: Sparkles, group: 'vani', custom: true, keywords: 'persona dance orb avatar voice style mood' },
+  { id: 'messages', title: 'Messages & Auto-Reply', sub: 'WhatsApp, Telegram & imo opt-in settings', icon: MessageSquare, group: 'phone', custom: true, keywords: 'messages whatsapp telegram imo auto reply draft' },
   { id: 'brain', title: 'Brain & Providers', sub: 'BYOK keys + models: Gemini, Groq, OpenRouter', icon: BrainCircuit, group: 'vani', custom: true, keywords: 'api key gemini groq openrouter model temperature byok provider' },
   { id: 'voice', title: 'Voice Engine', sub: 'STT, native TTS, language, mic test, wake word', icon: Volume2, group: 'vani', custom: true, keywords: 'tts stt speech recognition voice language bengali hindi native wake word continuous barge echo bluetooth mic offline on-device rate pitch' },
   { id: 'models', title: 'Voice Models', sub: 'Open-source Silero VAD & DTLN-AEC manager', icon: Cpu, group: 'vani', custom: true, keywords: 'models vad dtln aec onnx tflite download sha256 guardian offline' },

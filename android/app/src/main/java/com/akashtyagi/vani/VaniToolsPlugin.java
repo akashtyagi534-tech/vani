@@ -59,6 +59,8 @@ public class VaniToolsPlugin extends Plugin {
     static {
         APP_ALIASES.put("youtube", new String[] { "com.google.android.youtube" });
         APP_ALIASES.put("whatsapp", new String[] { "com.whatsapp" });
+        APP_ALIASES.put("telegram", new String[] { "org.telegram.messenger", "org.telegram.messenger.web" });
+        APP_ALIASES.put("imo", new String[] { "com.imo.android.imoim" });
         APP_ALIASES.put("maps", new String[] { "com.google.android.apps.maps" });
         APP_ALIASES.put("google maps", new String[] { "com.google.android.apps.maps" });
         APP_ALIASES.put("settings", new String[] { "com.android.settings" });

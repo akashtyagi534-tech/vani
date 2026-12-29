@@ -26,7 +26,7 @@ type AppContextValue = {
   resetAll: () => void;
 };
 
-export type TabId = 'home' | 'chat' | 'play' | 'settings';
+export type TabId = 'home' | 'scan' | 'yaadein' | 'chat' | 'play' | 'settings';
 
 const AppContext = createContext<AppContextValue | null>(null);
 
@@ -153,7 +153,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ? 'play'
         : route.startsWith('chat')
           ? 'chat'
-          : 'home';
+          : route.startsWith('scan')
+            ? 'scan'
+            : route.startsWith('yaadein')
+              ? 'yaadein'
+              : 'home';
     return {
       data,
       dispatch,
