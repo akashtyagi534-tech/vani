@@ -1,5 +1,13 @@
 # Vani Changelog
 
+## v2.9.0 — 2026-12-29 (Hey Vani Recording Studio, SAF Model/GLB Importers, Filament 1.82.0 Viewer, 402 Credits Hard-Skip & 16 KB ELF Audit)
+
+- **In-App Hey Vani Recording Studio & SAF Model Importer (`VaniWakeWordStudioPlugin.java`, `WakeWordStudioScreen.tsx`):** Phone-only screen (`#/wakeword-studio`, linked from Settings → Voice Engine) capturing consented 16 kHz mono PCM16 WAV clips with RMS/clipping validation, deterministic SHA-256 speaker-ID hashing matching `collect_dataset.py` splits, one-tap `FileProvider` **Export Training ZIP** for Colab GPU, and Android SAF **`model.tflite` Importer** (`TFL3` magic, ≤20 MB cap, SHA-256, live tensor dtype/shape check, instant hot-load into shared `VaniWakeWordEngine`, sensitivity slider, smoke test, and one-tap **Clear / Disable**).
+- **Custom 3D `.glb` Import + Native Filament 1.82.0 Viewer (`VaniAvatarPlugin.java`, `VaniFilamentViewerActivity.java`, `PersonaPage`, `glbAsset.ts`):** Added license-gated `.glb` import (`≤25 MB`, glTF 2.0 header, morph-target inspection, SHA-256 persistence) plus Apache-2.0 `filament-android:1.82.0` + `gltfio-android:1.82.0` viewer activity (both verified 16 KB page-size aligned). Stylized Canvas 3D human bust (`Avatar3D.tsx`) stays default/fallback; no unlicensed `.glb` bundled.
+- **402 Credits Hard-Skip & Home Error Dedup (`fallback.ts`, `agent.ts`, `Home.tsx`):** Session-level FNV-1a key-fingerprinted `402` exhaustion set skips dead providers with zero retry stall and un-skips automatically when the user updates the API key. Guarded `Home.tsx` against duplicating `liveError` text inside `liveReplyText`.
+- **INT8/UINT8/FLOAT32 Quantization Hardening (`VaniWakeWordEngine.java`):** Upgraded to `double` intermediate arithmetic with explicit `Float.isFinite` / `Double.isFinite` guards mapping `NaN` / `±Inf` safely to clamped `zeroPoint`; expanded JDK 21 boundary tests.
+- **ELF 16 KB Page-Size Audit:** All 6 `arm64-v8a` `.so` libraries (+ Filament/gltfio `1.82.0`) pass `p_align=16384`; 2 legacy 32-bit `armeabi-v7a` libs (`libonnxruntime4j_jni.so`, `libvosk.so`) remain `p_align=4096`.
+
 ## v2.8.0 — 2026-12-29 (INT8 Wake-Word Engine & Colab Pipeline, Zero-Key Offline Jarvis Commands, Human Bust Avatar + GLB Validator, AI Retry/Failover & Phone Shortcuts)
 
 - **Offline Jarvis Voice Command Router (`src/lib/voice/offlineCommands.ts`, `Home.tsx`):** Home Live Voice now executes deterministic Hindi, Hinglish, and English local commands (time/date, battery/status, flashlight, volume, ringer, find my phone, Wi-Fi/Bluetooth/Brightness/NFC/Accessibility shortcuts, open app, quick reminders, local RAG search) even with **zero internet and zero API keys**, speaking results aloud via Piper/Android TTS and logging to decision history.

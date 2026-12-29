@@ -143,7 +143,7 @@ describe('v0.9.0 Reference UI & Flows', () => {
 
   it('shows Notifications announcement and clears it on Sab hatao', async () => {
     const el = await boot('notifications');
-    expect(el.textContent).toContain('Vani Ultra 2.8.0');
+    expect(el.textContent).toContain('Vani Ultra 2.9.0');
     expect(el.textContent).toContain('1 notification');
     await act(async () => { buttonByText(el, /Sab hatao/).click(); });
     expect(el.textContent).toContain('Sab saaf hai');

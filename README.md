@@ -3,9 +3,16 @@
 Clean-room Android app (`com.akashtyagi.vani`) built with **React 19 + TypeScript + Vite + Tailwind CSS v4 + Capacitor 9**.
 Vani is voice-first, works in Hinglish, and is **BYOK** (bring your own key): you add your own Gemini, Groq or OpenRouter key in Settings → Brain. No keys are hardcoded, bundled or shipped.
 
-> Status: **Vani Ultra (`v2.8.0`) complete** — adds **zero-key offline Jarvis voice commands** in Home Live Voice, fixes **INT8/UINT8 TFLite quantization + debounce/cooldown** in `VaniWakeWordEngine.java` (with speaker-disjoint dataset splits, `validate_model.py`, and Colab GPU notebook), upgrades `Avatar3D.tsx` to a **human-like 3D-shaded bust with multi-viseme lip-sync** (+ binary **glTF 2.0 `.glb` validator**), wires **AI retry & multi-provider failover**, and adds Android 10+ **Wi-Fi/Volume panels, Brightness, NFC, Apps, Location & Privacy shortcuts**. See [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
+> Status: **Vani Ultra (`v2.9.0`) complete** — adds an **In-App Hey Vani Recording Studio** (`#/wakeword-studio`, 16 kHz WAV capture, Colab ZIP export, SAF `model.tflite` importer/validator/hot-loader), **Custom 3D `.glb` Import + Apache-2.0 Filament `1.82.0` native viewer** (stylized human bust stays default/fallback), **session-level `402` credits hard-skip**, **`double`-precision NaN/Inf-safe INT8 wake-word quantization**, and a complete **16 KB ELF alignment audit**. See [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
 
-## Vani Ultra features (new in `2.8.0`)
+## Vani Ultra features (new in `2.9.0`)
+
+- **Hey Vani Recording Studio (`VaniWakeWordStudioPlugin.java`, `WakeWordStudioScreen.tsx`)**: Record consented HI/EN 16 kHz mono WAV clips directly on-phone (speaker-ID SHA-256 disjoint splits), export training ZIP to Colab, import trained `model.tflite` via Android SAF (`TFL3`, ≤20 MB, SHA-256), test live, or clear/disable in one tap.
+- **Custom `.glb` Avatar Loader + Filament `1.82.0` (`VaniAvatarPlugin.java`, `VaniFilamentViewerActivity.java`, `PersonaPage`)**: License-gated glTF 2.0 import (`≤25 MB`, morph-target check) + native Filament viewer (16 KB aligned `arm64-v8a` & `armeabi-v7a`).
+- **`402` Credits Hard-Skip (`fallback.ts`, `agent.ts`, `Home.tsx`)**: Hard-skips depleted providers with zero retry stall until API key changes (non-reversible FNV-1a fingerprint, zero raw secrets stored).
+- **Quantization Precision & 16 KB ELF Audit**: `double`-precision NaN/Inf-safe `VaniWakeWordEngine.quantizeInt8`/`quantizeUInt8`/`dequantize` + all `arm64-v8a` `.so` libs verified 16 KB page-size aligned.
+
+## Vani Ultra features (in `2.8.0`)
 
 - **Zero-Key Offline Jarvis Commands (`src/lib/voice/offlineCommands.ts`, `Home.tsx`)**: Time/date, battery, torch, volume, ringer, Wi-Fi/BT/Brightness/NFC shortcuts, open app, quick reminders, and local RAG search execute offline with zero API keys.
 - **INT8/UINT8/FP32 Wake-Word Engine & Colab Pipeline (`VaniWakeWordEngine.java`, `scripts/wakeword/`)**: Real `quantizationParams()` support, sensitivity threshold, 2-hit debounce, 1.5s cooldown, speaker-disjoint `collect_dataset.py`, `validate_model.py`, and `train_hey_vani_colab.ipynb`.
