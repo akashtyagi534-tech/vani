@@ -87,17 +87,44 @@ def compute_far_frr(y_true, y_score, threshold: float) -> Tuple[float, float]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Train & evaluate Hey Vani TFLite wake-word model")
-    ap.add_argument("--positives", type=pathlib.Path, required=True, help="Dir of 16 kHz WAVs saying 'Hey Vani'")
-    ap.add_argument("--negatives", type=pathlib.Path, required=True, help="Dir of non-wake speech WAVs (HI/EN)")
+    ap.add_argument("--positives", type=pathlib.Path, default=None, help="Dir of 16 kHz WAVs saying 'Hey Vani'")
+    ap.add_argument("--negatives", type=pathlib.Path, default=None, help="Dir of non-wake speech WAVs (HI/EN)")
     ap.add_argument("--noise", type=pathlib.Path, default=None, help="Optional dir of room/traffic/TV noise WAVs")
+    ap.add_argument("--manifest", type=pathlib.Path, default=None, help="Optional dataset_manifest.json from collect_dataset.py (uses train/val/test splits)")
+    ap.add_argument("--quantize-int8", action="store_true", help="Full INT8 quantization using representative calibration clips")
     ap.add_argument("--out", type=pathlib.Path, default=pathlib.Path("dist_wakeword/model.tflite"))
     ap.add_argument("--epochs", type=int, default=25)
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
 
-    pos = list_wavs(args.positives)
-    neg = list_wavs(args.negatives)
-    noise = list_wavs(args.noise) if args.noise else []
+    pos_tr: List[pathlib.Path] = []
+    neg_tr: List[pathlib.Path] = []
+    pos_va: List[pathlib.Path] = []
+    neg_va: List[pathlib.Path] = []
+    noise: List[pathlib.Path] = []
+
+    if args.manifest and args.manifest.exists():
+        root = args.manifest.parent
+        data = json.loads(args.manifest.read_text("utf-8"))
+        for item in data.get("items", []):
+            p = root / item["file"]
+            lbl = item.get("label")
+            sp = item.get("split", "train")
+            if lbl == "noise":
+                noise.append(p)
+            elif lbl == "pos":
+                (pos_va if sp in ("val", "test") else pos_tr).append(p)
+            elif lbl == "neg":
+                (neg_va if sp in ("val", "test") else neg_tr).append(p)
+        pos = pos_tr + pos_va
+        neg = neg_tr + neg_va
+    elif args.positives and args.negatives:
+        pos = list_wavs(args.positives)
+        neg = list_wavs(args.negatives)
+        noise = list_wavs(args.noise) if args.noise else []
+    else:
+        print("ERROR: Provide either --manifest dataset_manifest.json or both --positives and --negatives.", file=sys.stderr)
+        return 2
 
     if len(pos) < 200 or len(neg) < 500:
         print(
@@ -129,30 +156,37 @@ def main() -> int:
         return data
 
     noise_arrays = [load_fixed(p) for p in noise]
-    xs, ys = [], []
-    for p in pos:
-        w = load_fixed(p)
-        xs.append(extract_log_mel(w).numpy())
-        ys.append(1)
-        if noise_arrays:
-            xs.append(extract_log_mel(mix_noise(w, noise_arrays, rng)).numpy())
-            ys.append(1)
-    for n in neg:
-        w = load_fixed(n)
-        xs.append(extract_log_mel(w).numpy())
-        ys.append(0)
 
-    X = np.stack(xs)[..., None]
-    y = np.array(ys, dtype="float32")
-    idx = list(range(len(y)))
-    rng.shuffle(idx)
-    X, y = X[idx], y[idx]
-    split = int(len(y) * 0.8)
-    X_tr, y_tr = X[:split], y[:split]
-    X_va, y_va = X[split:], y[split:]
+    def build_xy(pos_list: List[pathlib.Path], neg_list: List[pathlib.Path], augment: bool):
+        xs, ys = [], []
+        for p in pos_list:
+            w = load_fixed(p)
+            xs.append(extract_log_mel(w).numpy())
+            ys.append(1)
+            if augment and noise_arrays:
+                xs.append(extract_log_mel(mix_noise(w, noise_arrays, rng)).numpy())
+                ys.append(1)
+        for n in neg_list:
+            w = load_fixed(n)
+            xs.append(extract_log_mel(w).numpy())
+            ys.append(0)
+        arr_x = np.stack(xs)[..., None]
+        arr_y = np.array(ys, dtype="float32")
+        order = list(range(len(arr_y)))
+        rng.shuffle(order)
+        return arr_x[order], arr_y[order]
+
+    if args.manifest and pos_va and neg_va:
+        X_tr, y_tr = build_xy(pos_tr, neg_tr, augment=True)
+        X_va, y_va = build_xy(pos_va, neg_va, augment=False)
+    else:
+        X, y = build_xy(pos, neg, augment=True)
+        split = int(len(y) * 0.8)
+        X_tr, y_tr = X[:split], y[:split]
+        X_va, y_va = X[split:], y[split:]
 
     model = tf.keras.Sequential([
-        tf.keras.layers.Input(shape=X.shape[1:]),
+        tf.keras.layers.Input(shape=X_tr.shape[1:]),
         tf.keras.layers.Conv2D(16, (3, 3), activation="relu", padding="same"),
         tf.keras.layers.MaxPooling2D((2, 2)),
         tf.keras.layers.DepthwiseConv2D((3, 3), activation="relu", padding="same"),
@@ -172,6 +206,14 @@ def main() -> int:
 
     converter = tf.lite.TFLiteConverter.from_keras_model(model)
     converter.optimizations = [tf.lite.Optimize.DEFAULT]
+    if args.quantize_int8:
+        def rep_gen():
+            for sample in X_tr[: min(200, len(X_tr))]:
+                yield [sample[None, ...].astype("float32")]
+        converter.representative_dataset = rep_gen
+        converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
+        converter.inference_input_type = tf.int8
+        converter.inference_output_type = tf.int8
     tflite_bytes = converter.convert()
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_bytes(tflite_bytes)
