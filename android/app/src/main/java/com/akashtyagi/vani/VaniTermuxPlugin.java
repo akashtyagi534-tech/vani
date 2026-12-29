@@ -56,6 +56,23 @@ public class VaniTermuxPlugin extends Plugin {
         call.resolve(out);
     }
 
+    private static final String[] ALLOW_PREFIXES = new String[]{
+        "echo ", "echo", "ls", "ls ", "pwd", "date", "whoami", "uname", "uname ",
+        "cat ", "head ", "tail ", "wc ", "grep ", "df", "df ", "free", "free ",
+        "uptime", "python3 --version", "node -v", "pnpm -v", "git status", "git log",
+        "termux-battery-status", "termux-wifi-connectioninfo", "pkg list-installed"
+    };
+
+    private static final Pattern SHELL_CHAIN = Pattern.compile("[;|`]|\\$\\(|&&|\\|\\|");
+
+    private static boolean isAllowlisted(String cmd) {
+        if (SHELL_CHAIN.matcher(cmd).find()) return false;
+        for (String p : ALLOW_PREFIXES) {
+            if (cmd.equals(p.trim()) || cmd.startsWith(p)) return true;
+        }
+        return false;
+    }
+
     @PluginMethod
     public void runCommand(PluginCall call) {
         Context ctx = getContext();
@@ -63,6 +80,7 @@ public class VaniTermuxPlugin extends Plugin {
             call.reject("Explicit user confirmation is required before running any Termux command.");
             return;
         }
+        boolean strictAllowlist = !Boolean.FALSE.equals(call.getBoolean("strictAllowlist", true));
         String cmd = call.getString("command", "");
         if (cmd == null || cmd.trim().isEmpty()) {
             call.reject("Command is empty.");
@@ -78,6 +96,10 @@ public class VaniTermuxPlugin extends Plugin {
                 call.reject("Dangerous command blocked by Vani security policy.");
                 return;
             }
+        }
+        if (strictAllowlist && !isAllowlisted(clean)) {
+            call.reject("Command is not in Vani's strict safe Termux allowlist.");
+            return;
         }
         if (!isTermuxInstalled(ctx)) {
             call.reject("Termux app is not installed.");

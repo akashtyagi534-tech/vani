@@ -567,6 +567,8 @@ public class VaniAutomationPlugin extends Plugin {
             termuxInstalled = true;
         } catch (PackageManager.NameNotFoundException ignored) {}
         SharedPreferences sp = ctx.getSharedPreferences(VaniForegroundService.PREFS_NAME, Context.MODE_PRIVATE);
+        android.app.ActivityManager am = (android.app.ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+        boolean isLowRam = am != null && am.isLowRamDevice();
         JSObject out = new JSObject();
         out.put("nfcSupported", nfcSupported);
         out.put("nfcEnabled", nfcEnabled);
@@ -575,6 +577,14 @@ public class VaniAutomationPlugin extends Plugin {
         out.put("nfcCardPayload", sp.getString(VaniHceService.KEY_NFC_PAYLOAD, ""));
         out.put("liveWallpaperSupported", liveWallpaperSupported);
         out.put("termuxInstalled", termuxInstalled);
+        out.put("sdkInt", Build.VERSION.SDK_INT);
+        out.put("android15Plus", Build.VERSION.SDK_INT >= 35);
+        out.put("android16Plus", Build.VERSION.SDK_INT >= 36);
+        out.put("hasBluetooth", pm.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH));
+        out.put("hasMic", pm.hasSystemFeature(PackageManager.FEATURE_MICROPHONE));
+        out.put("hasCamera", pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY));
+        out.put("hasFlash", pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH));
+        out.put("isLowRamDevice", isLowRam);
         call.resolve(out);
     }
 

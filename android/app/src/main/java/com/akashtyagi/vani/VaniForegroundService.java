@@ -78,6 +78,14 @@ public class VaniForegroundService extends Service {
     }
 
     @Override
+    public void onTimeout(int startId, int fgsType) {
+        // Android 15+ (API 35+) dataSync timeout safeguard: stop cleanly instead of throwing FGS timeout crash.
+        running = false;
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf(startId);
+    }
+
+    @Override
     public void onDestroy() {
         running = false;
         super.onDestroy();

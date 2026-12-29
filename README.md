@@ -3,9 +3,17 @@
 Clean-room Android app (`com.akashtyagi.vani`) built with **React 19 + TypeScript + Vite + Tailwind CSS v4 + Capacitor 9**.
 Vani is voice-first, works in Hinglish, and is **BYOK** (bring your own key): you add your own Gemini, Groq or OpenRouter key in Settings → Brain. No keys are hardcoded, bundled or shipped.
 
-> Status: **Vani Ultra (`v2.0.0`) complete** — local `skills/` library (`index.json` + 22 `SKILL.md` + `metadata.json` + `SkillRegistry`/`SkillLoader`/`SkillExecutor`/`SkillPermissions`), modular plugins + execution logs, multi-provider AI brain (Gemini/Groq/OpenRouter + OpenAI/DeepSeek/Local-Ollama compatible + failover), bundled MIT **Silero VAD + DTLN-AEC** and Apache-2.0 **YAMNet laughter detection**, **AudioFocus + Bluetooth routing**, **Live Wallpaper**, **NFC HCE**, **OS Biometric Lock**, explicit-confirm **Termux IPC**, approval-only **Self-Upgrade proposals**, live continuous voice on the Home Orb, and soft ice-blue neumorphic `frost` UI (31 settings pages). See [docs/sources/MAYA_VS_VANI_PARITY_V1.md](docs/sources/MAYA_VS_VANI_PARITY_V1.md) and [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
+> Status: **Vani Ultra (`v2.1.0`) complete** — adds optional **3D Reactive Avatar** (`Avatar3D.tsx` with lip-sync, expressions & low-memory fallback to 2D Orb), **Android 15/16 FGS `onTimeout` safeguard**, **strict default-ON Termux allowlist**, **RAG duplicate detection & update**, verified **Model Manager catalog** (4 bundled offline + 4 pending upstream Apache-2.0 entries), Watchman privacy indicators, and full execution QA covering all 22 skills, all 8 plugins, and all 6 AI providers. See [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
 
-## Vani Ultra features (new in `2.0.0`)
+## Vani Ultra features (new in `2.1.0`)
+
+- **Optional 3D Reactive Avatar (`src/ui/Avatar3D.tsx`)**: Canvas 3D orb avatar with blinking eyes, mood expressions, voice lip-sync, and automatic fallback to 2D Orb on `reduceMotion` / low-memory. Native Filament GLB mesh rendering remains `PENDING`.
+- **Android 15/16 Safety & Hardware Detection**: API 35+ `onTimeout()` safeguard in `VaniForegroundService.java`; `sdkInt`, `android15Plus`, `android16Plus`, `hasBluetooth`, and `isLowRamDevice` in `getHardwareCapabilities()`.
+- **Strict Safe Termux Allowlist**: default-ON allowlist + shell-chaining block in both `src/lib/selfUpgrade.ts` and `VaniTermuxPlugin.java`.
+- **RAG Dedup & Update (`src/lib/rag/engine.ts`)**: FNV-1a `contentHash` duplicate guard (`addDocumentDetailed`) + `updateDocument()`.
+- **Verified Model Catalog (`src/lib/models/manager.ts`)**: 4 bundled offline models (`silero_vad.onnx`, `dtln_aec_128_{1,2}.tflite`, `yamnet.tflite`) + verified Apache-2.0 catalog entries for `blazeface_short_range`, `nemo_speakernet_onnx`, `vosk_small_hi`, and `vosk_small_en_in` (`native-runtime-pending`).
+
+## Vani Ultra features (in `2.0.0`)
 
 - **Local Skills Library (`skills/` + `src/lib/skills/Skill*.ts`)**: 22 owned clean-room MIT skills with `SKILL.md`, `metadata.json`, `index.json`, alias resolution (`whatsapp-pro`, `chatgpt-image-gen`, `excel-dashboard`, `pdf-maker`), intent matching, permission gating, and local tool execution.
 - **Modular Plugins & Logs (`src/lib/plugins/Plugin*.ts`)**: `PluginPermissions`, `PluginRegistry`, `PluginLoader`, persistent execution logs (`vani.plugin.logs.v1`).

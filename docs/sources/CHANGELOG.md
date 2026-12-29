@@ -1,5 +1,15 @@
 # Vani Changelog
 
+## v2.1.0 — 2026-12-29 (Optional 3D Reactive Avatar, Android 15/16 FGS Safety, Strict Termux Allowlist, RAG Dedup & Full QA)
+
+- **Optional 3D Reactive Avatar (`src/ui/Avatar3D.tsx`, `PersonaPage`):** Perspective-shaded Canvas 3D orb avatar with blinking eyes, mood facial expressions, voice-reactive lip-sync mouth, and automatic low-memory / `reduceMotion` fallback straight to the existing 2D Orb. Native Filament `.glb` mesh renderer remains honestly marked `PENDING`.
+- **Android 15/16 Reliability & Hardware Detection:** Added API 35+ `onTimeout(int, int)` safeguard in `VaniForegroundService.java` (prevents `ForegroundServiceDidNotStopInTimeException`). Expanded `VaniAutomationPlugin.getHardwareCapabilities()` to report `sdkInt`, `android15Plus`, `android16Plus`, `hasBluetooth`, `hasMic`, `hasCamera`, `hasFlash`, and `isLowRamDevice`.
+- **Strict Safe Termux Allowlist:** Added default-ON `strictAllowlist` enforcement + shell-chaining block (`;`, `&&`, `||`, `|`, `` ` ``, `$()`) in both `src/lib/selfUpgrade.ts` and `VaniTermuxPlugin.java`.
+- **Model Manager Catalog (`src/lib/models/manager.ts`):** Added bundled Apache-2.0 `yamnet_laughter` (4.13 MB) + verified upstream Apache-2.0 catalog entries (marked `native-runtime-pending`) for `blazeface_short_range` (224 KB), `nemo_speakernet_onnx` (22.3 MB), `vosk_small_hi` (42.4 MB), and `vosk_small_en_in` (35.8 MB).
+- **RAG Duplicate Detection & Update (`src/lib/rag/engine.ts`):** Added deterministic FNV-1a `contentHash` duplicate guard (`addDocumentDetailed`) and `updateDocument()`.
+- **Watchman Privacy Monitor (`src/screens/UltraPage.tsx`):** Added live Mic Monitor & Camera Background indicators (never hidden), Android 15/16 hardware pills, and explicit pending model transparency.
+- **Full QA Suite (`tests/v210-full-qa.test.ts`):** Executes all **22 local skills**, all **8 plugins (every tool)**, all **6 AI providers** (mocked HTTP, 429, timeout, failover chain), RAG dedup/update/citations, Termux allowlist injection tests, and model catalog verification.
+
 ## v2.0.0 — 2026-12-29 (Vani Ultra: Local skills/ Library, Modular Skill/Plugin Engines, YAMNet Laughter, Live Wallpaper, NFC HCE, Termux IPC, Biometric Lock & Self-Upgrade)
 
 - **Complete Local `skills/` Ecosystem:** Added `skills/index.json` + 22 local clean-room `skills/<name>/SKILL.md` + `metadata.json` files (owned MIT by `akashtyagi534-tech`; zero runtime dependency on `HunterisLive-1`). Added modular `SkillRegistry.ts` (cross-ecosystem aliases `whatsapp-pro`, `chatgpt-image-gen`, `excel-dashboard`, `pdf-maker`, etc. + Hinglish/English intent matching), `SkillLoader.ts`, `SkillPermissions.ts`, and `SkillExecutor.ts` wired into `use_skill`.

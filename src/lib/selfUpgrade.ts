@@ -119,14 +119,32 @@ export const DANGEROUS_TERMUX_PATTERNS: RegExp[] = [
   /\bsu\s+-c\b/i,
 ];
 
+export const TERMUX_SAFE_PREFIXES: readonly string[] = [
+  'echo', 'ls', 'pwd', 'date', 'whoami', 'uname', 'cat', 'head', 'tail', 'wc',
+  'grep', 'df', 'free', 'uptime', 'python3 --version', 'node -v', 'pnpm -v',
+  'git status', 'git log', 'termux-battery-status', 'termux-wifi-connectioninfo',
+  'pkg list-installed',
+];
+
+const SHELL_CHAIN_RE = /[;|`]|\$\(|&&|\|\|/;
+
 /** Strict client-side Termux command validator before showing the user confirmation modal. */
-export function validateTermuxCommand(cmd: string): { allowed: boolean; reason?: string } {
+export function validateTermuxCommand(cmd: string, strictAllowlist = true): { allowed: boolean; reason?: string } {
   const clean = cmd.trim();
   if (!clean) return { allowed: false, reason: 'Command khaali hai.' };
   if (clean.length > 500) return { allowed: false, reason: 'Command 500 characters se bada hai.' };
   for (const re of DANGEROUS_TERMUX_PATTERNS) {
     if (re.test(clean)) {
       return { allowed: false, reason: 'Dangerous system command blocked by Vani security policy.' };
+    }
+  }
+  if (strictAllowlist) {
+    if (SHELL_CHAIN_RE.test(clean)) {
+      return { allowed: false, reason: 'Shell chaining (;, &&, ||, |, $()) blocked in strict allowlist mode.' };
+    }
+    const ok = TERMUX_SAFE_PREFIXES.some((p) => clean === p || clean.startsWith(`${p} `));
+    if (!ok) {
+      return { allowed: false, reason: 'Command is not in Vani strict safe Termux allowlist.' };
     }
   }
   return { allowed: true };

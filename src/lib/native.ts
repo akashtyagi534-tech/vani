@@ -206,6 +206,14 @@ export interface VaniAutomationPlugin {
     nfcCardPayload: string;
     liveWallpaperSupported: boolean;
     termuxInstalled: boolean;
+    sdkInt?: number;
+    android15Plus?: boolean;
+    android16Plus?: boolean;
+    hasBluetooth?: boolean;
+    hasMic?: boolean;
+    hasCamera?: boolean;
+    hasFlash?: boolean;
+    isLowRamDevice?: boolean;
   }>;
   openLiveWallpaperPicker(): Promise<{ ok: boolean }>;
   setNfcCardPayload(options: { enabled: boolean; text: string }): Promise<{ enabled: boolean; text: string }>;
@@ -267,7 +275,7 @@ export type NativeAudioLaughterEvent = {
 
 export interface VaniTermuxPlugin {
   getStatus(): Promise<{ installed: boolean; permissionGranted: boolean }>;
-  runCommand(options: { command: string; confirmed: boolean }): Promise<{ dispatched: boolean; command: string }>;
+  runCommand(options: { command: string; confirmed: boolean; strictAllowlist?: boolean }): Promise<{ dispatched: boolean; command: string }>;
 }
 
 export interface VaniBiometricPlugin {

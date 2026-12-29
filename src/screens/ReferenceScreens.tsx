@@ -5,6 +5,7 @@ import {
 import { useApp } from '../store/AppStore';
 import { makeId } from '../store/state';
 import { Orb } from '../ui/Orb';
+import { Avatar3D } from '../ui/Avatar3D';
 import { Section, Toggle, TopBar } from '../ui/kit';
 import { SettingsPageShell } from './settings/Page';
 import { ORB_STYLES } from '../lib/orbs';
@@ -23,15 +24,15 @@ import { speakText } from '../lib/voice';
 type LocalNotice = { id: string; title: string; body: string; when: string };
 
 const VANI_ANNOUNCEMENT: LocalNotice = {
-  id: 'vani-v200',
-  title: 'Vani 2.0.0 Ultra: Skills Library, YAMNet, Live Wallpaper, NFC HCE, Termux IPC & Self-Upgrade',
+  id: 'vani-v210',
+  title: 'Vani Ultra 2.1.0: 3D Reactive Avatar, Android 15/16 Safe FGS, Strict Termux Allowlist & Full QA',
   body: [
-    'Local Skills Ecosystem: Ab repo ke andar poori local `skills/` library (`index.json`, 22 `SKILL.md` + `metadata.json`), `SkillRegistry` (aliases `whatsapp-pro`, `chatgpt-image-gen`, etc.), `SkillLoader`, `SkillPermissions` aur `SkillExecutor` ready hain.',
-    'Bundled Apache-2.0 YAMNet: Official `yamnet.tflite` (4.13 MB) Google LiteRT 1.4.0 par opt-in laughter detection ke saath bundled hai + real AudioFocus aur Bluetooth/Headset audio route detection.',
-    'Native Android Ultra: Battery-friendly `VaniWallpaperService`, hardware-checked `VaniHceService` NFC card, `VaniBiometricPlugin` OS BiometricPrompt app lock, aur dangerous-command-blocked explicit-confirm `VaniTermuxPlugin`.',
-    'Multi-Provider Brain & Self-Upgrade: OpenAI / DeepSeek / Local Ollama compatible client, automatic fallback helper, plugin execution logs, aur approval-only self-upgrade proposals.',
+    'Optional 3D Reactive Avatar: Settings → Persona me 2D Orb ya 3D Reactive Sphere (blinking eyes, mood expressions, voice lip-sync, low-memory fallback to 2D Orb) switch karo. Native Filament GLB mesh rendering abhi PENDING hai.',
+    'Android 15/16 Reliability: VaniForegroundService me API 35+ onTimeout safeguard, hardware capability detection (SDK, Bluetooth, low-RAM), aur Termux IPC me default-ON strict safe command allowlist + shell-chain block.',
+    'Memory & RAG Duplicate Guard: Duplicate document detection (FNV-1a contentHash) aur updateDocument() helper.',
+    'Full Automated QA: Saare 22 local Skills, saare 8 Plugins (every tool), aur 6 AI Providers (timeout/retry/failover) automated tests se verified hain.',
   ].join('\n\n'),
-  when: 'Aaj · v2.0.0',
+  when: 'Aaj · v2.1.0',
 };
 
 export function NotificationsScreen() {
@@ -391,8 +392,9 @@ export function YaadeinScreen() {
 /* ─────────────────────────── Persona & Dance Mode Page ─────────────────────────── */
 
 export function PersonaPage() {
-  const { data, setSetting } = useApp();
+  const { data, setSetting, setFlag } = useApp();
   const [dancing, setDancing] = useState(false);
+  const avatar3d = Boolean(data.flags['ui.avatar3d']);
 
   const previewVoice = () => {
     void speakText({
@@ -408,18 +410,32 @@ export function PersonaPage() {
     <SettingsPageShell title="Persona">
       <div className="card flex flex-col items-center py-6 mb-3">
         <div className={dancing ? 'orb-dance' : ''} onClick={() => setDancing((d) => !d)} style={{ cursor: 'pointer' }}>
-          <Orb styleId={data.settings.orbStyle} state={dancing ? 'speaking' : 'idle'} size={172} />
+          {avatar3d ? (
+            <Avatar3D
+              styleId={data.settings.orbStyle}
+              state={dancing ? 'speaking' : 'idle'}
+              mood={data.settings.mood}
+              size={172}
+              reduceMotion={data.settings.reduceMotion}
+            />
+          ) : (
+            <Orb styleId={data.settings.orbStyle} state={dancing ? 'speaking' : 'idle'} size={172} />
+          )}
         </div>
         <h2 className="h2 mt-3">Vani</h2>
         <p className="sub mt-1 text-center">Pyaari, tez voice assistant — chhu kar ya “dance karo” bolke react karwao.</p>
-        <div className="flex gap-2 mt-3">
+        <div className="flex gap-2 mt-3 flex-wrap justify-center">
           <button type="button" className="btn btn-sm btn-primary" onClick={() => setDancing((d) => !d)}>
             <Sparkles size={14} /> {dancing ? 'Stop dance' : 'Dance karo'}
           </button>
           <button type="button" className="btn btn-sm" onClick={previewVoice}>
             <Volume2 size={14} /> Awaaz suno
           </button>
+          <button type="button" className="btn btn-sm" onClick={() => setFlag('ui.avatar3d', !avatar3d)}>
+            {avatar3d ? 'Use 2D Orb' : 'Try 3D Avatar'}
+          </button>
         </div>
+        <div className="tiny mt-2 text-center">3D Reactive Sphere (low-memory fallback to 2D Orb). Native Filament GLB: PENDING.</div>
       </div>
 
       <Section title="Orb style (8 personas)">

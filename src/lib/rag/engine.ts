@@ -26,7 +26,19 @@ export type RagDocument = {
   charCount: number;
   chunkCount: number;
   pages: number;
+  contentHash?: string;
 };
+
+/** Deterministic FNV-1a 32-bit hex digest for offline duplicate document detection. */
+export function computeContentHash(text: string): string {
+  const norm = text.trim().replace(/\s+/g, ' ').toLowerCase();
+  let h = 0x811c9dc5;
+  for (let i = 0; i < norm.length; i++) {
+    h ^= norm.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
 
 export type RagStore = {
   version: 1;
@@ -189,6 +201,54 @@ export function createEmptyRagStore(): RagStore {
   );
 }
 
+export function addDocumentDetailed(
+  store: RagStore,
+  input: {
+    name: string;
+    text: string;
+    sourceType?: RagDocument['sourceType'];
+    pages?: string[];
+    id?: string;
+    addedAt?: number;
+    allowDuplicate?: boolean;
+  },
+): { store: RagStore; added: boolean; duplicate: boolean; existingDocId?: string; docId?: string } {
+  const name = input.name.trim().slice(0, 120) || 'Untitled note';
+  const pageList = (input.pages && input.pages.length ? input.pages : input.text.split(/\f+/))
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (!pageList.length) return { store, added: false, duplicate: false };
+  const joined = pageList.join('\n');
+  const hash = computeContentHash(joined);
+  if (!input.allowDuplicate && !input.id) {
+    const dup = store.docs.find((d) => d.contentHash === hash);
+    if (dup) return { store, added: false, duplicate: true, existingDocId: dup.id };
+  }
+  const id = input.id ?? makeRagId('doc');
+  const chunks = chunkPages(id, name, pageList, 200, 40);
+  if (!chunks.length) return { store, added: false, duplicate: false };
+  const doc: RagDocument = {
+    id,
+    name,
+    sourceType: input.sourceType ?? 'text',
+    addedAt: input.addedAt ?? Date.now(),
+    charCount: joined.length,
+    chunkCount: chunks.length,
+    pages: pageList.length,
+    contentHash: hash,
+  };
+  return {
+    store: {
+      version: 1,
+      docs: [doc, ...store.docs.filter((d) => d.id !== id)],
+      chunks: [...chunks, ...store.chunks.filter((c) => c.docId !== id)],
+    },
+    added: true,
+    duplicate: false,
+    docId: id,
+  };
+}
+
 export function addDocument(
   store: RagStore,
   input: {
@@ -200,28 +260,24 @@ export function addDocument(
     addedAt?: number;
   },
 ): RagStore {
-  const name = input.name.trim().slice(0, 120) || 'Untitled note';
-  const pageList = (input.pages && input.pages.length ? input.pages : input.text.split(/\f+/))
-    .map((p) => p.trim())
-    .filter(Boolean);
-  if (!pageList.length) return store;
-  const id = input.id ?? makeRagId('doc');
-  const chunks = chunkPages(id, name, pageList, 200, 40);
-  if (!chunks.length) return store;
-  const doc: RagDocument = {
-    id,
-    name,
-    sourceType: input.sourceType ?? 'text',
-    addedAt: input.addedAt ?? Date.now(),
-    charCount: pageList.join('\n').length,
-    chunkCount: chunks.length,
-    pages: pageList.length,
-  };
-  return {
-    version: 1,
-    docs: [doc, ...store.docs.filter((d) => d.id !== id)],
-    chunks: [...chunks, ...store.chunks.filter((c) => c.docId !== id)],
-  };
+  return addDocumentDetailed(store, input).store;
+}
+
+export function updateDocument(
+  store: RagStore,
+  docId: string,
+  patch: { name?: string; text: string },
+): RagStore {
+  const existing = store.docs.find((d) => d.id === docId);
+  if (!existing) return store;
+  return addDocumentDetailed(store, {
+    id: docId,
+    name: patch.name ?? existing.name,
+    text: patch.text,
+    sourceType: existing.sourceType,
+    addedAt: Date.now(),
+    allowDuplicate: true,
+  }).store;
 }
 
 export function removeDocument(store: RagStore, docId: string): RagStore {

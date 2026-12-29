@@ -28,7 +28,16 @@ export function UltraFeaturesPage() {
     nfcCardPayload: string;
     liveWallpaperSupported: boolean;
     termuxInstalled: boolean;
+    sdkInt?: number;
+    android15Plus?: boolean;
+    android16Plus?: boolean;
+    hasBluetooth?: boolean;
+    hasMic?: boolean;
+    hasCamera?: boolean;
+    hasFlash?: boolean;
+    isLowRamDevice?: boolean;
   } | null>(null);
+  const [strictAllowlist, setStrictAllowlist] = useState(true);
   const [audioRoute, setAudioRoute] = useState('unknown');
   const [bioAvail, setBioAvail] = useState<boolean | null>(null);
   const [termuxStatus, setTermuxStatus] = useState<{ installed: boolean; permissionGranted: boolean } | null>(null);
@@ -117,7 +126,7 @@ export function UltraFeaturesPage() {
   };
 
   const previewTermux = () => {
-    const check = validateTermuxCommand(termuxCmd);
+    const check = validateTermuxCommand(termuxCmd, strictAllowlist);
     if (!check.allowed) {
       setTermuxPreview(null);
       setNotice(`Blocked: ${check.reason}`);
@@ -135,7 +144,7 @@ export function UltraFeaturesPage() {
       return;
     }
     try {
-      const res = await VaniTermux.runCommand({ command: termuxPreview, confirmed: true });
+      const res = await VaniTermux.runCommand({ command: termuxPreview, confirmed: true, strictAllowlist });
       setNotice(res.dispatched ? `Dispatched to Termux: ${res.command}` : 'Dispatch failed.');
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Termux IPC failed.');
@@ -227,11 +236,17 @@ export function UltraFeaturesPage() {
         </div>
       </Section>
 
-      <Section title="Termux IPC (Explicit Confirmation)" hint="Dangerous commands blocked in JS + Java">
+      <Section title="Termux IPC (Explicit Confirmation)" hint="Strict safe allowlist ON + native blocklist">
         <div className="card grid gap-2">
-          <div className="tiny flex items-center gap-1.5">
-            <Terminal size={13} className="accent" />
-            {termuxStatus ? `Installed: ${termuxStatus.installed ? 'yes' : 'no'} · RUN_COMMAND: ${termuxStatus.permissionGranted ? 'granted' : 'denied'}` : 'Requires Termux app + explicit authorization on Android'}
+          <div className="flex items-center justify-between gap-2">
+            <span className="tiny flex items-center gap-1.5">
+              <Terminal size={13} className="accent" />
+              {termuxStatus ? `Installed: ${termuxStatus.installed ? 'yes' : 'no'} · RUN_COMMAND: ${termuxStatus.permissionGranted ? 'granted' : 'denied'}` : 'Requires Termux app + explicit authorization on Android'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="tiny font-semibold">Strict command allowlist (recommended)</span>
+            <Toggle on={strictAllowlist} label="Strict Termux allowlist" onChange={setStrictAllowlist} />
           </div>
           <div className="flex gap-2">
             <input className="input font-mono text-[0.8rem]" value={termuxCmd} onChange={(e) => setTermuxCmd(e.target.value)} aria-label="Termux command" />
@@ -308,10 +323,16 @@ export function UltraFeaturesPage() {
         </div>
       </Section>
 
-      <Section title="Honest Watchman & Pending Status">
+      <Section title="Honest Watchman, Hardware & Pending Status">
         <div className="card tiny grid gap-1.5">
+          <div className="flex gap-1.5 flex-wrap mb-1">
+            <span className={laughOn ? 'pill pill-warn' : 'pill'}>Mic Monitor: {laughOn ? 'ACTIVE' : 'OFF'}</span>
+            <span className="pill">Camera Background: OFF (Never hidden)</span>
+            {hw?.sdkInt && <span className="pill">API {hw.sdkInt}{hw.android16Plus ? ' (Android 16+)' : hw.android15Plus ? ' (Android 15+)' : ''}</span>}
+            {hw && <span className="pill">BT: {hw.hasBluetooth ? 'yes' : 'no'} · LowRAM: {hw.isLowRamDevice ? 'yes' : 'no'}</span>}
+          </div>
           <div className="flex items-center gap-1.5"><Camera size={13} className="accent" /> <strong>Camera OCR:</strong> Foreground user-triggered only (zero hidden background camera recording).</div>
-          <div className="flex items-center gap-1.5"><ShieldAlert size={13} className="accent" /> <strong>Pending ML models:</strong> Neural &quot;Hey Vani&quot; wake-word <code>.tflite</code>, Speaker-ID voiceprint weights (~26 MB), offline Whisper/Vosk STT, and custom FaceNet recognition.</div>
+          <div className="flex items-center gap-1.5"><ShieldAlert size={13} className="accent" /> <strong>Pending ML models:</strong> Neural &quot;Hey Vani&quot; wake-word <code>.tflite</code>, Speaker-ID (<code>NeMo SpeakerNet</code> 22.3 MB catalog), offline <code>Vosk</code> STT (HI 42.4 MB / EN-IN 35.8 MB), BlazeFace detector (224 KB), FaceNet/ArcFace recognition, and native Filament <code>.glb</code> avatar.</div>
         </div>
       </Section>
     </SettingsPageShell>
