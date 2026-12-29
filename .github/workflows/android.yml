@@ -7,6 +7,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish/update GitHub Release for package.json version (signed builds only)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -23,48 +29,189 @@ jobs:
   build-apk:
     name: Build & Test Vani APK
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
+
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
           version: "12"
+
       - name: Set up Node.js 24
         uses: actions/setup-node@v5
         with:
           node-version: "24"
           cache: pnpm
+
       - name: Set up JDK 21
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
-      - name: Set up Android SDK
-        run: echo "Android SDK setup"
+
+      - name: Set up Android SDK (platform 37.0 & build-tools 37.0.0)
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(ls -d "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -1 || true)"
+          if [ -z "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager)"; fi
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "$ANDROID_PLATFORM" "$ANDROID_BUILD_TOOLS" "platform-tools"
+          {
+            echo "ANDROID_HOME=$SDK_ROOT"
+            echo "ANDROID_SDK_ROOT=$SDK_ROOT"
+          } >> "$GITHUB_ENV"
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Resolve app version
-        run: echo "Version resolution"
-      - name: Run tests
-        run: pnpm test
+
+      - name: Resolve app version from package.json
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          {
+            echo "VANI_VERSION_NAME=$VERSION"
+            echo "VANI_VERSION_CODE=${GITHUB_RUN_NUMBER:-0}"
+            echo "APK_NAME=Vani-v$VERSION.apk"
+            echo "RELEASE_TAG=v$VERSION"
+          } >> "$GITHUB_ENV"
+          echo "### Building Vani v$VERSION (versionCode suffix ${GITHUB_RUN_NUMBER:-0})" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Run unit & UI smoke tests
+        run: pnpm test
+
+      - name: Build web bundle
         run: pnpm build
+
+      - name: Sync Capacitor Android project
+        run: pnpm run sync:android
+
+      - name: Prepare signing keystore
+        env:
+          VANI_KEYSTORE_BASE64: ${{ secrets.VANI_KEYSTORE_BASE64 }}
+          VANI_KEYSTORE_PASSWORD: ${{ secrets.VANI_KEYSTORE_PASSWORD }}
+          VANI_KEY_ALIAS: ${{ secrets.VANI_KEY_ALIAS }}
+          VANI_KEY_PASSWORD: ${{ secrets.VANI_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KS_DIR="$RUNNER_TEMP/signing"
+          mkdir -p "$KS_DIR"
+          KS="$KS_DIR/vani-release.p12"
+          if [ -n "${VANI_KEYSTORE_BASE64:-}" ]; then
+            echo "Using VANI_KEYSTORE_BASE64 release keystore (alias: ${VANI_KEY_ALIAS:-vani})"
+            printf '%s' "$VANI_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > "$KS"
+            if [ -z "${VANI_KEYSTORE_PASSWORD:-}" ]; then
+              echo "::error::VANI_KEYSTORE_BASE64 is set but VANI_KEYSTORE_PASSWORD is missing."
+              exit 1
+            fi
+            if ! keytool -list -keystore "$KS" -storepass "$VANI_KEYSTORE_PASSWORD" \
+              -alias "${VANI_KEY_ALIAS:-vani}" > /dev/null 2>&1; then
+              echo "::error::Keystore validation failed: VANI_KEYSTORE_PASSWORD or VANI_KEY_ALIAS (${VANI_KEY_ALIAS:-vani}) is invalid."
+              exit 1
+            fi
+            echo "Keystore verified for alias ${VANI_KEY_ALIAS:-vani}."
+            {
+              echo "VANI_KEYSTORE_PATH=$KS"
+              echo "VANI_KEY_ALIAS=${VANI_KEY_ALIAS:-vani}"
+              echo "VANI_KEYSTORE_PASSWORD=${VANI_KEYSTORE_PASSWORD}"
+              echo "VANI_KEY_PASSWORD=${VANI_KEY_PASSWORD:-$VANI_KEYSTORE_PASSWORD}"
+              echo "VANI_SIGNED_RELEASE=true"
+            } >> "$GITHUB_ENV"
+          else
+            echo "VANI_SIGNED_RELEASE=false" >> "$GITHUB_ENV"
+            echo "::warning::VANI_KEYSTORE_BASE64 secret is not set — building unsigned/debug-signed APK for CI verification only (release publishing skipped)."
+            {
+              echo "### Signing secrets unavailable"
+              echo "Built with debug signing only; GitHub Release publishing is skipped."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Build release APK
         working-directory: android
-        run: ./gradlew --no-daemon --stacktrace assembleRelease
-      - name: Verify APK
-        run: echo "APK verification"
-      - name: Upload APK artifact
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleRelease
+
+      - name: Verify APK, alignment, signature & checksum
+        run: |
+          set -euo pipefail
+          APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_SRC" ]; then
+            echo "::error::Expected APK not found at $APK_SRC"
+            exit 1
+          fi
+          mkdir -p artifacts
+          cp "$APK_SRC" "artifacts/$APK_NAME"
+          BT="$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -1)"
+          "$BT/zipalign" -c 4 "artifacts/$APK_NAME"
+          "$BT/apksigner" verify --verbose --print-certs "artifacts/$APK_NAME"
+          BADGING="$("$BT/aapt2" dump badging "artifacts/$APK_NAME" | grep -E '^package:')"
+          echo "$BADGING"
+          echo "$BADGING" | grep -q "name='com.akashtyagi.vani'" || { echo "::error::APK package name mismatch"; exit 1; }
+          echo "$BADGING" | grep -q "versionName='$VANI_VERSION_NAME'" || { echo "::error::APK versionName mismatch (expected $VANI_VERSION_NAME)"; exit 1; }
+          (cd artifacts && sha256sum "$APK_NAME" > "$APK_NAME.sha256")
+          APK_BYTES=$(stat -c "%s" "artifacts/$APK_NAME")
+          APK_SHA=$(awk '{print $1}' "artifacts/$APK_NAME.sha256")
+          {
+            echo "- **APK:** \`$APK_NAME\` (\`$APK_BYTES\` bytes)"
+            echo "- **SHA-256:** \`$APK_SHA\`"
+            echo "- **Signed release keystore:** \`${VANI_SIGNED_RELEASE:-false}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          ls -lh artifacts
+
+      - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: Vani-apk-${{ github.run_number }}
-          path:
-            - artifacts/*.apk
-            - artifacts/*.sha256
-      - name: Complete
-        run: echo "Workflow complete"
+          path: |
+            artifacts/*.apk
+            artifacts/*.sha256
+          if-no-files-found: error
 
-# Note: GitHub Release publishing step removed to avoid YAML syntax issues
-# with <<EOF >> heredoc and ### headers. Release notes can be added later.
+      - name: Publish GitHub Release
+        if: >-
+          env.VANI_SIGNED_RELEASE == 'true' &&
+          (
+            (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+            (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+          )
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${RELEASE_TAG:?missing release tag}"
+          TITLE="Vani Ultra v${VANI_VERSION_NAME}"
+          APK_BYTES=$(stat -c "%s" "artifacts/$APK_NAME")
+          APK_SHA=$(awk '{print $1}' "artifacts/$APK_NAME.sha256")
+          NOTES="$(printf '%s\n' \
+            "## Vani Ultra v${VANI_VERSION_NAME}" \
+            "" \
+            "- **Package:** \`com.akashtyagi.vani\`" \
+            "- **Version:** \`${VANI_VERSION_NAME}\` (run #${GITHUB_RUN_NUMBER})" \
+            "- **APK Size:** \`${APK_BYTES}\` bytes" \
+            "- **SHA-256:** \`${APK_SHA}\`" \
+            "- **Commit:** \`${GITHUB_SHA}\`" \
+            "" \
+            "See \`docs/sources/CHANGELOG.md\` for full release notes." \
+          )"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              echo "Updating existing release $TAG via explicit workflow_dispatch..."
+              gh release upload "$TAG" "artifacts/$APK_NAME" "artifacts/$APK_NAME.sha256" --clobber
+              gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest
+            else
+              echo "Release $TAG already exists — leaving existing verified release untouched."
+            fi
+          else
+            gh release create "$TAG" "artifacts/$APK_NAME" "artifacts/$APK_NAME.sha256" \
+              --target "$GITHUB_SHA" \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --latest
+          fi
