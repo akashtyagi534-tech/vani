@@ -1,9 +1,11 @@
 import {
   VaniSpeech,
+  VaniVosk,
   isNativeAndroid,
   type NativeSpeechEvent,
   type NativeSpeechPermissionMap,
   type VaniSpeechPlugin,
+  type VaniVoskPlugin,
 } from '../native';
 import {
   VoiceError,
@@ -456,14 +458,132 @@ export function createWebSpeechEngine(): SpeechEngine {
   };
 }
 
+export type SttEngineMode = 'android-speech' | 'vosk-offline';
+export const STT_MODE_KEY = 'vani.stt.mode.v1';
+
+export function loadSttMode(): SttEngineMode {
+  try {
+    const raw = localStorage.getItem(STT_MODE_KEY);
+    return raw === 'vosk-offline' ? 'vosk-offline' : 'android-speech';
+  } catch {
+    return 'android-speech';
+  }
+}
+
+export function saveSttMode(mode: SttEngineMode): void {
+  try {
+    localStorage.setItem(STT_MODE_KEY, mode === 'vosk-offline' ? 'vosk-offline' : 'android-speech');
+  } catch {
+    /* ignore */
+  }
+  resetSpeechEngine();
+}
+
+export function createVoskSpeechEngine(
+  vosk: VaniVoskPlugin,
+  fallback: SpeechEngine,
+): SpeechEngine {
+  const listeners = new Set<(event: SpeechEvent) => void>();
+  let fallbackUnsub: (() => void) | null = null;
+  let voskSub: { remove: () => Promise<void> } | null = null;
+  let usingVosk = false;
+
+  const emit = (ev: SpeechEvent) => {
+    for (const fn of Array.from(listeners)) {
+      try {
+        fn(ev);
+      } catch {
+        /* isolate subscriber errors */
+      }
+    }
+  };
+
+  const ensureSubs = () => {
+    if (!fallbackUnsub) fallbackUnsub = fallback.subscribe((ev) => {
+      if (!usingVosk) emit(ev);
+    });
+    if (!voskSub) {
+      void vosk.addListener('voskEvent', (ev) => {
+        if (!usingVosk) return;
+        if (ev.type === 'partial' && ev.text) emit({ type: 'partial', text: ev.text });
+        else if (ev.type === 'final' && ev.text) emit({ type: 'final', text: ev.text });
+        else if (ev.type === 'state' && ev.text === 'listening') emit({ type: 'ready' });
+        else if (ev.type === 'state' && ev.text === 'stopped') {
+          usingVosk = false;
+          emit({ type: 'end' });
+        } else if (ev.type === 'error') {
+          usingVosk = false;
+          emit({ type: 'error', code: 'audio', message: ev.text || 'Offline Vosk error.' });
+        }
+      }).then((h) => { voskSub = h; }).catch(() => {});
+    }
+  };
+
+  return {
+    kind: 'native',
+    available: () => fallback.available(),
+    permission: () => fallback.permission(),
+    requestPermission: () => fallback.requestPermission(),
+    async start(opts: SpeechStartOptions = {}) {
+      ensureSubs();
+      const lang = opts.lang || 'hi-IN';
+      try {
+        const st = await vosk.getStatus();
+        const ready = lang.toLowerCase().startsWith('en') ? st.enInReady : st.hiReady;
+        if (ready) {
+          usingVosk = true;
+          await vosk.startListening({ lang });
+          return;
+        }
+      } catch {
+        /* fall through to Android SpeechRecognizer */
+      }
+      usingVosk = false;
+      await fallback.start(opts);
+    },
+    async stop() {
+      if (usingVosk) {
+        try { await vosk.stopListening(); } catch { /* ignore */ }
+        return;
+      }
+      await fallback.stop();
+    },
+    async cancel() {
+      if (usingVosk) {
+        usingVosk = false;
+        try { await vosk.stopListening(); } catch { /* ignore */ }
+        emit({ type: 'cancelled' });
+        return;
+      }
+      await fallback.cancel();
+    },
+    subscribe(listener) {
+      ensureSubs();
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+  };
+}
+
 let nativeSpeech: SpeechEngine | null = null;
+let voskSpeech: SpeechEngine | null = null;
 let webSpeech: SpeechEngine | null = null;
 let testSpeech: SpeechEngine | null = null;
 
-/** Pick the speech engine for the current platform (native Android plugin, else Web Speech API). */
+export function resetSpeechEngine(): void {
+  voskSpeech = null;
+}
+
+/** Pick the speech engine for the current platform (with optional offline Vosk STT on Android). */
 export function activeSpeechEngine(): SpeechEngine {
   if (testSpeech) return testSpeech;
-  if (isNativeAndroid()) return (nativeSpeech ??= createNativeSpeechEngine(VaniSpeech));
+  if (isNativeAndroid()) {
+    const base = (nativeSpeech ??= createNativeSpeechEngine(VaniSpeech));
+    if (loadSttMode() === 'vosk-offline') {
+      return (voskSpeech ??= createVoskSpeechEngine(VaniVosk, base));
+    }
+    return base;
+  }
   return (webSpeech ??= createWebSpeechEngine());
 }
 

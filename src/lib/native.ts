@@ -446,7 +446,7 @@ export interface VaniFaceSecurityPlugin {
 }
 
 export interface VaniNeuralTtsEvent {
-  type: 'start' | 'done' | 'error';
+  type: 'start' | 'done' | 'error' | 'paused' | 'resumed';
   id?: string;
   message?: string;
 }
@@ -460,6 +460,8 @@ export interface VaniNeuralTtsPlugin {
   }>;
   extractVoice(opts: { id: string }): Promise<{ ready: boolean; id: string; dir: string }>;
   speak(opts: { text: string; voiceId?: string; id?: string; speed?: number; queue?: 'flush' | 'add' }): Promise<{ started: boolean; id: string }>;
+  pause(): Promise<{ paused: boolean }>;
+  resume(): Promise<{ resumed: boolean }>;
   stop(): Promise<{ stopped: boolean }>;
   deleteVoice(opts: { id: string }): Promise<{ deleted: boolean; id: string }>;
   addListener(

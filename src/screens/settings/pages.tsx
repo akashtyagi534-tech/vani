@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BrainCircuit, Check, CheckCircle2, Database, Eye, EyeOff, KeyRound, Layers, Mic, Palette, Plus,
+  BrainCircuit, Check, CheckCircle2, Database, Eye, EyeOff, Globe, KeyRound, Layers, Mic, Palette, Plus,
   RotateCcw, Save, Sparkles, Square, Trash2, Volume2, WandSparkles, Wrench,
 } from 'lucide-react';
 import { useApp } from '../../store/AppStore';
@@ -17,9 +17,10 @@ import { testConnection } from '../../lib/ai/client';
 import { toAiError } from '../../lib/ai/errors';
 import {
   TTS_ADAPTER_CATALOG, VOICE_LANGS, activeTtsEngine, cleanVoiceLangPref, getHybridTtsStatus, idleTimeoutMs,
-  loadRemoteTtsApiKey, loadTtsAdapterConfig, normalizeBaseOrigin, normalizeTtsEndpoint, resetHybridTtsEngine,
-  resolveVoiceLang, saveRemoteTtsApiKey, saveTtsAdapterConfig, speakText, stopSpeaking, testRemoteTtsEndpoint,
-  useDictation, useTts, type OfflineNeuralVoiceId, type TtsAdapterConfig, type TtsAdapterMode, type TtsVoice,
+  loadRemoteTtsApiKey, loadSttMode, loadTtsAdapterConfig, normalizeBaseOrigin, normalizeTtsEndpoint,
+  resetHybridTtsEngine, resolveVoiceLang, saveRemoteTtsApiKey, saveSttMode, saveTtsAdapterConfig,
+  speakText, stopSpeaking, testRemoteTtsEndpoint, useDictation, useTts,
+  type OfflineNeuralVoiceId, type SttEngineMode, type TtsAdapterConfig, type TtsAdapterMode, type TtsVoice,
 } from '../../lib/voice';
 
 const TINTS: { hex: string | null; name: string }[] = [
@@ -470,6 +471,7 @@ export function VoicePage() {
   const [voicesLoading, setVoicesLoading] = useState(true);
   const [voiceError, setVoiceError] = useState('');
   const [micHeard, setMicHeard] = useState('');
+  const [sttMode, setSttMode] = useState<SttEngineMode>(() => loadSttMode());
   const [adapterCfg, setAdapterCfg] = useState<TtsAdapterConfig>(() => loadTtsAdapterConfig());
   const [ttsApiKey, setTtsApiKey] = useState('');
   const [ttsKeySaved, setTtsKeySaved] = useState(false);
@@ -735,6 +737,33 @@ export function VoicePage() {
         </p>
       </Section>
 
+      <Section title="STT Engine (Online / Offline Vosk)" hint="Auto-fallback if pack missing">
+        <div className="card grid gap-2">
+          <div className="flex flex-wrap gap-2">
+            {([
+              { id: 'android-speech', label: 'Android SpeechRecognizer' },
+              { id: 'vosk-offline', label: 'Offline Vosk (HI / EN-IN)' },
+            ] as { id: SttEngineMode; label: string }[]).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                className="chip"
+                data-active={sttMode === opt.id}
+                onClick={() => {
+                  saveSttMode(opt.id);
+                  setSttMode(opt.id);
+                }}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <p className="tiny leading-snug">
+            Offline Vosk uses downloaded HI/EN-IN packs on Android with zero cloud APIs. If the requested language pack is not extracted yet, Vani falls back cleanly to Android SpeechRecognizer.
+          </p>
+        </div>
+      </Section>
+
       <Section title="Modular TTS Adapter (System / Hunter Bridge)" hint="Zero hardcoded keys · auto-fallback">
         <div className="card grid gap-3">
           <div className="flex flex-wrap gap-2">
@@ -772,8 +801,15 @@ export function VoicePage() {
                 <option value="piper_hi_pratham_int8">Hindi Male — Pratham int8 (20.0 MB MIT)</option>
                 <option value="piper_en_lessac_int8">English — Lessac int8 (20.0 MB MIT)</option>
               </select>
+              <ToggleRow
+                icon={<Globe size={17} />}
+                title="Auto-switch Hindi / English voice"
+                sub="English text par extracted Lessac pack, Devanagari/Hinglish par Hindi pack use kare."
+                on={adapterCfg.autoSwitchNeuralLang !== false}
+                onChange={(v) => updateAdapter({ autoSwitchNeuralLang: v })}
+              />
               <div className="tiny">
-                Download &amp; extract voice pack in Settings → Voice Models / Ultra Features. Automatically falls back to Android System TTS if not extracted or on low-RAM devices.
+                Download &amp; extract voice pack in Settings → Voice Models / Ultra Features. Supports Pause, Resume, queued streaming, and AudioFocus ducking. Falls back to Android System TTS if not extracted or low-RAM.
               </div>
             </div>
           )}
@@ -783,7 +819,7 @@ export function VoicePage() {
                 className="input"
                 value={adapterCfg.serverUrl}
                 onChange={(e) => updateAdapter({ serverUrl: e.target.value })}
-                placeholder={adapterCfg.mode === 'hunter-tts-lab' ? 'http://192.168.1.10:8765 (Hunter TTS Lab PC)' : 'https://your-pc:8000 (OpenAI /v1/audio/speech)'}
+                placeholder={adapterCfg.mode === 'hunter-tts-lab' ? 'https://your-pc.tailnet.ts.net:8443 (HTTPS Hunter Bridge)' : 'https://your-pc:8443 (OpenAI /v1/audio/speech)'}
                 aria-label="Custom TTS server URL"
                 autoComplete="off"
               />

@@ -11,6 +11,7 @@
  * inside `activeSecretDriver()` (Android Keystore AES-256-GCM on native builds).
  */
 import { activeSecretDriver, type SecretDriver } from '../secrets';
+import { detectSpeechLanguage } from './language';
 import {
   VoiceError,
   type SpeakOptions,
@@ -40,6 +41,8 @@ export type TtsAdapterConfig = {
   voice: string;
   /** Offline Sherpa-ONNX Piper voice pack ID (used when `mode === 'sherpa-piper-offline'`). */
   neuralVoiceId?: OfflineNeuralVoiceId;
+  /** Auto-switch between extracted Hindi & English Piper packs based on text script/Hinglish. */
+  autoSwitchNeuralLang?: boolean;
   /** Language code sent to Hunter TTS Lab (`hi`, `en`, etc.). */
   language?: string;
   /** When true, low-RAM / offline / missing voice errors transparently fall back to Android TTS. */
@@ -57,6 +60,7 @@ export const DEFAULT_TTS_ADAPTER_CONFIG: TtsAdapterConfig = {
   model: 'voxcpm2',
   voice: 'alloy',
   neuralVoiceId: 'piper_hi_priyamvada_int8',
+  autoSwitchNeuralLang: true,
   language: 'hi',
   autoFallback: true,
   timeoutMs: 12_000,
@@ -194,6 +198,7 @@ export function loadTtsAdapterConfig(storage: Storage | null = safeStorage()): T
       model: typeof p.model === 'string' && p.model.trim() ? p.model.trim().slice(0, 80) : DEFAULT_TTS_ADAPTER_CONFIG.model,
       voice: typeof p.voice === 'string' && p.voice.trim() ? p.voice.trim().slice(0, 80) : DEFAULT_TTS_ADAPTER_CONFIG.voice,
       neuralVoiceId,
+      autoSwitchNeuralLang: p.autoSwitchNeuralLang !== false,
       language: typeof p.language === 'string' && p.language.trim() ? p.language.trim().slice(0, 12) : 'hi',
       autoFallback: p.autoFallback !== false,
       timeoutMs: typeof p.timeoutMs === 'number' && Number.isFinite(p.timeoutMs)
@@ -585,9 +590,34 @@ export type NeuralTtsDriverLike = {
   isAvailable(): boolean;
   getStatus(): Promise<{ voices: Record<string, { ready: boolean }> }>;
   speak(opts: { text: string; voiceId: string; id: string; speed?: number; queue?: 'flush' | 'add' }): Promise<{ started: boolean }>;
+  pause?(): Promise<unknown>;
+  resume?(): Promise<unknown>;
   stop(): Promise<unknown>;
   subscribe(listener: (ev: TtsEvent) => void): () => void;
 };
+
+function pickNeuralVoiceId(
+  text: string,
+  preferred: OfflineNeuralVoiceId,
+  autoSwitch: boolean,
+  voices: Record<string, { ready: boolean }>,
+): OfflineNeuralVoiceId | null {
+  if (autoSwitch) {
+    const lang = detectSpeechLanguage(text);
+    if (lang === 'en' && voices.piper_en_lessac_int8?.ready) return 'piper_en_lessac_int8';
+    if (lang === 'hi') {
+      if (preferred.startsWith('piper_hi_') && voices[preferred]?.ready) return preferred;
+      if (voices.piper_hi_priyamvada_int8?.ready) return 'piper_hi_priyamvada_int8';
+      if (voices.piper_hi_pratham_int8?.ready) return 'piper_hi_pratham_int8';
+    }
+  }
+  if (voices[preferred]?.ready) return preferred;
+  const fallbackOrder: OfflineNeuralVoiceId[] = ['piper_hi_priyamvada_int8', 'piper_hi_pratham_int8', 'piper_en_lessac_int8'];
+  for (const cand of fallbackOrder) {
+    if (voices[cand]?.ready) return cand;
+  }
+  return null;
+}
 
 export function createHybridTtsEngine(opts: {
   fallback: TtsEngine;
@@ -646,19 +676,25 @@ export function createHybridTtsEngine(opts: {
       const lowMem = opts.isLowMemory?.() ?? false;
 
       if (cfg.mode === 'sherpa-piper-offline') {
-        const voiceId = cfg.neuralVoiceId ?? 'piper_hi_priyamvada_int8';
+        const preferredVoice = cfg.neuralVoiceId ?? 'piper_hi_priyamvada_int8';
         let fallbackReason = lowMem
           ? 'Low-memory fallback to Android System TTS.'
-          : `Offline voice pack (${voiceId}) not downloaded/extracted — using Android System TTS.`;
+          : `Offline voice pack (${preferredVoice}) not downloaded/extracted — using Android System TTS.`;
         if (opts.neuralTts?.isAvailable() && !lowMem) {
           try {
             const st = await opts.neuralTts.getStatus();
-            if (st.voices?.[voiceId]?.ready) {
+            const chosen = pickNeuralVoiceId(
+              speakOpts.text,
+              preferredVoice,
+              cfg.autoSwitchNeuralLang !== false,
+              st.voices ?? {},
+            );
+            if (chosen) {
               const id = speakOpts.id ?? `ntts-${++runSeq}`;
               report({ activeBackend: 'sherpa-piper-offline', online: false, lowMemory: false, lastFallbackReason: null });
               await opts.neuralTts.speak({
                 text: speakOpts.text,
-                voiceId,
+                voiceId: chosen,
                 id,
                 speed: speakOpts.rate,
                 queue: speakOpts.queue,
@@ -732,6 +768,35 @@ export function createHybridTtsEngine(opts: {
         if (ac.signal.aborted || seq !== runSeq) return;
         if (!res.ok) {
           if (cfg.autoFallback) {
+            if (opts.neuralTts?.isAvailable() && !lowMem) {
+              try {
+                const st = await opts.neuralTts.getStatus();
+                const chosen = pickNeuralVoiceId(
+                  speakOpts.text,
+                  cfg.neuralVoiceId ?? 'piper_hi_priyamvada_int8',
+                  cfg.autoSwitchNeuralLang !== false,
+                  st.voices ?? {},
+                );
+                if (chosen) {
+                  report({
+                    activeBackend: 'sherpa-piper-offline',
+                    online: false,
+                    lowMemory: false,
+                    lastFallbackReason: `${res.error} — fell back to local Piper (${chosen}).`,
+                  });
+                  await opts.neuralTts.speak({
+                    text: speakOpts.text,
+                    voiceId: chosen,
+                    id,
+                    speed: speakOpts.rate,
+                    queue: speakOpts.queue,
+                  });
+                  return;
+                }
+              } catch {
+                /* fall through to Android System TTS */
+              }
+            }
             report({
               activeBackend: 'android-system',
               online: false,

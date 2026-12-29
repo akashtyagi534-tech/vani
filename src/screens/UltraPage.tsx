@@ -495,6 +495,8 @@ export function UltraFeaturesPage() {
             <div className="flex flex-wrap gap-2">
               <button type="button" className="btn btn-sm" onClick={() => void runNttsExtract()}>Extract</button>
               <button type="button" className="btn btn-sm btn-primary" onClick={() => void runNttsSpeak()}>Test Offline Speak</button>
+              <button type="button" className="btn btn-sm" onClick={() => { if (native) void VaniNeuralTts.pause(); }}>Pause</button>
+              <button type="button" className="btn btn-sm" onClick={() => { if (native) void VaniNeuralTts.resume(); }}>Resume</button>
               <button type="button" className="btn btn-sm" onClick={() => { if (native) void VaniNeuralTts.stop(); }}>Stop</button>
               <button type="button" className="btn btn-sm" onClick={() => void runNttsDelete()}>Delete</button>
             </div>

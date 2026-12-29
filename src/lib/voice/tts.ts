@@ -349,14 +349,16 @@ export function activeTtsEngine(): TtsEngine {
       isAvailable: () => isNativeAndroid(),
       getStatus: () => VaniNeuralTts.getStatus(),
       speak: (o) => VaniNeuralTts.speak(o),
+      pause: () => VaniNeuralTts.pause(),
+      resume: () => VaniNeuralTts.resume(),
       stop: () => VaniNeuralTts.stop(),
       subscribe: (listener) => {
         let removed = false;
         let handle: { remove: () => Promise<void> } | null = null;
         void VaniNeuralTts.addListener('neuralTtsEvent', (ev) => {
           if (removed) return;
-          if (ev.type === 'start') listener({ type: 'start', id: ev.id });
-          else if (ev.type === 'done') listener({ type: 'done', id: ev.id });
+          if (ev.type === 'start' || ev.type === 'resumed') listener({ type: 'start', id: ev.id });
+          else if (ev.type === 'done' || ev.type === 'paused') listener({ type: 'done', id: ev.id });
           else listener({ type: 'error', id: ev.id, code: 'tts_failed', message: ev.message });
         }).then((h) => { handle = h; }).catch(() => {});
         return () => {

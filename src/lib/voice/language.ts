@@ -45,3 +45,29 @@ export function idleTimeoutMs(raw: unknown, fallbackSec = 12): number {
   const sec = Number.isFinite(n) && n > 0 ? Math.min(40, Math.max(4, n)) : fallbackSec;
   return Math.round(sec * 1000);
 }
+
+const HINGLISH_MARKERS = new Set([
+  'aap', 'aapka', 'abhi', 'accha', 'acha', 'aur', 'bhai', 'batao', 'bata', 'bilkul',
+  'chalo', 'chahiye', 'dost', 'hai', 'hain', 'hoon', 'hun', 'hua', 'hui', 'jao',
+  'kaise', 'karo', 'kya', 'kyun', 'main', 'mera', 'meri', 'mere', 'mujhe', 'nahi',
+  'namaste', 'pehle', 'phir', 'raha', 'rahi', 'rahe', 'sab', 'samajh', 'suno',
+  'theek', 'thik', 'tum', 'tumhara', 'woh', 'yaar', 'yeh', 'zaroor',
+]);
+
+/**
+ * Lightweight offline Hindi/Hinglish vs English detector for auto-picking the best
+ * extracted Piper voice pack (`hi` vs `en`). Devanagari always selects `hi`; Latin
+ * text with >=2 common Hinglish words (or >=20% Hinglish token share) selects `hi`.
+ */
+export function detectSpeechLanguage(text: string): 'hi' | 'en' {
+  const sample = (text || '').trim();
+  if (!sample) return 'hi';
+  if (/[\u0900-\u097F]/.test(sample)) return 'hi';
+  const tokens = sample.toLowerCase().match(/[a-z]+/g) ?? [];
+  if (!tokens.length) return 'hi';
+  let hits = 0;
+  for (const tok of tokens) {
+    if (HINGLISH_MARKERS.has(tok)) hits += 1;
+  }
+  return hits >= 2 || (tokens.length <= 4 && hits >= 1) || hits / tokens.length >= 0.2 ? 'hi' : 'en';
+}

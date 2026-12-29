@@ -1,8 +1,12 @@
 package com.akashtyagi.vani;
 
+import android.content.Context;
 import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
 import android.media.AudioFormat;
+import android.media.AudioManager;
 import android.media.AudioTrack;
+import android.os.Build;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -43,10 +47,86 @@ public class VaniNeuralTtsPlugin extends Plugin {
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final AtomicLong speakSeq = new AtomicLong(0);
+    private final Object pauseLock = new Object();
 
     private OfflineTts tts;
     private String loadedVoiceId = "";
     private volatile AudioTrack activeTrack;
+    private volatile boolean paused = false;
+    private volatile boolean pausedByFocusLoss = false;
+    private volatile String activeUtteranceId = "";
+    private AudioManager audioManager;
+    private AudioFocusRequest focusRequest;
+
+    private final AudioManager.OnAudioFocusChangeListener focusListener = change -> {
+        if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT || change == AudioManager.AUDIOFOCUS_LOSS) {
+            if (!paused && activeTrack != null) {
+                pausedByFocusLoss = true;
+                setPausedInternal(true);
+            }
+        } else if (change == AudioManager.AUDIOFOCUS_GAIN) {
+            if (pausedByFocusLoss) {
+                pausedByFocusLoss = false;
+                setPausedInternal(false);
+            }
+        }
+    };
+
+    private void ensureAudioManager() {
+        if (audioManager == null) {
+            audioManager = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        }
+    }
+
+    private void requestFocus() {
+        ensureAudioManager();
+        if (audioManager == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (focusRequest == null) {
+                AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build();
+                focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(attrs)
+                    .setOnAudioFocusChangeListener(focusListener)
+                    .setWillPauseWhenDucked(false)
+                    .build();
+            }
+            audioManager.requestAudioFocus(focusRequest);
+        } else {
+            audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+        }
+    }
+
+    private void abandonFocus() {
+        if (audioManager == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusRequest != null) {
+                audioManager.abandonAudioFocusRequest(focusRequest);
+            } else {
+                audioManager.abandonAudioFocus(focusListener);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void setPausedInternal(boolean value) {
+        synchronized (pauseLock) {
+            paused = value;
+            AudioTrack t = activeTrack;
+            if (t != null) {
+                try {
+                    if (value) t.pause();
+                    else t.play();
+                } catch (Exception ignored) {}
+            }
+            if (!value) pauseLock.notifyAll();
+        }
+        String id = activeUtteranceId;
+        if (id != null && !id.isEmpty()) {
+            emitEvent(value ? "paused" : "resumed", id, loadedVoiceId);
+        }
+    }
 
     private File modelBaseDir(String id) {
         return new File(getContext().getFilesDir(), "vani_models/" + id);
@@ -177,6 +257,11 @@ public class VaniNeuralTtsPlugin extends Plugin {
     }
 
     private void stopTrackImmediate() {
+        synchronized (pauseLock) {
+            paused = false;
+            pausedByFocusLoss = false;
+            pauseLock.notifyAll();
+        }
         AudioTrack t = activeTrack;
         activeTrack = null;
         if (t != null) {
@@ -185,6 +270,7 @@ public class VaniNeuralTtsPlugin extends Plugin {
             try { t.stop(); } catch (Exception ignored) {}
             try { t.release(); } catch (Exception ignored) {}
         }
+        abandonFocus();
     }
 
     @PluginMethod
@@ -290,11 +376,24 @@ public class VaniNeuralTtsPlugin extends Plugin {
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .build();
                 activeTrack = track;
+                activeUtteranceId = utteranceId;
+                requestFocus();
                 emitEvent("start", utteranceId, targetVoice);
                 track.play();
                 int pos = 0;
                 int chunk = 2048;
                 while (pos < pcm16.length && speakSeq.get() == mySeq) {
+                    synchronized (pauseLock) {
+                        while (paused && speakSeq.get() == mySeq) {
+                            try {
+                                pauseLock.wait(250);
+                            } catch (InterruptedException ie) {
+                                Thread.currentThread().interrupt();
+                                break;
+                            }
+                        }
+                    }
+                    if (speakSeq.get() != mySeq) break;
                     int n = Math.min(chunk, pcm16.length - pos);
                     int written = track.write(pcm16, pos, n);
                     if (written <= 0) break;
@@ -302,16 +401,43 @@ public class VaniNeuralTtsPlugin extends Plugin {
                 }
                 if (activeTrack == track) {
                     activeTrack = null;
+                    activeUtteranceId = "";
                     try { track.stop(); } catch (Exception ignored) {}
                     try { track.release(); } catch (Exception ignored) {}
+                    abandonFocus();
                 }
                 if (speakSeq.get() == mySeq) emitEvent("done", utteranceId, targetVoice);
             } catch (Exception e) {
+                abandonFocus();
                 if (speakSeq.get() == mySeq) {
                     emitEvent("error", utteranceId, e.getMessage() != null ? e.getMessage() : "Neural TTS failed.");
                 }
             }
         });
+    }
+
+    @PluginMethod
+    public void pause(PluginCall call) {
+        if (activeTrack == null) {
+            call.resolve(new JSObject().put("paused", false));
+            return;
+        }
+        pausedByFocusLoss = false;
+        setPausedInternal(true);
+        abandonFocus();
+        call.resolve(new JSObject().put("paused", true));
+    }
+
+    @PluginMethod
+    public void resume(PluginCall call) {
+        if (activeTrack == null) {
+            call.resolve(new JSObject().put("resumed", false));
+            return;
+        }
+        pausedByFocusLoss = false;
+        requestFocus();
+        setPausedInternal(false);
+        call.resolve(new JSObject().put("resumed", true));
     }
 
     @PluginMethod
