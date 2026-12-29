@@ -10,7 +10,7 @@ def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 // Single source of truth for the app version: CI env > Gradle property > package.json.
 // versionCode = semver code * 10000 + CI run number, so every build is a strict
 // upgrade (10k builds of headroom per version before the run counter wraps).
-def vaniPkgVersion = '2.8.0'
+def vaniPkgVersion = '2.9.0'
 try {
     def pkg = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json'))
     if (pkg.version) vaniPkgVersion = pkg.version.toString().trim()
@@ -97,6 +97,8 @@ android {
     implementation 'com.google.ai.edge.litert:litert:1.4.0'
     implementation 'com.alphacephei:vosk-android:0.3.75'
     implementation 'org.apache.commons:commons-compress:1.28.0'
+    implementation 'com.google.android.filament:filament-android:1.82.0'
+    implementation 'com.google.android.filament:gltfio-android:1.82.0'
     implementation files('libs/sherpa-onnx-static-1.13.8.aar')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

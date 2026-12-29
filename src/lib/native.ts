@@ -483,7 +483,67 @@ export const VaniBiometric = registerPlugin<VaniBiometricPlugin>('VaniBiometric'
 export const VaniVosk = registerPlugin<VaniVoskPlugin>('VaniVosk');
 export const VaniSpeakerId = registerPlugin<VaniSpeakerIdPlugin>('VaniSpeakerId');
 export const VaniFaceSecurity = registerPlugin<VaniFaceSecurityPlugin>('VaniFaceSecurity');
+export interface VaniWakeWordStudioStatus {
+  pos: number;
+  neg: number;
+  noise: number;
+  speakerOverlap: number;
+  readyForTraining: boolean;
+  recent: { file: string; label: string; speaker: string; accent: string; split: string; duration_s: number; rms: number }[];
+  model: {
+    installed: boolean;
+    loaded: boolean;
+    sizeBytes: number;
+    sha256?: string;
+    inputType: string;
+    outputType: string;
+    inputShape: string;
+    threshold: number;
+    statusMessage: string;
+  };
+}
+
+export interface VaniWakeWordStudioPlugin {
+  getDatasetStatus(): Promise<VaniWakeWordStudioStatus>;
+  recordClip(opts: {
+    label: 'pos' | 'neg' | 'noise';
+    speaker: string;
+    accent: string;
+    durationMs?: number;
+    consentConfirmed: boolean;
+  }): Promise<VaniWakeWordStudioStatus & { savedFile: string; rms: number; split: string }>;
+  deleteClip(opts: { file: string }): Promise<VaniWakeWordStudioStatus>;
+  exportDatasetZip(): Promise<{ exported: boolean; entries: number; sizeBytes: number }>;
+  pickAndImportModel(): Promise<VaniWakeWordStudioStatus & { imported: boolean; sha256: string }>;
+  testModel(opts?: { threshold?: number; requiredHits?: number }): Promise<{
+    ok: boolean;
+    zeroInputScore: number;
+    inputType: string;
+    outputType: string;
+    inputShape: string;
+    threshold: number;
+    statusMessage: string;
+  }>;
+  clearModel(): Promise<VaniWakeWordStudioStatus>;
+}
+
+export interface VaniAvatarStatus {
+  filamentAvailable: boolean;
+  glbInstalled: boolean;
+  glbSizeBytes: number;
+  glbSha256?: string;
+}
+
+export interface VaniAvatarPlugin {
+  getStatus(): Promise<VaniAvatarStatus>;
+  pickAndImportGlb(): Promise<{ imported: boolean; sizeBytes: number; sha256: string; filamentAvailable: boolean }>;
+  openNativeViewer(): Promise<{ opened: boolean }>;
+  clearGlb(): Promise<{ cleared: boolean }>;
+}
+
 export const VaniNeuralTts = registerPlugin<VaniNeuralTtsPlugin>('VaniNeuralTts');
+export const VaniWakeWordStudio = registerPlugin<VaniWakeWordStudioPlugin>('VaniWakeWordStudio');
+export const VaniAvatar = registerPlugin<VaniAvatarPlugin>('VaniAvatar');
 
 export function isNativeAndroid(): boolean {
   try {

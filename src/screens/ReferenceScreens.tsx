@@ -15,8 +15,12 @@ import { addDocument, loadRagStore, saveRagStore } from '../lib/rag/engine';
 import { resolveModel } from '../lib/ai/catalog';
 import { getTransport } from '../lib/ai/transport';
 import {
-  VaniAutomation, VaniTools, isNativeAndroid, type NativeAutomationPermissionStatus, type NativeNotificationItem,
+  VaniAutomation, VaniAvatar, VaniTools, isNativeAndroid,
+  type NativeAutomationPermissionStatus, type NativeNotificationItem, type VaniAvatarStatus,
 } from '../lib/native';
+import {
+  clearCustomGlbMeta, loadCustomGlbMeta, saveCustomGlbMeta, validateGlbBuffer, type CustomGlbMeta,
+} from '../lib/avatar/glbAsset';
 import { speakText } from '../lib/voice';
 
 /* ─────────────────────────── Notifications Screen (exact reference UI) ─────────────────────────── */
@@ -24,15 +28,15 @@ import { speakText } from '../lib/voice';
 type LocalNotice = { id: string; title: string; body: string; when: string };
 
 const VANI_ANNOUNCEMENT: LocalNotice = {
-  id: 'vani-v280',
-  title: 'Vani Ultra 2.8.0: INT8 Wake-Word Engine, Offline Jarvis Commands, Human Bust Avatar & Failover',
+  id: 'vani-v290',
+  title: 'Vani Ultra 2.9.0: Hey Vani Recording Studio, SAF Model/GLB Importers, 402 Hard-Skip & Filament Prep',
   body: [
-    'Offline Jarvis Commands (Zero Key / Zero Internet): Home Live Voice ab bina API key ya internet ke bhi time, battery, torch, volume, ringer, Wi-Fi/Bluetooth/Brightness/NFC settings, open app, reminders aur RAG notes execute karke bolta hai.',
-    'INT8 + FP32 Wake-Word Engine: VaniWakeWordEngine.java ab FLOAT32 + INT8/UINT8 quantized TFLite models (quantizationParams scale/zeroPoint), sensitivity threshold, 2-hit debounce aur 1.5s cooldown support karta hai — plus speaker-disjoint collect_dataset.py, validate_model.py aur Colab GPU notebook.',
-    'Human-Like 3D Bust Avatar & GLB Validator: Avatar3D upgraded with head/neck/shoulders/hair, blinking eyelids, gaze tracking, expressive brows, aur multi-viseme lip-sync (+ src/lib/avatar/glbAsset.ts glTF 2.0 validator). Native Filament GLB asset abhi PENDING hai.',
-    'AI Retry & Failover + Phone Shortcuts: runChat me transient retry aur multi-provider failover wired; Wi-Fi/Volume panels, NFC, Brightness, Apps, Location & Privacy shortcuts added.',
+    'In-App Hey Vani Studio (#/wakeword-studio): Phone par hi consented 16 kHz mono WAV positive/negative clips record karo (speaker-ID SHA-256 disjoint split), Colab ZIP export karo, aur trained model.tflite Android SAF se import/validate/test karo.',
+    'Custom 3D .glb Avatar Import + Filament 1.82.0: Persona settings me apna CC0/CC-BY .glb validate (25 MB cap, glTF 2.0, morph targets, license checkbox) aur native Filament viewer se preview karo. Stylized 3D human bust default/fallback rahega.',
+    '402 Credits Hard-Skip & INT8 Precision: HTTP 402 providers session ke liye bina retry stall ke turant skip honge; VaniWakeWordEngine quantization double-precision aur NaN/Inf clamping ke saath hardened.',
+    'Android 15/16 16 KB ELF Audit: Sabhi 6 arm64-v8a .so libs (plus Filament 1.82.0 & gltfio 1.82.0) 16 KB page-size aligned verified.',
   ].join('\n\n'),
-  when: 'Aaj · v2.8.0',
+  when: 'Aaj · v2.9.0',
 };
 
 export function NotificationsScreen() {
@@ -393,8 +397,105 @@ export function YaadeinScreen() {
 
 export function PersonaPage() {
   const { data, setSetting, setFlag } = useApp();
+  const native = isNativeAndroid();
   const [dancing, setDancing] = useState(false);
   const avatar3d = Boolean(data.flags['ui.avatar3d']);
+  const [glbMeta, setGlbMeta] = useState<CustomGlbMeta | null>(() => loadCustomGlbMeta());
+  const [glbLicenseOk, setGlbLicenseOk] = useState(false);
+  const [avatarStatus, setAvatarStatus] = useState<VaniAvatarStatus | null>(null);
+  const [glbNotice, setGlbNotice] = useState('');
+
+  useEffect(() => {
+    if (!native) return;
+    void VaniAvatar.getStatus().then(setAvatarStatus).catch(() => {});
+  }, [native]);
+
+  const handleGlbFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (!glbLicenseOk) {
+      setGlbNotice('Pehle CC0 / CC-BY license confirmation checkbox tick karo.');
+      return;
+    }
+    try {
+      const buf = await file.arrayBuffer();
+      const res = validateGlbBuffer(buf);
+      if (!res.ok) {
+        setGlbNotice(`Rejected: ${res.error}`);
+        return;
+      }
+      const meta: CustomGlbMeta = {
+        fileName: file.name,
+        byteLength: res.byteLength,
+        meshCount: res.meshCount,
+        skinCount: res.skinCount,
+        animationCount: res.animationCount,
+        hasLipSyncVisemes: res.hasLipSyncVisemes,
+        hasBlinkTarget: res.hasBlinkTarget,
+        copyright: res.copyright,
+        licenseConfirmed: true,
+        importedAt: Date.now(),
+      };
+      saveCustomGlbMeta(meta);
+      setGlbMeta(meta);
+      setGlbNotice(`Validated ${file.name} (${Math.round(res.byteLength / 1024)} KB, meshes=${res.meshCount}, skins=${res.skinCount}, visemes=${res.hasLipSyncVisemes ? 'yes' : 'no'}, blink=${res.hasBlinkTarget ? 'yes' : 'no'}).`);
+    } catch (err) {
+      setGlbNotice(err instanceof Error ? err.message : 'GLB read failed.');
+    }
+  };
+
+  const handleNativeGlbImport = async () => {
+    if (!glbLicenseOk) {
+      setGlbNotice('Pehle CC0 / CC-BY license confirmation checkbox tick karo.');
+      return;
+    }
+    try {
+      const r = await VaniAvatar.pickAndImportGlb();
+      setAvatarStatus({
+        filamentAvailable: r.filamentAvailable,
+        glbInstalled: true,
+        glbSizeBytes: r.sizeBytes,
+        glbSha256: r.sha256,
+      });
+      const meta: CustomGlbMeta = {
+        fileName: 'custom_avatar.glb',
+        byteLength: r.sizeBytes,
+        meshCount: 0,
+        skinCount: 0,
+        animationCount: 0,
+        hasLipSyncVisemes: false,
+        hasBlinkTarget: false,
+        copyright: null,
+        licenseConfirmed: true,
+        sha256: r.sha256,
+        importedAt: Date.now(),
+      };
+      saveCustomGlbMeta(meta);
+      setGlbMeta(meta);
+      setGlbNotice(`Imported custom_avatar.glb (${Math.round(r.sizeBytes / 1024)} KB, SHA-256 ${r.sha256.slice(0, 12)}…).`);
+    } catch (err) {
+      setGlbNotice(err instanceof Error ? err.message : 'SAF GLB import failed.');
+    }
+  };
+
+  const clearGlb = async () => {
+    clearCustomGlbMeta();
+    setGlbMeta(null);
+    if (native) {
+      try {
+        await VaniAvatar.clearGlb();
+        setAvatarStatus(await VaniAvatar.getStatus());
+      } catch { /* ignore */ }
+    }
+    setGlbNotice('Custom .glb removed — Canvas 3D human bust fallback active.');
+  };
+
+  const openFilamentViewer = async () => {
+    try {
+      await VaniAvatar.openNativeViewer();
+    } catch (err) {
+      setGlbNotice(err instanceof Error ? err.message : 'Filament viewer unavailable.');
+    }
+  };
 
   const previewVoice = () => {
     void speakText({
@@ -435,8 +536,45 @@ export function PersonaPage() {
             {avatar3d ? 'Use 2D Orb' : 'Try 3D Avatar'}
           </button>
         </div>
-        <div className="tiny mt-2 text-center">3D Reactive Sphere (low-memory fallback to 2D Orb). Native Filament GLB: PENDING.</div>
+        <div className="tiny mt-2 text-center">Stylized 3D Human Bust (low-memory fallback to 2D Orb). Native Filament 1.82.0 viewer ready for user-supplied CC0/CC-BY .glb.</div>
       </div>
+
+      <Section title="Custom 3D .glb Avatar (Optional)" hint="≤25 MB · glTF 2.0 · CC0/CC-BY">
+        <div className="card grid gap-2.5">
+          <label className="flex items-start gap-2 tiny cursor-pointer">
+            <input type="checkbox" checked={glbLicenseOk} onChange={(e) => setGlbLicenseOk(e.target.checked)} className="mt-0.5" />
+            <span>I confirm this <code>.glb</code> model is CC0 / CC-BY or I own full rights to use it.</span>
+          </label>
+          <div className="flex gap-2 flex-wrap">
+            <label className="btn btn-sm btn-primary" style={{ cursor: 'pointer' }}>
+              <Upload size={14} /> Validate .glb File
+              <input type="file" accept=".glb" className="hidden" onChange={(e) => { void handleGlbFile(e.target.files?.[0]); e.target.value = ''; }} />
+            </label>
+            {native && (
+              <button type="button" className="btn btn-sm" onClick={() => void handleNativeGlbImport()}>
+                SAF Import to Filament
+              </button>
+            )}
+            {native && avatarStatus?.filamentAvailable && avatarStatus?.glbInstalled && (
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => void openFilamentViewer()}>
+                Open Native 3D Viewer
+              </button>
+            )}
+            {(glbMeta || avatarStatus?.glbInstalled) && (
+              <button type="button" className="btn btn-sm" onClick={() => void clearGlb()}>
+                <Trash2 size={13} /> Clear .glb
+              </button>
+            )}
+          </div>
+          {glbMeta && (
+            <div className="tiny font-mono muted break-all">
+              {glbMeta.fileName} · {Math.round(glbMeta.byteLength / 1024)} KB
+              {glbMeta.sha256 ? ` · SHA-256 ${glbMeta.sha256.slice(0, 12)}…` : ` · meshes=${glbMeta.meshCount} skins=${glbMeta.skinCount} visemes=${glbMeta.hasLipSyncVisemes ? 'yes' : 'no'} blink=${glbMeta.hasBlinkTarget ? 'yes' : 'no'}`}
+            </div>
+          )}
+          {glbNotice && <div className="tiny">{glbNotice}</div>}
+        </div>
+      </Section>
 
       <Section title="Orb style (8 personas)">
         <div className="flex gap-2 overflow-x-auto pb-2">

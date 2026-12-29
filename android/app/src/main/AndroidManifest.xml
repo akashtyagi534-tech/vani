@@ -65,6 +65,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".VaniFilamentViewerActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen" />
+
         <receiver
             android:name=".VaniReminderReceiver"
             android:exported="false" />

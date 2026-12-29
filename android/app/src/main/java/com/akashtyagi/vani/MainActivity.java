@@ -25,6 +25,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(VaniSpeakerIdPlugin.class);
         registerPlugin(VaniFaceSecurityPlugin.class);
         registerPlugin(VaniNeuralTtsPlugin.class);
+        registerPlugin(VaniWakeWordStudioPlugin.class);
+        registerPlugin(VaniAvatarPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         if (this.bridge != null && this.bridge.getWebView() != null) {

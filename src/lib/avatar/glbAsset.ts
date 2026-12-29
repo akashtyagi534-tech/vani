@@ -88,3 +88,47 @@ export function validateGlbBuffer(buffer: ArrayBuffer | Uint8Array): GlbValidati
     generator: typeof gltf.asset?.generator === 'string' ? gltf.asset.generator : null,
   };
 }
+
+export const CUSTOM_GLB_META_KEY = 'vani.avatar.customGlb.v1';
+
+export type CustomGlbMeta = {
+  fileName: string;
+  byteLength: number;
+  meshCount: number;
+  skinCount: number;
+  animationCount: number;
+  hasLipSyncVisemes: boolean;
+  hasBlinkTarget: boolean;
+  copyright: string | null;
+  licenseConfirmed: boolean;
+  sha256?: string;
+  importedAt: number;
+};
+
+export function saveCustomGlbMeta(meta: CustomGlbMeta): void {
+  try {
+    localStorage.setItem(CUSTOM_GLB_META_KEY, JSON.stringify(meta));
+  } catch {
+    /* ignore storage quota */
+  }
+}
+
+export function loadCustomGlbMeta(): CustomGlbMeta | null {
+  try {
+    const raw = localStorage.getItem(CUSTOM_GLB_META_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as Partial<CustomGlbMeta>;
+    if (!p || typeof p.fileName !== 'string' || typeof p.byteLength !== 'number') return null;
+    return p as CustomGlbMeta;
+  } catch {
+    return null;
+  }
+}
+
+export function clearCustomGlbMeta(): void {
+  try {
+    localStorage.removeItem(CUSTOM_GLB_META_KEY);
+  } catch {
+    /* ignore */
+  }
+}
