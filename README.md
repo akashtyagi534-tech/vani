@@ -3,9 +3,17 @@
 Clean-room Android app (`com.akashtyagi.vani`) built with **React 19 + TypeScript + Vite + Tailwind CSS v4 + Capacitor 9**.
 Vani is voice-first, works in Hinglish, and is **BYOK** (bring your own key): you add your own Gemini, Groq or OpenRouter key in Settings → Brain. No keys are hardcoded, bundled or shipped.
 
-> Status: **Vani Ultra (`v2.6.0`) complete** — wires **offline neural Piper TTS** (`sherpa-onnx-static-link-onnxruntime-1.13.8.aar`, `Apache-2.0`) **app-wide** into Chat and Home Live Voice with queued sentence streaming + instant barge-in, fixes the **NFC HCE Devanagari UTF-8 APDU overflow**, pins **`commons-compress` R8 keep rules**, adds a pure-stdlib consented **wake-word dataset collector** (`scripts/wakeword/collect_dataset.py`), and cleans up committed `__pycache__/*.pyc` files. See [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
+> Status: **Vani Ultra (`v2.7.0`) complete** — wires **offline Vosk STT** into main dictation, adds **Piper Pause/Resume + API 26+ AudioFocus + auto Hindi/English switching + Remote→Piper→System fallback**, hardens the **HTTPS Hunter PC Bridge** (TLS 1.2+, pairing, cancel, DoS caps), adds **AI token/usage monitoring** (6 providers) + key-free **`web_search` citations tool**, adds wake-word `--manifest`/`--quantize-int8`, and ships **signed APK + AAB** releases. See [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
 
-## Vani Ultra features (new in `2.6.0`)
+## Vani Ultra features (new in `2.7.0`)
+
+- **Offline Vosk STT Wiring (`speech.ts`, `VoicePage`)**: Select `Offline Vosk (HI / EN-IN)` directly for Home/Chat dictation with transparent fallback to Android `SpeechRecognizer`.
+- **Piper Pause/Resume, AudioFocus & Auto-Language (`VaniNeuralTtsPlugin.java`, `language.ts`, `ttsAdapter.ts`)**: Real sample-offset `pause()`/`resume()`, `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`, automatic Hindi/Hinglish vs English voice pack switching, and Remote → Local Piper → Android System fallback cascade.
+- **Hardened HTTPS Hunter PC Bridge (`scripts/hunter-tts-bridge.py`)**: TLS 1.2+ flags, `POST /api/pair`, `POST /api/jobs/cancel`, 64 KB / 2000-char caps, and non-loopback auth enforcement.
+- **AI Usage Monitor & Web Research (`src/lib/ai/usage.ts`, `src/lib/tools/webSearch.ts`)**: Persistent request/error/token ledger across all 6 providers plus key-free Wikipedia/DuckDuckGo `web_search` tool with exact URL citations.
+- **Wake-Word Pipeline & Signed AAB**: `--manifest` leak-free splits + `--quantize-int8` export in `train_hey_vani.py`; `./gradlew bundleRelease` signed `.aab` + checksum alongside `.apk`.
+
+## Vani Ultra features (in `2.6.0`)
 
 - **App-Wide Offline Neural Piper TTS (`ttsAdapter.ts`, `tts.ts`, `VoicePage`, `VaniNeuralTtsPlugin.java`)**: Select `Offline Piper (Sherpa)` in Settings → Voice Engine with `piper_hi_priyamvada_int8`, `piper_hi_pratham_int8`, or `piper_en_lessac_int8`, sequential `queue: 'add'` sentence streaming, instant `flush`/`stop()` barge-in, `autoFallback: false` error handling, and automatic fallback to Android System TTS if unextracted or low-RAM.
 - **NFC HCE Devanagari Fix (`VaniHceService.java`)**: `truncateUtf8(payload, 240)` cuts strictly on UTF-8 character boundaries so Hindi text never overflows the 255-byte short APDU limit.

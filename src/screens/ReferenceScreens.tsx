@@ -24,15 +24,15 @@ import { speakText } from '../lib/voice';
 type LocalNotice = { id: string; title: string; body: string; when: string };
 
 const VANI_ANNOUNCEMENT: LocalNotice = {
-  id: 'vani-v260',
-  title: 'Vani Ultra 2.6.0: App-Wide Offline Piper TTS, NFC Devanagari UTF-8 Fix & Wake-Word Collector',
+  id: 'vani-v270',
+  title: 'Vani Ultra 2.7.0: Offline Vosk STT, Piper Pause/Resume & AudioFocus, HTTPS Bridge, Web Research & AAB',
   body: [
-    'App-Wide Offline Neural TTS: Settings → Voice Engine me ab "Offline Piper (Sherpa)" mode seedha Chat aur Home Live Voice ke liye select ho sakta hai (automatic fallback to Android System TTS if voice pack not extracted or low-RAM).',
-    'NFC HCE Devanagari Fix: VaniHceService ab UTF-8 byte-boundary truncation (max 240 bytes) karta hai taaki Hindi text 255-byte short APDU limit cross na kare.',
-    'Wake-Word Dataset Collector: scripts/wakeword/collect_dataset.py (consent check, 16 kHz mono PCM16 validation, RMS silence/clipping filter, SHA-256 dedup & manifest).',
-    'Repo Hygiene & R8 Keep: Accidentally committed __pycache__/*.pyc files removed, .gitignore updated, aur commons-compress bzip2/tar ProGuard rules pinned.',
+    'Offline Vosk STT Wiring: Settings → Voice Engine me ab "Offline Vosk (HI / EN-IN)" seedha Home aur Chat dictation ke liye select ho sakta hai (automatic fallback to Android SpeechRecognizer if pack missing).',
+    'Offline Piper Upgrades: Auto Hindi/English voice switching (detectSpeechLanguage), real Pause/Resume, API 26+ AudioFocus ducking/loss pause, aur remote PC bridge fail hone par local Piper fallback cascade.',
+    'Hunter HTTPS Bridge Hardened: TLS (--tls-cert/--tls-key), constant-time /api/pair handshake, /api/jobs/cancel forwarding, 64 KB body cap, aur live loopback HTTPS verification.',
+    'AI Usage Monitor, Web Research & AAB: Persistent token/request counter across all 6 providers, Wikipedia/DuckDuckGo citations tool (web_search), wake-word --manifest/--quantize-int8, aur signed APK + AAB release builds.',
   ].join('\n\n'),
-  when: 'Aaj · v2.6.0',
+  when: 'Aaj · v2.7.0',
 };
 
 export function NotificationsScreen() {

@@ -44,11 +44,17 @@ if [ "$(uname -o 2>/dev/null || true)" = "Android" ] && command -v aapt2 >/dev/n
   GRADLE_EXTRA+=("-Pandroid.aapt2FromMavenOverride=$(command -v aapt2)")
 fi
 
-(cd android && ./gradlew --no-daemon assembleRelease "${GRADLE_EXTRA[@]}")
+(cd android && ./gradlew --no-daemon assembleRelease bundleRelease "${GRADLE_EXTRA[@]}")
 
 APK="android/app/build/outputs/apk/release/app-release.apk"
+AAB="android/app/build/outputs/bundle/release/app-release.aab"
 mkdir -p artifacts
 cp "$APK" "artifacts/Vani-v$VANI_VERSION_NAME.apk"
 (cd artifacts && sha256sum "Vani-v$VANI_VERSION_NAME.apk" > "Vani-v$VANI_VERSION_NAME.apk.sha256")
+if [ -f "$AAB" ]; then
+  cp "$AAB" "artifacts/Vani-v$VANI_VERSION_NAME.aab"
+  (cd artifacts && sha256sum "Vani-v$VANI_VERSION_NAME.aab" > "Vani-v$VANI_VERSION_NAME.aab.sha256")
+  ls -lh "artifacts/Vani-v$VANI_VERSION_NAME.aab"
+fi
 ls -lh "artifacts/Vani-v$VANI_VERSION_NAME.apk"
-echo "==> Done: artifacts/Vani-v$VANI_VERSION_NAME.apk"
+echo "==> Done: artifacts/Vani-v$VANI_VERSION_NAME.apk (+ .aab)"
