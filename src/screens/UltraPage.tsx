@@ -7,7 +7,7 @@ import { useApp } from '../store/AppStore';
 import { SettingsPageShell } from './settings/Page';
 import { Section, Toggle } from '../ui/kit';
 import {
-  VaniAudioEngine, VaniAutomation, VaniBiometric, VaniFaceSecurity, VaniSpeakerId, VaniTermux, VaniVosk,
+  VaniAudioEngine, VaniAutomation, VaniBiometric, VaniFaceSecurity, VaniNeuralTts, VaniSpeakerId, VaniTermux, VaniVosk,
   isNativeAndroid,
 } from '../lib/native';
 import {
@@ -62,6 +62,9 @@ export function UltraFeaturesPage() {
   const [speakerConsent, setSpeakerConsent] = useState(false);
   const [speakerMsg, setSpeakerMsg] = useState('');
   const [faceMsg, setFaceMsg] = useState('');
+  const [nttsStatus, setNttsStatus] = useState<{ runtime: string; voices: Record<string, { downloaded: boolean; ready: boolean }> } | null>(null);
+  const [nttsMsg, setNttsMsg] = useState('');
+  const [nttsVoice, setNttsVoice] = useState<'piper_hi_priyamvada_int8' | 'piper_hi_pratham_int8' | 'piper_en_lessac_int8'>('piper_hi_priyamvada_int8');
 
   const refresh = async () => {
     setPluginLogs(loadPluginLogs());
@@ -82,6 +85,7 @@ export function UltraFeaturesPage() {
     try { setTermuxStatus(await VaniTermux.getStatus()); } catch { /* ignore */ }
     try { setVoskStatus(await VaniVosk.getStatus()); } catch { /* ignore */ }
     try { setSpeakerStatus(await VaniSpeakerId.getStatus()); } catch { /* ignore */ }
+    try { setNttsStatus(await VaniNeuralTts.getStatus()); } catch { /* ignore */ }
   };
 
   useEffect(() => {
@@ -151,6 +155,35 @@ export function UltraFeaturesPage() {
     await VaniSpeakerId.deleteVoiceprint();
     setSpeakerMsg('Voiceprint & Keystore key deleted.');
     await refresh();
+  };
+
+  const runNttsExtract = async () => {
+    if (!native) { setNttsMsg('Sherpa-ONNX offline TTS runs on Android APK.'); return; }
+    try {
+      const r = await VaniNeuralTts.extractVoice({ id: nttsVoice });
+      setNttsMsg(`Extracted ${r.id} (${r.dir}).`);
+      await refresh();
+    } catch (err) { setNttsMsg(err instanceof Error ? err.message : 'Extract failed.'); }
+  };
+
+  const runNttsSpeak = async () => {
+    if (!native) { setNttsMsg('Sherpa-ONNX offline TTS runs on Android APK.'); return; }
+    const sample = nttsVoice === 'piper_en_lessac_int8'
+      ? 'Hello, this is Vani speaking completely offline.'
+      : 'नमस्ते, मैं वाणी हूँ और यह आवाज़ पूरी तरह ऑफ़लाइन है।';
+    try {
+      await VaniNeuralTts.speak({ text: sample, voiceId: nttsVoice, speed: 1.0 });
+      setNttsMsg(`Speaking with ${nttsVoice}…`);
+    } catch (err) { setNttsMsg(err instanceof Error ? err.message : 'Speak failed.'); }
+  };
+
+  const runNttsDelete = async () => {
+    if (!native) { setNttsMsg('Runs on Android APK.'); return; }
+    try {
+      await VaniNeuralTts.deleteVoice({ id: nttsVoice });
+      setNttsMsg(`Deleted ${nttsVoice}.`);
+      await refresh();
+    } catch (err) { setNttsMsg(err instanceof Error ? err.message : 'Delete failed.'); }
   };
 
   const handleFaceFile = (file: File | null) => {
@@ -450,6 +483,25 @@ export function UltraFeaturesPage() {
           </div>
 
           <div className="pt-2 border-t grid gap-1.5" style={{ borderColor: 'var(--border)' }}>
+            <div className="font-semibold text-[0.9rem]">Offline Neural TTS (Sherpa-ONNX Piper int8, MIT Voices)</div>
+            <div className="tiny">
+              {nttsStatus ? `${nttsStatus.runtime} · ${nttsVoice}: ${nttsStatus.voices[nttsVoice]?.ready ? 'ready' : nttsStatus.voices[nttsVoice]?.downloaded ? 'downloaded (extract)' : 'download in Voice Models'}` : 'Runtime bundled (sherpa-onnx 1.13.8 static); download 20 MB int8 packs in Voice Models.'}
+            </div>
+            <select className="input" value={nttsVoice} onChange={(e) => setNttsVoice(e.target.value as typeof nttsVoice)} aria-label="Offline neural TTS voice">
+              <option value="piper_hi_priyamvada_int8">Hindi Female — Priyamvada int8 (20.1 MB MIT)</option>
+              <option value="piper_hi_pratham_int8">Hindi Male — Pratham int8 (20.0 MB MIT)</option>
+              <option value="piper_en_lessac_int8">English — Lessac int8 (20.0 MB MIT)</option>
+            </select>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn btn-sm" onClick={() => void runNttsExtract()}>Extract</button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => void runNttsSpeak()}>Test Offline Speak</button>
+              <button type="button" className="btn btn-sm" onClick={() => { if (native) void VaniNeuralTts.stop(); }}>Stop</button>
+              <button type="button" className="btn btn-sm" onClick={() => void runNttsDelete()}>Delete</button>
+            </div>
+            {nttsMsg && <div className="tiny font-mono">{nttsMsg}</div>}
+          </div>
+
+          <div className="pt-2 border-t grid gap-1.5" style={{ borderColor: 'var(--border)' }}>
             <div className="font-semibold text-[0.9rem]">BlazeFace Presence Check (Bundled Apache-2.0)</div>
             <div className="tiny">User-picked image face presence only (NOT FaceNet identity recognition; zero hidden camera).</div>
             <input type="file" accept="image/*" className="tiny" aria-label="Pick image for BlazeFace check" onChange={(e) => handleFaceFile(e.target.files?.[0] ?? null)} />
@@ -467,7 +519,7 @@ export function UltraFeaturesPage() {
             {hw && <span className="pill">BT: {hw.hasBluetooth ? 'yes' : 'no'} · LowRAM: {hw.isLowRamDevice ? 'yes' : 'no'}</span>}
           </div>
           <div className="flex items-center gap-1.5"><Camera size={13} className="accent" /> <strong>Camera OCR & BlazeFace:</strong> Foreground user-triggered only (zero hidden background camera recording).</div>
-          <div className="flex items-center gap-1.5"><ShieldAlert size={13} className="accent" /> <strong>Still pending:</strong> Trained neural &quot;Hey Vani&quot; wake-word <code>.tflite</code>, FaceNet/ArcFace identity recognition, arm64 PocketTTS/Piper neural TTS, and native Filament <code>.glb</code> avatar.</div>
+          <div className="flex items-center gap-1.5"><ShieldAlert size={13} className="accent" /> <strong>Still pending:</strong> Trained neural &quot;Hey Vani&quot; wake-word <code>.tflite</code>, commercial-licensed FaceNet/ArcFace identity model, and native Filament <code>.glb</code> avatar.</div>
         </div>
       </Section>
     </SettingsPageShell>

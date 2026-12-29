@@ -46,7 +46,7 @@ describe('Voice Engine languages & Voice Guardian', () => {
 
 describe('Open-source Model Manager', () => {
   it('pins verified official MIT/Apache-2.0 bundled models with real 64-char SHA-256 and HTTPS URLs', () => {
-    expect(OPEN_SOURCE_MODELS).toHaveLength(8);
+    expect(OPEN_SOURCE_MODELS).toHaveLength(11);
     const bundled = OPEN_SOURCE_MODELS.filter((m) => m.status === 'ready-native-runtime');
     expect(bundled).toHaveLength(5);
     for (const m of bundled) {
@@ -56,7 +56,7 @@ describe('Open-source Model Manager', () => {
       expect(m.bytes).toBeGreaterThan(200_000);
     }
     const downloadable = OPEN_SOURCE_MODELS.filter((m) => m.status === 'downloadable');
-    expect(downloadable).toHaveLength(3);
+    expect(downloadable).toHaveLength(6);
     for (const m of downloadable) {
       expect(['MIT', 'Apache-2.0']).toContain(m.license);
       expect(m.url).toMatch(/^https:\/\//);

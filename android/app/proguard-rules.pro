@@ -31,4 +31,7 @@
 -dontwarn org.vosk.**
 -keep class com.sun.jna.** { *; }
 -dontwarn com.sun.jna.**
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-dontwarn com.k2fsa.sherpa.onnx.**
+-dontwarn org.apache.commons.compress.**
 -keep class com.akashtyagi.vani.** { *; }

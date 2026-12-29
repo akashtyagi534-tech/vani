@@ -19,6 +19,9 @@
 | `nemo_en_speakerverification_speakernet.onnx` | NVIDIA NeMo / `k2-fsa/sherpa-onnx` | ONNX Runtime 1.22.0 | `Apache-2.0` | `23,411,863` | `14ede0144b3cdc70c2a4d263c4822d974c26cf64bb7d27453891a0db979e1abd` | **Yes** |
 | `vosk-model-small-hi-0.22.zip` | Alpha Cephei Vosk | `vosk-android:0.3.75` | `Apache-2.0` | `44,458,845` | `7c50a10866889f0ac21d912c20537a055a597ed09fc1d3e5bcd798f9f0017e48` | **Yes** |
 | `vosk-model-small-en-in-0.4.zip` | Alpha Cephei Vosk | `vosk-android:0.3.75` | `Apache-2.0` | `37,573,330` | `20663dcac4d5cb783a579c54d98339344a688e4ec6e1b4a4b059fd1235454cc7` | **Yes** |
+| `vits-piper-hi_IN-priyamvada-medium-int8.tar.bz2` | `rhasspy/piper-voices` via `sherpa-onnx` | `sherpa-onnx-static-1.13.8` | `MIT` | `21,097,319` | `2997c7bbc211e524af83dfdffe7712942f10bd76c079a526af2e09d1f36a92f2` | **Yes** |
+| `vits-piper-hi_IN-pratham-medium-int8.tar.bz2` | `rhasspy/piper-voices` via `sherpa-onnx` | `sherpa-onnx-static-1.13.8` | `MIT` | `20,987,965` | `20f568c56207c13b9a0d9478aec8b7d1449122e618aeebc7211f6abc942b58b7` | **Yes** |
+| `vits-piper-en_US-lessac-medium-int8.tar.bz2` | `rhasspy/piper-voices` via `sherpa-onnx` | `sherpa-onnx-static-1.13.8` | `MIT` | `20,969,179` | `f1c6d0295cf16087b05f80fdca5b44daca5cd78e2c425d419a42ba34929805f9` | **Yes** |
 
 ## 3. Evaluated External / Optional Models (NOT Bundled in APK)
 

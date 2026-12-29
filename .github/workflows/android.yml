@@ -35,7 +35,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: "12"
 
@@ -91,6 +91,16 @@ jobs:
 
       - name: Sync Capacitor Android project
         run: pnpm run sync:android
+
+      - name: Download & verify sherpa-onnx static AAR (Apache-2.0)
+        run: |
+          set -euo pipefail
+          AAR_DIR="android/app/libs"
+          AAR="$AAR_DIR/sherpa-onnx-static-1.13.8.aar"
+          EXPECTED_SHA="b22c3fc1b6a45666d28892bb2f7694beeb77a8362d7ebd77c1a5431ec9435471"
+          mkdir -p "$AAR_DIR"
+          curl -sSL -f -o "$AAR" "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-static-link-onnxruntime-1.13.8.aar"
+          echo "$EXPECTED_SHA  $AAR" | sha256sum -c -
 
       - name: Prepare signing keystore
         env:
@@ -166,7 +176,7 @@ jobs:
           ls -lh artifacts
 
       - name: Upload APK workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Vani-apk-${{ github.run_number }}
           path: |

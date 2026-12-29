@@ -257,7 +257,14 @@ describe('Phase 7 & 3 — RAG duplicate detection/update, strict Termux allowlis
     const downloadable = OPEN_SOURCE_MODELS.filter((m) => m.status === 'downloadable');
     expect(ready.map((m) => m.id)).toEqual(['silero_vad_onnx', 'dtln_aec_stage1', 'dtln_aec_stage2', 'yamnet_laughter', 'blazeface_short_range']);
     expect(ready.every((m) => /^[0-9a-f]{64}$/.test(m.sha256))).toBe(true);
-    expect(downloadable.map((m) => m.id)).toEqual(['nemo_speakernet_onnx', 'vosk_small_hi', 'vosk_small_en_in']);
+    expect(downloadable.map((m) => m.id)).toEqual([
+      'nemo_speakernet_onnx',
+      'vosk_small_hi',
+      'vosk_small_en_in',
+      'piper_hi_priyamvada_int8',
+      'piper_hi_pratham_int8',
+      'piper_en_lessac_int8',
+    ]);
     expect(downloadable.every((m) => /^[0-9a-f]{64}$/.test(m.sha256))).toBe(true);
   });
 });

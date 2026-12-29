@@ -270,7 +270,7 @@ describe('v2.2.0 Memory CRUD, Self-Upgrade Diffs, Model Pins & Zero Hunter Runti
   });
 
   it('pins verified upstream SHA-256 hashes for BlazeFace and NeMo SpeakerNet', () => {
-    expect(OPEN_SOURCE_MODELS.length).toBe(8);
+    expect(OPEN_SOURCE_MODELS.length).toBe(11);
     const blaze = OPEN_SOURCE_MODELS.find((m) => m.id === 'blazeface_short_range');
     const speaker = OPEN_SOURCE_MODELS.find((m) => m.id === 'nemo_speakernet_onnx');
     expect(blaze?.sha256).toBe('b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f');

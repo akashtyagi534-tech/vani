@@ -9,7 +9,7 @@ export type ModelRuntimeStatus = 'ready-native-runtime' | 'downloadable' | 'nati
 export type ModelCatalogEntry = {
   id: string;
   name: string;
-  category: 'vad' | 'aec' | 'wakeword' | 'classifier';
+  category: 'vad' | 'aec' | 'wakeword' | 'classifier' | 'tts';
   fileName: string;
   url: string;
   bytes: number;
@@ -132,6 +132,48 @@ export const OPEN_SOURCE_MODELS: ModelCatalogEntry[] = [
     upstreamRepo: 'https://alphacephei.com/vosk/models',
     description: 'Offline Indian English speech-to-text pack.',
     runtimeNote: 'Wired to com.alphacephei:vosk-android:0.3.75 (VaniVoskPlugin.java, Zip-Slip-safe extract). Download on demand via Voice Models.',
+    status: 'downloadable',
+  },
+  {
+    id: 'piper_hi_priyamvada_int8',
+    name: 'Piper Hindi Female TTS (Priyamvada int8)',
+    category: 'tts',
+    fileName: 'vits-piper-hi_IN-priyamvada-medium-int8.tar.bz2',
+    url: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hi_IN-priyamvada-medium-int8.tar.bz2',
+    bytes: 21_097_319,
+    sha256: '2997c7bbc211e524af83dfdffe7712942f10bd76c079a526af2e09d1f36a92f2',
+    license: 'MIT',
+    upstreamRepo: 'https://huggingface.co/rhasspy/piper-voices',
+    description: 'Offline natural Hindi female neural voice (int8 quantized, Sherpa-ONNX Piper).',
+    runtimeNote: 'Wired to sherpa-onnx-static-1.13.8 (VaniNeuralTtsPlugin.java, Tar-Slip-safe .tar.bz2 extract + AudioTrack PCM).',
+    status: 'downloadable',
+  },
+  {
+    id: 'piper_hi_pratham_int8',
+    name: 'Piper Hindi Male TTS (Pratham int8)',
+    category: 'tts',
+    fileName: 'vits-piper-hi_IN-pratham-medium-int8.tar.bz2',
+    url: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hi_IN-pratham-medium-int8.tar.bz2',
+    bytes: 20_987_965,
+    sha256: '20f568c56207c13b9a0d9478aec8b7d1449122e618aeebc7211f6abc942b58b7',
+    license: 'MIT',
+    upstreamRepo: 'https://huggingface.co/rhasspy/piper-voices',
+    description: 'Offline natural Hindi male neural voice (int8 quantized, Sherpa-ONNX Piper).',
+    runtimeNote: 'Wired to sherpa-onnx-static-1.13.8 (VaniNeuralTtsPlugin.java, Tar-Slip-safe .tar.bz2 extract + AudioTrack PCM).',
+    status: 'downloadable',
+  },
+  {
+    id: 'piper_en_lessac_int8',
+    name: 'Piper English TTS (Lessac int8)',
+    category: 'tts',
+    fileName: 'vits-piper-en_US-lessac-medium-int8.tar.bz2',
+    url: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-lessac-medium-int8.tar.bz2',
+    bytes: 20_969_179,
+    sha256: 'f1c6d0295cf16087b05f80fdca5b44daca5cd78e2c425d419a42ba34929805f9',
+    license: 'MIT',
+    upstreamRepo: 'https://huggingface.co/rhasspy/piper-voices',
+    description: 'Offline natural English neural voice (int8 quantized, Sherpa-ONNX Piper).',
+    runtimeNote: 'Wired to sherpa-onnx-static-1.13.8 (VaniNeuralTtsPlugin.java, Tar-Slip-safe .tar.bz2 extract + AudioTrack PCM).',
     status: 'downloadable',
   },
 ];

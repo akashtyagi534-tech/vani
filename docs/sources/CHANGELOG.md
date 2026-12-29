@@ -1,5 +1,13 @@
 # Vani Changelog
 
+## v2.5.0 — 2026-12-29 (Offline Neural Piper TTS via Sherpa-ONNX 1.13.8, AudioRecord Init Fixes, JVM DSP Check & Node 24 CI)
+
+- **Offline Neural TTS (`VaniNeuralTtsPlugin.java`, `sherpa-onnx-static-link-onnxruntime-1.13.8.aar`):** Integrated official Apache-2.0 statically linked Sherpa-ONNX (zero duplicate `libonnxruntime.so` on `arm64-v8a` / `armeabi-v7a`, SHA-256 `b22c3fc1b6a45666d28892bb2f7694beeb77a8362d7ebd77c1a5431ec9435471`) with Apache Commons Compress `1.28.0` Tar-Slip-safe `.tar.bz2` extraction and `AudioTrack` PCM streaming + immediate barge-in `stop()`.
+- **3 Verified MIT `int8` Downloadable Piper Voice Packs (`src/lib/models/manager.ts`):** Added byte- and SHA-256-verified entries for `piper_hi_priyamvada_int8` (20.1 MB Hindi female), `piper_hi_pratham_int8` (20.0 MB Hindi male), and `piper_en_lessac_int8` (20.0 MB English), plus `Extract` / `Test Offline Speak` / `Stop` / `Delete` controls in `UltraPage.tsx`.
+- **AudioRecord Reliability Bug Fixes:** Added missing `AudioRecord.STATE_INITIALIZED` and `RECORDSTATE_RECORDING` guards in both `VaniVoskPlugin.java` and `VaniSpeakerIdPlugin.java` (matching `VaniAudioEnginePlugin.java`) to prevent `IllegalStateException` crashes when the mic is busy or 16 kHz init fails.
+- **Real JVM DSP Verification:** Compiled and executed `Fft512.java` + `MelFilterbank.java` on JDK 21 (exact `peakBin=32 mag=256.0` for 1 kHz tone, exact `[64, 299]` normalized shape with zero NaN/Inf on speech-band harmonics and silence).
+- **CI/CD Modernization (`.github/workflows/android.yml`):** Upgraded to `pnpm/action-setup@v6` and `actions/upload-artifact@v7` (native Node 24, eliminating deprecation warnings) and added SHA-256-verified `sherpa-onnx` AAR fetch step (zero 39 MB binary bloat committed to Git).
+
 ## v2.4.0 — 2026-12-29 (Production Hardening, License Separation, Vosk Delete, Wake-Word Training Pipeline & Device QA Checklist)
 
 - **Network & WebView Security Hardening:** Added `android/app/src/main/res/xml/network_security_config.xml` (`cleartextTrafficPermitted="false"`, system-only `<trust-anchors>` blocking user proxy certs in release), linked in `AndroidManifest.xml`, synced `capacitor.config.ts` `backgroundColor` to `#E6EEF8`, added explicit local-execution warning to `Code Lab`, and verified `pnpm audit --prod` (0 vulnerabilities).

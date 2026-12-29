@@ -675,14 +675,14 @@ export function SystemStatusPage() {
         : os?.notificationListener ? 'Enabled — local 40-item buffer ready.' : 'Grant Notification Access in Android Settings.',
     },
     {
-      name: 'Offline Vosk STT, SpeakerNet ID & BlazeFace',
+      name: 'Offline Vosk STT, Sherpa-ONNX Piper TTS, SpeakerNet ID & BlazeFace',
       tone: 'partial',
-      detail: 'Runtimes integrated in v2.3.0 (vosk-android 0.3.75 Apache-2.0, ONNX SpeakerNet + MelFilterbank + Keystore AES-256-GCM voiceprint, bundled BlazeFace 224 KB LiteRT foreground presence detector). Vosk HI/EN-IN zips & SpeakerNet ONNX download on demand via Voice Models (SHA-256 verified); hardware testing pending.',
+      detail: 'Runtimes integrated (vosk-android 0.3.75 Apache-2.0, sherpa-onnx-static 1.13.8 Apache-2.0 w/ 3 MIT Piper HI/EN int8 packs, ONNX SpeakerNet + MelFilterbank + Keystore AES-256-GCM voiceprint, bundled BlazeFace 224 KB LiteRT foreground presence detector). Optional packs download via Voice Models (SHA-256 verified); hardware testing pending.',
     },
     {
       name: 'Still Pending ML Modules',
       tone: 'unavailable',
-      detail: 'NOT implemented yet: trained Hey Vani neural wake-word .tflite, FaceNet/ArcFace identity recognition, arm64 PocketTTS (CC-BY-4.0 weights) / Piper (MIT) neural TTS runtimes, and native Filament 3D GLB avatar.',
+      detail: 'NOT implemented yet: trained Hey Vani neural wake-word .tflite, commercial-licensed FaceNet/ArcFace identity recognition (academic weights LICENSE BLOCKED), and native Filament 3D GLB avatar.',
     },
     {
       name: 'Physical Device Runtime QA',

@@ -24,15 +24,15 @@ import { speakText } from '../lib/voice';
 type LocalNotice = { id: string; title: string; body: string; when: string };
 
 const VANI_ANNOUNCEMENT: LocalNotice = {
-  id: 'vani-v240',
-  title: 'Vani Ultra 2.4.0: Security Hardening, Legal/Model Licenses, Vosk Delete & Training Pipeline',
+  id: 'vani-v250',
+  title: 'Vani Ultra 2.5.0: Offline Neural Piper TTS (Sherpa-ONNX), DSP Verification & Mic Init Fixes',
   body: [
-    'Security Hardening: network_security_config.xml blocks cleartext HTTP & untrusted proxy certs; Frost backgroundColor synced; Code Lab shows explicit local-execution warning; zero npm vulnerabilities (pnpm audit).',
-    'Native Plugin Hardening: VaniVoskPlugin.deleteModel() (safe recursive delete + UI buttons), VaniSpeakerIdPlugin RMS silence/clipping guard, aur VaniFaceSecurityPlugin OOM-safe image downsampling (max 2048px).',
-    'Licenses & Governance: THIRD_PARTY_NOTICES.md aur MODEL_LICENSES.md alag-alag code vs model-weight vs dataset terms record karte hain (OmniVoice + academic ArcFace/FaceNet LICENSE BLOCKED).',
-    'Wake-Word & Bridge Tooling: Runnable scripts/wakeword/train_hey_vani.py (dataset ready hone par train karo), optional PC scripts/hunter-tts-bridge.py, aur docs/qa/DEVICE_QA_CHECKLIST_V24.md.',
+    'Offline Neural TTS (Apache-2.0 Sherpa-ONNX 1.13.8 + MIT Piper int8): Downloadable 20 MB Hindi Female (Priyamvada), Hindi Male (Pratham) aur English (Lessac) voices — Tar-Slip-safe .tar.bz2 extract + AudioTrack PCM playback + instant Stop barge-in.',
+    'AudioRecord Bug Fixes: VaniVoskPlugin aur VaniSpeakerIdPlugin me missing STATE_INITIALIZED aur RECORDSTATE_RECORDING guards add kiye gaye.',
+    'JVM DSP Verified: Fft512 + MelFilterbank JDK 21 par real multi-harmonic 16 kHz signal aur silence par verified (zero NaN/Inf, exact [64x299] normalized shape).',
+    'CI Modernized: GitHub Actions upgraded to pnpm/action-setup@v6 + actions/upload-artifact@v7 (Node 24 native, zero deprecation warnings) aur SHA-256 verified sherpa-onnx download.',
   ].join('\n\n'),
-  when: 'Aaj · v2.4.0',
+  when: 'Aaj · v2.5.0',
 };
 
 export function NotificationsScreen() {

@@ -191,8 +191,16 @@ public class VaniVoskPlugin extends Plugin {
                     AudioFormat.ENCODING_PCM_16BIT,
                     Math.max(minBuf * 2, 8192)
                 );
+                if (ar.getState() != AudioRecord.STATE_INITIALIZED) {
+                    emitEvent("error", "AudioRecord failed to initialize (mic busy or unsupported 16 kHz).", lang);
+                    return;
+                }
                 byte[] buf = new byte[4096];
                 ar.startRecording();
+                if (ar.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+                    emitEvent("error", "AudioRecord did not enter recording state.", lang);
+                    return;
+                }
                 emitEvent("state", "listening", lang);
                 while (running.get()) {
                     int n = ar.read(buf, 0, buf.length);

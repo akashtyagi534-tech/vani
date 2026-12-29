@@ -30,3 +30,4 @@ credentials.txt
 
 # Local build artifacts
 artifacts/
+android/app/libs/*.aar

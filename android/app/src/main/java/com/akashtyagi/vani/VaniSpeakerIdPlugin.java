@@ -130,11 +130,18 @@ public class VaniSpeakerIdPlugin extends Plugin {
             AudioFormat.ENCODING_PCM_16BIT,
             bufSize
         );
+        if (ar.getState() != AudioRecord.STATE_INITIALIZED) {
+            try { ar.release(); } catch (Exception ignored) {}
+            return new float[0];
+        }
         short[] chunk = new short[1600];
         float[] out = new float[total];
         int filled = 0;
         try {
             ar.startRecording();
+            if (ar.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+                return new float[0];
+            }
             while (filled < total) {
                 int n = ar.read(chunk, 0, Math.min(chunk.length, total - filled));
                 if (n <= 0) break;

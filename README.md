@@ -3,9 +3,16 @@
 Clean-room Android app (`com.akashtyagi.vani`) built with **React 19 + TypeScript + Vite + Tailwind CSS v4 + Capacitor 9**.
 Vani is voice-first, works in Hinglish, and is **BYOK** (bring your own key): you add your own Gemini, Groq or OpenRouter key in Settings → Brain. No keys are hardcoded, bundled or shipped.
 
-> Status: **Vani Ultra (`v2.4.0`) complete** — production hardening (`network_security_config.xml`, 0 prod npm vulnerabilities), `VaniVoskPlugin.deleteModel()`, `VaniSpeakerIdPlugin` RMS/clipping guard, `VaniFaceSecurityPlugin` OOM-safe downsampling, `THIRD_PARTY_NOTICES.md` + `MODEL_LICENSES.md`, `scripts/wakeword/train_hey_vani.py`, optional PC `scripts/hunter-tts-bridge.py`, and `docs/qa/DEVICE_QA_CHECKLIST_V24.md`. See [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
+> Status: **Vani Ultra (`v2.5.0`) complete** — adds **offline neural Piper TTS** via statically linked **Sherpa-ONNX 1.13.8** (`Apache-2.0`, zero `libonnxruntime.so` conflict) with 3 byte-verified **MIT `int8` downloadable voice packs** (Hindi Priyamvada/Pratham + English Lessac, ~20 MB each), **`AudioRecord.STATE_INITIALIZED` bug fixes** in Vosk & SpeakerNet, **JDK 21 DSP verification**, and Node 24 GitHub Actions (`upload-artifact@v7`, `pnpm/action-setup@v6`). See [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
 
-## Vani Ultra features (new in `2.4.0`)
+## Vani Ultra features (new in `2.5.0`)
+
+- **Offline Neural TTS (`VaniNeuralTtsPlugin.java`)**: `sherpa-onnx-static-link-onnxruntime-1.13.8.aar` + `commons-compress:1.28.0` Tar-Slip-safe `.tar.bz2` extractor + `AudioTrack` PCM streaming & instant `stop()` barge-in.
+- **3 Verified MIT `int8` Piper Voice Packs (`src/lib/models/manager.ts`)**: `piper_hi_priyamvada_int8` (20.1 MB), `piper_hi_pratham_int8` (20.0 MB), and `piper_en_lessac_int8` (20.0 MB) — downloaded on demand with verified SHA-256.
+- **Native Mic Fixes & JVM DSP Verification**: Added `AudioRecord.STATE_INITIALIZED` + `RECORDSTATE_RECORDING` guards in `VaniVoskPlugin.java` and `VaniSpeakerIdPlugin.java`; verified `Fft512` + `MelFilterbank` numerically on JDK 21.
+- **Modernized CI**: `pnpm/action-setup@v6` + `actions/upload-artifact@v7` + SHA-256-verified `sherpa-onnx` AAR fetch (not committed to Git).
+
+## Vani Ultra features (in `2.4.0`)
 
 - **Security Hardening**: `network_security_config.xml` (blocks cleartext HTTP + untrusted user proxy certs), synced Frost launch background in `capacitor.config.ts`, `Code Lab` warning, and `pnpm audit --prod` clean (0 vulnerabilities).
 - **Native Plugin Hardening**: Safe recursive `VaniVoskPlugin.deleteModel()` (+ `Delete HI` / `Delete EN-IN` UI), `VaniSpeakerIdPlugin` RMS silence/clipping guard, and `VaniFaceSecurityPlugin` 8 MB / 2048 px OOM-safe decode bounds.

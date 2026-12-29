@@ -106,12 +106,12 @@ export const TTS_ADAPTER_CATALOG: TtsEngineCatalogEntry[] = [
   },
   {
     id: 'piper',
-    name: 'Piper Voices (On-Device Neural)',
-    runtime: 'android-pending',
-    license: 'MIT (rhasspy/piper-voices)',
-    languages: 'Hindi, English (community packs)',
-    status: 'NOT IMPLEMENTED',
-    note: 'Lightweight MIT candidate pending Android sherpa-onnx / piper native runtime integration.',
+    name: 'Piper Voices via Sherpa-ONNX (Offline Neural)',
+    runtime: 'android-offline',
+    license: 'Apache-2.0 runtime · MIT voices (rhasspy/piper-voices)',
+    languages: 'Hindi (Priyamvada/Pratham int8), English (Lessac int8)',
+    status: 'DEVICE TEST PENDING',
+    note: 'Wired to sherpa-onnx-static-1.13.8 (VaniNeuralTtsPlugin.java). Download 20 MB int8 packs in Voice Models; hardware playback test pending.',
   },
   {
     id: 'omnivoice',

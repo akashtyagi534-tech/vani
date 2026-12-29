@@ -445,6 +445,29 @@ export interface VaniFaceSecurityPlugin {
   }>;
 }
 
+export interface VaniNeuralTtsEvent {
+  type: 'start' | 'done' | 'error';
+  id?: string;
+  message?: string;
+}
+
+export interface VaniNeuralTtsPlugin {
+  getStatus(): Promise<{
+    runtimeAvailable: boolean;
+    runtime: string;
+    loadedVoiceId: string;
+    voices: Record<string, { downloaded: boolean; ready: boolean }>;
+  }>;
+  extractVoice(opts: { id: string }): Promise<{ ready: boolean; id: string; dir: string }>;
+  speak(opts: { text: string; voiceId?: string; id?: string; speed?: number }): Promise<{ started: boolean; id: string }>;
+  stop(): Promise<{ stopped: boolean }>;
+  deleteVoice(opts: { id: string }): Promise<{ deleted: boolean; id: string }>;
+  addListener(
+    eventName: 'neuralTtsEvent',
+    listenerFunc: (event: VaniNeuralTtsEvent) => void,
+  ): Promise<{ remove: () => Promise<void> }>;
+}
+
 export const VaniHttp = registerPlugin<VaniHttpPlugin>('VaniHttp');
 export const VaniSecure = registerPlugin<VaniSecurePlugin>('VaniSecure');
 export const VaniSpeech = registerPlugin<VaniSpeechPlugin>('VaniSpeech');
@@ -458,6 +481,7 @@ export const VaniBiometric = registerPlugin<VaniBiometricPlugin>('VaniBiometric'
 export const VaniVosk = registerPlugin<VaniVoskPlugin>('VaniVosk');
 export const VaniSpeakerId = registerPlugin<VaniSpeakerIdPlugin>('VaniSpeakerId');
 export const VaniFaceSecurity = registerPlugin<VaniFaceSecurityPlugin>('VaniFaceSecurity');
+export const VaniNeuralTts = registerPlugin<VaniNeuralTtsPlugin>('VaniNeuralTts');
 
 export function isNativeAndroid(): boolean {
   try {

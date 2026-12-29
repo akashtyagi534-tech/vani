@@ -146,8 +146,8 @@ describe('v2.3.0 Hunter TTS Lab native job API & model catalog', () => {
     expect(fb.calls.length).toBe(1);
   });
 
-  it('pins all 8 models with exact 64-hex SHA-256 digests and real runtime files on disk', () => {
-    expect(OPEN_SOURCE_MODELS.length).toBe(8);
+  it('pins all 11 models with exact 64-hex SHA-256 digests and real runtime files on disk', () => {
+    expect(OPEN_SOURCE_MODELS.length).toBe(11);
     for (const m of OPEN_SOURCE_MODELS) {
       expect(m.sha256).toMatch(/^[0-9a-f]{64}$/);
     }

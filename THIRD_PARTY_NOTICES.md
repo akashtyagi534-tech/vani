@@ -23,6 +23,8 @@ This document tracks **software library and repository licenses** separately fro
 | `com.google.ai.edge.litert:litert:1.4.0` | Google | `Apache-2.0` | Executes `dtln_aec_128_{1,2}.tflite`, `yamnet.tflite`, `blaze_face_short_range.tflite` |
 | `com.alphacephei:vosk-android:0.3.75` | Alpha Cephei | `Apache-2.0` | Offline Hindi & Indian-English STT runtime (`libvosk.so`) |
 | `net.java.dev.jna:jna:5.18.1` | JNA Project | `Apache-2.0` / `LGPL-2.1` | Transitive dependency of `vosk-android` |
+| `sherpa-onnx-static-link-onnxruntime-1.13.8.aar` | `k2-fsa/sherpa-onnx` | `Apache-2.0` | Offline Piper VITS neural TTS runtime (downloaded at build time, SHA-256 verified) |
+| `org.apache.commons:commons-compress:1.28.0` | Apache Software Foundation | `Apache-2.0` | Tar-Slip-safe `.tar.bz2` extraction for Piper voice packs |
 
 ## 3. Clean-Room & Mirrored Repositories (`akashtyagi534-tech/*`)
 
