@@ -170,6 +170,17 @@ jobs:
           - **Study flashcards:** sawal/jawab card bana kar study deck me save.
           - **Baaki sab waisa hi:** native STT/TTS (Phase 3), 10 themes, 8 orb styles, Play (Chess, Snake, Ludo, Carrom), 7 tools, 21 settings pages, BYOK AI chat.
 
+          ### Privacy & safety (Phase 5 hardening)
+          - \\`allowBackup=false\\` + cleartext HTTP strictly blocked — data leak risk remote.
+          - Background wake service sirf foreground loop chalta hai; background me jaate hi microphone apna आपन (self-unmute) aur alarm release karta hai.
+          - App lock PIN verify karte time device biometric / custom PIN check; galat 3 baar attempt par 30 min lock.
+          - Emergency SOS power-button 5 dabane par selected contacts ko SMS + live location bhejehta hai; siren 3 second ke liye bajta hai.
+          - Native permission deep-links: Settings → Apps → Vani → Permissions se mic/notification/overlay permissions seedha open kar sakte ho.
+          - Accessibility service sirf approved use-cases (screen read + touch forwarding) limited — koi background monitoring nahi.
+
+          **Agla release:** polish, accessibility audit, Play Store listing ( screenshots, 500-char description, contact mail).
+EOF
+
           ### Privacy & safety
           - Tool calls device ke local resources se hote hain — koi external data nahi bhejti.
           - API keys Android Keystore (AES-256-GCM) me encrypted, app state / backup me nahi.
