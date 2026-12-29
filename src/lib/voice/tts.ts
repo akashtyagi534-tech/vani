@@ -6,6 +6,12 @@ import {
   type VaniTtsPlugin,
 } from '../native';
 import {
+  createHybridTtsEngine,
+  loadRemoteTtsApiKey,
+  loadTtsAdapterConfig,
+  type HybridEngineStatus,
+} from './ttsAdapter';
+import {
   VoiceError,
   ttsErrorMessage,
   type SpeakOptions,
@@ -305,13 +311,43 @@ function safeVoices(synth: WebSynthLike): WebVoiceLike[] {
 
 let nativeTts: TtsEngine | null = null;
 let webTts: TtsEngine | null = null;
+let hybridTts: TtsEngine | null = null;
 let overrideTts: TtsEngine | null = null;
+let lastHybridStatus: HybridEngineStatus | null = null;
 
-/** Pick the TTS engine for the current platform (native Android plugin, else browser TTS). */
+/** Latest hybrid TTS adapter status (active backend, online/fallback state). */
+export function getHybridTtsStatus(): HybridEngineStatus | null {
+  return lastHybridStatus ? { ...lastHybridStatus } : null;
+}
+
+/** Reset cached hybrid engine after changing TTS adapter URL/mode settings. */
+export function resetHybridTtsEngine(): void {
+  hybridTts = null;
+  lastHybridStatus = null;
+  try {
+    boundUnsub?.();
+  } catch {
+    /* ignore */
+  }
+  boundUnsub = null;
+  boundEngine = null;
+}
+
+/** Pick the TTS engine for the current platform (with optional remote OpenAI-compat TTS adapter). */
 export function activeTtsEngine(): TtsEngine {
   if (overrideTts) return overrideTts;
-  if (isNativeAndroid()) return (nativeTts ??= createNativeTtsEngine(VaniTts));
-  return (webTts ??= createWebTtsEngine());
+  const base = isNativeAndroid()
+    ? (nativeTts ??= createNativeTtsEngine(VaniTts))
+    : (webTts ??= createWebTtsEngine());
+  if (loadTtsAdapterConfig().mode !== 'openai-compat-server') return base;
+  return (hybridTts ??= createHybridTtsEngine({
+    fallback: base,
+    getConfig: () => loadTtsAdapterConfig(),
+    getApiKey: () => loadRemoteTtsApiKey(),
+    onStatus: (s) => {
+      lastHybridStatus = s;
+    },
+  }));
 }
 
 /* ─────────────────────────── Shared playback controller ─────────────────────────── */

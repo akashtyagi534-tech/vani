@@ -9,3 +9,4 @@ export * from './useWakeWord';
 export * from './useTts';
 export * from './sentenceBuffer';
 export * from './turnDetector';
+export * from './ttsAdapter';

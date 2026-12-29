@@ -143,6 +143,7 @@ export type AppAction =
   | { type: 'DELETE_CONVERSATION'; id: string }
   | { type: 'CLEAR_ALL_CHATS' }
   | { type: 'ADD_MEMORY'; note: MemoryNote }
+  | { type: 'UPDATE_MEMORY'; id: string; text: string; tag: string }
   | { type: 'DELETE_MEMORY'; id: string }
   | { type: 'CLEAR_MEMORY' }
   | { type: 'LOG_DECISION'; entry: DecisionEntry }
@@ -727,6 +728,14 @@ export function reducer(state: AppData, action: AppAction): AppData {
       return { ...state, conversations: [], activeConversationId: null };
     case 'ADD_MEMORY':
       return { ...state, memories: [action.note, ...state.memories] };
+    case 'UPDATE_MEMORY': {
+      const clean = action.text.trim().slice(0, 140);
+      if (!clean) return state;
+      return {
+        ...state,
+        memories: state.memories.map((m) => (m.id === action.id ? { ...m, text: clean, tag: action.tag || m.tag } : m)),
+      };
+    }
     case 'DELETE_MEMORY':
       return { ...state, memories: state.memories.filter((m) => m.id !== action.id) };
     case 'CLEAR_MEMORY':

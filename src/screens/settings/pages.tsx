@@ -16,8 +16,10 @@ import { MODEL_CATALOG, PROVIDER_LABELS, defaultModel, resolveModel } from '../.
 import { testConnection } from '../../lib/ai/client';
 import { toAiError } from '../../lib/ai/errors';
 import {
-  VOICE_LANGS, activeTtsEngine, cleanVoiceLangPref, idleTimeoutMs, resolveVoiceLang, speakText, stopSpeaking,
-  useDictation, useTts, type TtsVoice,
+  TTS_ADAPTER_CATALOG, VOICE_LANGS, activeTtsEngine, cleanVoiceLangPref, getHybridTtsStatus, idleTimeoutMs,
+  loadRemoteTtsApiKey, loadTtsAdapterConfig, normalizeTtsEndpoint, resetHybridTtsEngine, resolveVoiceLang,
+  saveRemoteTtsApiKey, saveTtsAdapterConfig, speakText, stopSpeaking, testRemoteTtsEndpoint,
+  useDictation, useTts, type TtsAdapterConfig, type TtsAdapterMode, type TtsVoice,
 } from '../../lib/voice';
 
 const TINTS: { hex: string | null; name: string }[] = [
@@ -468,7 +470,53 @@ export function VoicePage() {
   const [voicesLoading, setVoicesLoading] = useState(true);
   const [voiceError, setVoiceError] = useState('');
   const [micHeard, setMicHeard] = useState('');
+  const [adapterCfg, setAdapterCfg] = useState<TtsAdapterConfig>(() => loadTtsAdapterConfig());
+  const [ttsApiKey, setTtsApiKey] = useState('');
+  const [ttsKeySaved, setTtsKeySaved] = useState(false);
+  const [adapterNotice, setAdapterNotice] = useState('');
+  const [testingRemote, setTestingRemote] = useState(false);
   const aliveRef = useRef(true);
+
+  useEffect(() => {
+    void loadRemoteTtsApiKey().then((k) => {
+      if (aliveRef.current) setTtsKeySaved(Boolean(k));
+    }).catch(() => {});
+  }, []);
+
+  const updateAdapter = (patch: Partial<TtsAdapterConfig>) => {
+    const next = saveTtsAdapterConfig(patch);
+    setAdapterCfg(next);
+    resetHybridTtsEngine();
+  };
+
+  const handleSaveTtsKey = async () => {
+    try {
+      await saveRemoteTtsApiKey(ttsApiKey);
+      const saved = Boolean(ttsApiKey.trim());
+      setTtsKeySaved(saved);
+      setTtsApiKey('');
+      resetHybridTtsEngine();
+      setAdapterNotice(saved ? 'Optional TTS API key encrypted in secure storage.' : 'TTS API key removed.');
+    } catch (err) {
+      setAdapterNotice(err instanceof Error ? err.message : 'Key save failed.');
+    }
+  };
+
+  const handleTestRemote = async () => {
+    if (!normalizeTtsEndpoint(adapterCfg.serverUrl)) {
+      setAdapterNotice('Valid http:// or https:// TTS server URL daalo.');
+      return;
+    }
+    setTestingRemote(true);
+    setAdapterNotice('');
+    try {
+      const key = ttsApiKey.trim() || await loadRemoteTtsApiKey().catch(() => '');
+      const res = await testRemoteTtsEndpoint({ config: adapterCfg, apiKey: key });
+      setAdapterNotice(res.ok ? `✓ ${res.message}` : `✗ ${res.message} (Android TTS fallback active)`);
+    } finally {
+      setTestingRemote(false);
+    }
+  };
 
   useEffect(() => {
     aliveRef.current = true;
@@ -680,8 +728,95 @@ export function VoicePage() {
           />
         </div>
         <p className="tiny mt-2 px-1 leading-snug">
-          Wake listening sirf Home screen khula hone par chalti hai (foreground). App background me jaate hi mic band ho jaata hai — background wake Phase 4 me aayega.
+          Foreground wake listening uses SpeechRecognizer while Home is open. Background mode uses VaniForegroundService with live Silero VAD + DTLN-AEC; a dedicated trained “Hey Vani” neural wake-word .tflite model is still pending.
         </p>
+      </Section>
+
+      <Section title="Modular TTS Adapter (System / Hunter Bridge)" hint="Zero hardcoded keys · auto-fallback">
+        <div className="card grid gap-3">
+          <div className="flex flex-wrap gap-2">
+            {([
+              { id: 'android-system', label: 'Android System TTS' },
+              { id: 'openai-compat-server', label: 'Custom TTS Server' },
+            ] as { id: TtsAdapterMode; label: string }[]).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                className="chip"
+                data-active={adapterCfg.mode === opt.id}
+                onClick={() => updateAdapter({ mode: opt.id })}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          {getHybridTtsStatus()?.lastFallbackReason && (
+            <div className="tiny" style={{ color: 'var(--warn)' }}>
+              Fallback active: {getHybridTtsStatus()?.lastFallbackReason}
+            </div>
+          )}
+          {adapterCfg.mode === 'openai-compat-server' && (
+            <div className="grid gap-2">
+              <input
+                className="input"
+                value={adapterCfg.serverUrl}
+                onChange={(e) => updateAdapter({ serverUrl: e.target.value })}
+                placeholder="https://your-pc:8000 (OpenAI /v1/audio/speech)"
+                aria-label="Custom TTS server URL"
+                autoComplete="off"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  className="input"
+                  value={adapterCfg.model}
+                  onChange={(e) => updateAdapter({ model: e.target.value })}
+                  placeholder="voxcpm2 / chatterbox"
+                  aria-label="Custom TTS model"
+                />
+                <input
+                  className="input"
+                  value={adapterCfg.voice}
+                  onChange={(e) => updateAdapter({ voice: e.target.value })}
+                  placeholder="alloy"
+                  aria-label="Custom TTS voice"
+                />
+              </div>
+              <div className="flex gap-2">
+                <input
+                  className="input flex-1"
+                  type="password"
+                  value={ttsApiKey}
+                  onChange={(e) => setTtsApiKey(e.target.value)}
+                  placeholder={ttsKeySaved ? 'Key saved in Keystore (replace or clear)' : 'Optional Bearer API key'}
+                  aria-label="Optional TTS API key"
+                />
+                <button type="button" className="btn btn-sm shrink-0" onClick={() => void handleSaveTtsKey()}>
+                  {ttsApiKey.trim() ? 'Save Key' : ttsKeySaved ? 'Clear Key' : 'Save'}
+                </button>
+              </div>
+              <div className="flex gap-2 flex-wrap">
+                <button type="button" className="btn btn-sm btn-primary" disabled={testingRemote} onClick={() => void handleTestRemote()}>
+                  {testingRemote ? 'Testing…' : 'Test Server'}
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => updateAdapter({ autoFallback: !adapterCfg.autoFallback })}>
+                  Auto-fallback: {adapterCfg.autoFallback ? 'ON' : 'OFF'}
+                </button>
+              </div>
+            </div>
+          )}
+          {adapterNotice && <div className="tiny font-mono">{adapterNotice}</div>}
+          <div className="grid gap-1.5 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
+            {TTS_ADAPTER_CATALOG.map((eng) => (
+              <div key={eng.id} className="tiny flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <strong>{eng.name}</strong> <span className="muted">({eng.license})</span>
+                  <div className="muted leading-snug">{eng.note}</div>
+                </div>
+                <span className="pill shrink-0" style={{ fontSize: '0.58rem' }}>{eng.status}</span>
+              </div>
+            ))}
+          </div>
+        </div>
       </Section>
 
       <Section title="Conversation flow">
@@ -705,7 +840,7 @@ export function VoicePage() {
 
       <Section title="Audio routing (advanced)">
         <p className="tiny px-1 mb-2 leading-snug">
-          Ye preferences yaad rehti hain, lekin abhi Android ka system speech engine audio route khud chunta hai — inka asar custom audio engine ke saath agle phase me aayega.
+          Real-time DTLN-AEC, Silero VAD, AudioFocus and Bluetooth route detection live in VaniAudioEnginePlugin; these toggles tune voice preferences and low-latency streaming.
         </p>
         <div className="list">
           <ToggleRow icon={<Volume2 size={17} />} title="Echo cancellation" sub="Speaker par jab Vani bole to khud ko na suno" on={Boolean(flags['voice.echoCancel'])} onChange={(v) => setFlag('voice.echoCancel', v)} />
@@ -731,6 +866,10 @@ export function MemoryPage() {
   const { data, dispatch } = useApp();
   const [text, setText] = useState('');
   const [tag, setTag] = useState('note');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState('');
+  const [editTag, setEditTag] = useState('note');
+  const [memNotice, setMemNotice] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
 
   const add = () => {
@@ -738,6 +877,40 @@ export function MemoryPage() {
     if (!t) return;
     dispatch({ type: 'ADD_MEMORY', note: { id: makeId('mem'), text: t, tag, createdAt: Date.now() } });
     setText('');
+  };
+
+  const startEdit = (id: string, currentText: string, currentTag: string) => {
+    setEditingId(id);
+    setEditText(currentText);
+    setEditTag(currentTag);
+  };
+
+  const commitEdit = () => {
+    if (!editingId || !editText.trim()) return;
+    dispatch({ type: 'UPDATE_MEMORY', id: editingId, text: editText.trim(), tag: editTag });
+    setEditingId(null);
+    setMemNotice('Memory updated.');
+  };
+
+  const exportJson = async () => {
+    const payload = JSON.stringify({ exportedAt: new Date().toISOString(), memories: data.memories }, null, 2);
+    try {
+      const blob = new Blob([payload], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'vani-memories.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      setMemNotice(`Exported ${data.memories.length} memories (vani-memories.json).`);
+    } catch {
+      try {
+        await navigator.clipboard.writeText(payload);
+        setMemNotice('Copied memories JSON to clipboard.');
+      } catch {
+        setMemNotice('Export unavailable on this platform.');
+      }
+    }
   };
 
   return (
@@ -784,12 +957,18 @@ export function MemoryPage() {
         title="Saved yaadein"
         action={
           data.memories.length > 0 ? (
-            <button type="button" className="btn btn-ghost btn-sm danger" style={{ height: 30, padding: '0 8px' }} onClick={() => setConfirmClear(true)}>
-              <Trash2 size={13} /> Sab bhula do
-            </button>
+            <div className="flex items-center gap-1">
+              <button type="button" className="btn btn-ghost btn-sm" style={{ height: 30, padding: '0 8px' }} onClick={() => void exportJson()}>
+                Export JSON
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm danger" style={{ height: 30, padding: '0 8px' }} onClick={() => setConfirmClear(true)}>
+                <Trash2 size={13} /> Sab bhula do
+              </button>
+            </div>
           ) : undefined
         }
       >
+        {memNotice && <div className="tiny mb-2 px-1" style={{ color: 'var(--accent)' }}>{memNotice}</div>}
         {data.memories.length === 0 ? (
           <div className="card text-center py-7">
             <p className="sub">Abhi koi yaad nahi hai. Upar se pehli yaad jodo.</p>
@@ -799,15 +978,45 @@ export function MemoryPage() {
             {data.memories.map((m) => (
               <div key={m.id} className="card card-tight flex items-start gap-3">
                 <div className="flex-1 min-w-0">
-                  <p className="text-[0.9rem] leading-snug" style={{ wordBreak: 'break-word' }}>{m.text}</p>
-                  <div className="flex items-center gap-2 mt-1.5">
-                    <span className="pill pill-accent" style={{ padding: '2px 8px', fontSize: '0.62rem', textTransform: 'capitalize' }}>{m.tag}</span>
-                    <span className="tiny">{new Date(m.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
-                  </div>
+                  {editingId === m.id ? (
+                    <div className="grid gap-2">
+                      <input
+                        className="input"
+                        value={editText}
+                        onChange={(e) => setEditText(e.target.value)}
+                        maxLength={140}
+                        aria-label="Edit memory text"
+                      />
+                      <div className="flex flex-wrap gap-1.5 items-center">
+                        {MEMORY_TAGS.map((t) => (
+                          <button key={t.id} type="button" className="chip" data-active={editTag === t.id} onClick={() => setEditTag(t.id)} style={{ padding: '4px 9px', fontSize: '0.68rem' }}>
+                            {t.label}
+                          </button>
+                        ))}
+                        <button type="button" className="btn btn-sm btn-primary ml-auto" onClick={commitEdit}>Save</button>
+                        <button type="button" className="btn btn-sm" onClick={() => setEditingId(null)}>Cancel</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="text-[0.9rem] leading-snug" style={{ wordBreak: 'break-word' }}>{m.text}</p>
+                      <div className="flex items-center gap-2 mt-1.5">
+                        <span className="pill pill-accent" style={{ padding: '2px 8px', fontSize: '0.62rem', textTransform: 'capitalize' }}>{m.tag}</span>
+                        <span className="tiny">{new Date(m.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+                      </div>
+                    </>
+                  )}
                 </div>
-                <button type="button" className="icon-btn" style={{ width: 34, height: 34 }} onClick={() => dispatch({ type: 'DELETE_MEMORY', id: m.id })} aria-label="Delete memory">
-                  <Trash2 size={15} />
-                </button>
+                {editingId !== m.id && (
+                  <div className="flex gap-1 shrink-0">
+                    <button type="button" className="icon-btn" style={{ width: 34, height: 34 }} onClick={() => startEdit(m.id, m.text, m.tag)} aria-label="Edit memory">
+                      <Save size={14} />
+                    </button>
+                    <button type="button" className="icon-btn" style={{ width: 34, height: 34 }} onClick={() => dispatch({ type: 'DELETE_MEMORY', id: m.id })} aria-label="Delete memory">
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>

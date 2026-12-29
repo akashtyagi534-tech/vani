@@ -1,5 +1,15 @@
 # Vani Changelog
 
+## v2.2.0 — 2026-12-29 (Modular TTS Adapter, Hunter TTS / OmniVoice License Audit, Memory Edit/Export & Self-Upgrade Diffs)
+
+- **Modular TTS Adapter (`src/lib/voice/ttsAdapter.ts`, `VoicePage`):** Added hybrid TTS engine keeping Android OS `TextToSpeech` as offline default while supporting an optional user-configured OpenAI-compatible `/v1/audio/speech` server (e.g. self-hosted bridge for MIT `hunter-tts-lab` / VoxCPM2 / Chatterbox, Kokoro, or Piper HTTP). Includes sentence-aware chunking (`splitSpeechChunks`), `AbortController` barge-in interruption, Keystore-encrypted optional bearer auth (`tts.customApiKey`), URL scheme validation, and automatic fallback to Android System TTS on low-memory, timeout, offline, or HTTP errors.
+- **Hunter TTS Lab, OmniVoice & Maya Neural TTS Audit (`docs/sources/HUNTER_TTS_AUDIT_V22.md`):** Verified independent non-fork MIT mirror `akashtyagi534-tech/hunter-tts-lab` (`03c1b091b31f41f05a1235874205141cc9e9bb8c`). Marked `HunterisLive-1/omni-voice` **`LICENSE BLOCKED`** (missing `LICENSE` file in repo + upstream `k2-fsa/OmniVoice` weights are `CC-BY-NC`, contradicting the repo README). Documented Maya `v5.2.83`'s `CC-BY-4.0` Pocket TTS weights (`Indus-Labs/indus-pocket-tts`, `saryps-labs/pocket-tts-hindi`) separately from MIT code (`libpockettts_jni.so` excluded).
+- **Upstream SHA-256 Pins (`src/lib/models/manager.ts`):** Pinned real upstream Apache-2.0 SHA-256 checksums for `blazeface_short_range` (`229,746 B`) and `nemo_speakernet_onnx` (`23,411,863 B`); retained both honestly as `native-runtime-pending`.
+- **Memory Edit & Export (`src/store/state.ts`, `MemoryPage`):** Added `UPDATE_MEMORY` reducer action, inline Edit/Save UI, and JSON Export (`vani-memories.json` with clipboard fallback).
+- **Self-Upgrade Diff Previews (`src/lib/selfUpgrade.ts`, `UltraPage`):** Added unified `previewDiff` strings, persistent Approve/Reject decision storage (`vani.proposals.v1`), and updated rollback tag to `v2.1.0-pre-v220`.
+- **VoicePage & SystemStatus Honesty Cleanup:** Updated two stale Phase notes in `VoicePage` and added Modular TTS Adapter + pending ML modules rows to `SystemStatusPage`.
+- **QA Suite (`tests/v220-tts-audit.test.ts`):** Tests TTS adapter catalog/licenses, URL guard, chunking, remote synthesis auth/errors/timeout/low-RAM fallback, Keystore isolation, `UPDATE_MEMORY`, `previewDiff` persistence, and SHA-256 pins.
+
 ## v2.1.0 — 2026-12-29 (Optional 3D Reactive Avatar, Android 15/16 FGS Safety, Strict Termux Allowlist, RAG Dedup & Full QA)
 
 - **Optional 3D Reactive Avatar (`src/ui/Avatar3D.tsx`, `PersonaPage`):** Perspective-shaded Canvas 3D orb avatar with blinking eyes, mood facial expressions, voice-reactive lip-sync mouth, and automatic low-memory / `reduceMotion` fallback straight to the existing 2D Orb. Native Filament `.glb` mesh renderer remains honestly marked `PENDING`.

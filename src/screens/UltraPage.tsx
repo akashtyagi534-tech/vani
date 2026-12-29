@@ -10,7 +10,7 @@ import {
   VaniAudioEngine, VaniAutomation, VaniBiometric, VaniTermux, isNativeAndroid,
 } from '../lib/native';
 import {
-  generateSelfUpgradeProposals, validateTermuxCommand, type DetailedUpgradeProposal,
+  generateSelfUpgradeProposals, saveProposalDecision, validateTermuxCommand, type DetailedUpgradeProposal,
 } from '../lib/selfUpgrade';
 import { clearPluginLogs, loadPluginLogs, type PluginExecutionLog } from '../lib/plugins/PluginLoader';
 import { defaultSkillExecutor } from '../lib/skills/SkillExecutor';
@@ -53,6 +53,7 @@ export function UltraFeaturesPage() {
   const [proposals, setProposals] = useState<DetailedUpgradeProposal[]>(() =>
     generateSelfUpgradeProposals({ wakeModelInstalled: false, speakerIdInstalled: false, nfcSupported: true }),
   );
+  const [expandedDiffId, setExpandedDiffId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
 
   const refresh = async () => {
@@ -165,10 +166,11 @@ export function UltraFeaturesPage() {
   };
 
   const decideProposal = (id: string, status: 'approved' | 'rejected') => {
+    saveProposalDecision(id, status);
     setProposals((list) => list.map((p) => (p.id === id ? { ...p, status } : p)));
     setNotice(status === 'approved'
-      ? 'Proposal marked APPROVED for your next manual build (Vani never modifies source silently).'
-      : 'Proposal rejected.');
+      ? 'Proposal decision saved as APPROVED for your next manual build (Vani never modifies source silently).'
+      : 'Proposal decision saved as REJECTED.');
   };
 
   return (
@@ -314,9 +316,18 @@ export function UltraFeaturesPage() {
               </div>
               <p className="tiny mt-1">{p.summary}</p>
               <div className="tiny mt-1"><strong>Rollback tag:</strong> <span className="font-mono">{p.rollbackTag}</span></div>
-              <div className="flex gap-2 mt-2">
+              <div className="tiny mt-1"><strong>Files:</strong> <span className="font-mono">{p.filesAffected.join(', ')}</span></div>
+              {expandedDiffId === p.id && (
+                <pre className="tiny font-mono mt-2 p-2 rounded-lg overflow-x-auto" style={{ background: 'var(--bg-inset, rgba(13,27,62,0.06))', whiteSpace: 'pre-wrap' }}>
+                  {p.previewDiff}
+                </pre>
+              )}
+              <div className="flex flex-wrap gap-2 mt-2">
                 <button type="button" className="btn btn-sm btn-primary" onClick={() => decideProposal(p.id, 'approved')}><Check size={12} /> Approve</button>
                 <button type="button" className="btn btn-sm" onClick={() => decideProposal(p.id, 'rejected')}><X size={12} /> Reject</button>
+                <button type="button" className="btn btn-sm" onClick={() => setExpandedDiffId(expandedDiffId === p.id ? null : p.id)}>
+                  {expandedDiffId === p.id ? 'Hide diff' : 'Preview diff'}
+                </button>
               </div>
             </div>
           ))}

@@ -17,13 +17,59 @@ export type DetailedUpgradeProposal = UpgradeProposal & {
   filesAffected: string[];
   benefits: string[];
   risks: string[];
+  previewDiff: string;
   rollbackTag: string;
   requiresApproval: true;
 };
 
+export const PROPOSALS_STORAGE_KEY = 'vani.proposals.v1';
+const memoryDecisions: Record<string, UpgradeProposal['status']> = {};
+
+function safeStorage(): Storage | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+export function loadProposalDecisions(storage: Storage | null = safeStorage()): Record<string, UpgradeProposal['status']> {
+  if (!storage) return { ...memoryDecisions };
+  try {
+    const raw = storage.getItem(PROPOSALS_STORAGE_KEY);
+    if (!raw) return { ...memoryDecisions };
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const out: Record<string, UpgradeProposal['status']> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (v === 'pending' || v === 'approved' || v === 'rejected') out[k] = v;
+    }
+    return out;
+  } catch {
+    return { ...memoryDecisions };
+  }
+}
+
+export function saveProposalDecision(
+  id: string,
+  status: UpgradeProposal['status'],
+  storage: Storage | null = safeStorage(),
+): Record<string, UpgradeProposal['status']> {
+  memoryDecisions[id] = status;
+  const next = { ...loadProposalDecisions(storage), [id]: status };
+  if (storage) {
+    try {
+      storage.setItem(PROPOSALS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      /* ignore quota errors */
+    }
+  }
+  return next;
+}
+
 /**
  * Strict approval-first self-upgrade inspector.
- * NEVER modifies source code on its own — only generates proposals for explicit user approval.
+ * NEVER modifies source code on its own — only generates proposals + diff preview
+ * for explicit user approval.
  */
 export function generateSelfUpgradeProposals(opts: {
   wakeModelInstalled: boolean;
@@ -32,6 +78,7 @@ export function generateSelfUpgradeProposals(opts: {
   now?: number;
 }): DetailedUpgradeProposal[] {
   const ts = opts.now ?? Date.now();
+  const saved = loadProposalDecisions();
   const list: DetailedUpgradeProposal[] = [];
 
   if (!opts.wakeModelInstalled) {
@@ -40,7 +87,7 @@ export function generateSelfUpgradeProposals(opts: {
       title: 'Train custom "Hey Vani" neural wake-word TFLite model',
       summary: 'Currently using foreground SpeechRecognizer fallback; train a genuine openWakeWord binary classifier for low-power offline "Hey Vani".',
       category: 'skill',
-      status: 'pending',
+      status: saved['prop-wakeword-hey-vani'] ?? 'pending',
       createdAt: ts,
       filesAffected: [
         'android/app/src/main/assets/models/hey_vani.tflite',
@@ -48,7 +95,14 @@ export function generateSelfUpgradeProposals(opts: {
       ],
       benefits: ['True low-power offline neural wake-word detection', 'Removes reliance on SpeechRecognizer in standby'],
       risks: ['Adds ~1–2 MB APK size', 'Requires training dataset tuning to reduce false wakes'],
-      rollbackTag: 'v1.0.0-pre-ultra',
+      previewDiff: [
+        '--- a/android/app/src/main/java/com/akashtyagi/vani/VaniWakeWordEngine.java',
+        '+++ b/android/app/src/main/java/com/akashtyagi/vani/VaniWakeWordEngine.java',
+        '@@ -1 +1 @@',
+        '- // Slot awaits trained hey_vani.tflite (fallback: SpeechRecognizer)',
+        '+ // Load bundled assets/models/hey_vani.tflite after false-wake QA',
+      ].join('\n'),
+      rollbackTag: 'v2.1.0-pre-v220',
       requiresApproval: true,
     });
   }
@@ -59,15 +113,22 @@ export function generateSelfUpgradeProposals(opts: {
       title: 'Add optional on-device speaker verification model',
       summary: 'Enroll the owner voiceprint locally with explicit consent to gate sensitive voice actions.',
       category: 'security',
-      status: 'pending',
+      status: saved['prop-speaker-id'] ?? 'pending',
       createdAt: ts,
       filesAffected: [
         'android/app/src/main/java/com/akashtyagi/vani/VaniAudioEnginePlugin.java',
         'src/lib/voice/guardian.ts',
       ],
       benefits: ['Prevents unauthorized speakers from triggering sensitive tools'],
-      risks: ['~26 MB external download required', 'False rejects in loud rooms'],
-      rollbackTag: 'v1.0.0-pre-ultra',
+      risks: ['22.3 MB external Apache-2.0 SpeakerNet download required', 'False rejects in loud rooms'],
+      previewDiff: [
+        '--- a/src/lib/models/manager.ts',
+        '+++ b/src/lib/models/manager.ts',
+        '@@ nemo_speakernet_onnx @@',
+        '- status: "native-runtime-pending"',
+        '+ status: "downloadable" // only after fbank extractor + encrypted store QA',
+      ].join('\n'),
+      rollbackTag: 'v2.1.0-pre-v220',
       requiresApproval: true,
     });
   }
@@ -77,15 +138,21 @@ export function generateSelfUpgradeProposals(opts: {
     title: 'Optional offline Whisper / Vosk STT pack',
     summary: 'Provide downloadable offline neural speech-to-text for zero-internet Hindi/English recognition.',
     category: 'plugin',
-    status: 'pending',
+    status: saved['prop-offline-whisper'] ?? 'pending',
     createdAt: ts,
     filesAffected: [
       'src/lib/models/manager.ts',
       'android/app/src/main/java/com/akashtyagi/vani/VaniSpeechPlugin.java',
     ],
     benefits: ['Works completely offline even on older Android versions without OS on-device STT'],
-    risks: ['Large model download (~40–75 MB)', 'Higher CPU/RAM usage during transcription'],
-    rollbackTag: 'v1.0.0-pre-ultra',
+    risks: ['Large model download (35.8–42.4 MB)', 'Higher CPU/RAM usage during transcription'],
+    previewDiff: [
+      '--- a/android/app/build.gradle',
+      '+++ b/android/app/build.gradle',
+      '@@ dependencies @@',
+      '+ implementation "com.alphacephei:vosk-android:0.3.75" // after SHA-256 & zip extract QA',
+    ].join('\n'),
+    rollbackTag: 'v2.1.0-pre-v220',
     requiresApproval: true,
   });
 
@@ -95,12 +162,18 @@ export function generateSelfUpgradeProposals(opts: {
       title: 'Add QR fallback for NFC Tap-Send',
       summary: 'Allow sharing contact/note cards via QR code when device lacks NFC hardware.',
       category: 'ui',
-      status: 'pending',
+      status: saved['prop-qr-fallback'] ?? 'pending',
       createdAt: ts,
       filesAffected: ['src/screens/ReferenceScreens.tsx'],
       benefits: ['Works on non-NFC Android phones'],
       risks: ['Minor UI addition'],
-      rollbackTag: 'v1.0.0-pre-ultra',
+      previewDiff: [
+        '--- a/src/screens/UltraPage.tsx',
+        '+++ b/src/screens/UltraPage.tsx',
+        '@@ NFC HCE Card @@',
+        '+ <QrCardPreview payload={nfcText} /> // shown when !hw.nfcSupported',
+      ].join('\n'),
+      rollbackTag: 'v2.1.0-pre-v220',
       requiresApproval: true,
     });
   }

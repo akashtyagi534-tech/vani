@@ -24,15 +24,15 @@ import { speakText } from '../lib/voice';
 type LocalNotice = { id: string; title: string; body: string; when: string };
 
 const VANI_ANNOUNCEMENT: LocalNotice = {
-  id: 'vani-v210',
-  title: 'Vani Ultra 2.1.0: 3D Reactive Avatar, Android 15/16 Safe FGS, Strict Termux Allowlist & Full QA',
+  id: 'vani-v220',
+  title: 'Vani Ultra 2.2.0: Modular TTS Adapter, Hunter TTS Audit, Memory Edit/Export & Self-Upgrade Diffs',
   body: [
-    'Optional 3D Reactive Avatar: Settings → Persona me 2D Orb ya 3D Reactive Sphere (blinking eyes, mood expressions, voice lip-sync, low-memory fallback to 2D Orb) switch karo. Native Filament GLB mesh rendering abhi PENDING hai.',
-    'Android 15/16 Reliability: VaniForegroundService me API 35+ onTimeout safeguard, hardware capability detection (SDK, Bluetooth, low-RAM), aur Termux IPC me default-ON strict safe command allowlist + shell-chain block.',
-    'Memory & RAG Duplicate Guard: Duplicate document detection (FNV-1a contentHash) aur updateDocument() helper.',
-    'Full Automated QA: Saare 22 local Skills, saare 8 Plugins (every tool), aur 6 AI Providers (timeout/retry/failover) automated tests se verified hain.',
+    'Modular TTS Adapter: Settings → Voice Engine me Android System TTS (offline default) ya apna self-hosted OpenAI-compatible /v1/audio/speech server (e.g. Hunter TTS Lab / VoxCPM2 / Chatterbox bridge) connect karo — Keystore bearer auth, chunked AbortController barge-in aur automatic offline/low-RAM fallback ke saath.',
+    'License Audit: akashtyagi534-tech/hunter-tts-lab independent MIT mirror verified (Windows PC only); HunterisLive-1/omni-voice LICENSE BLOCKED (no LICENSE file + CC-BY-NC weights) aur excluded.',
+    'Memory & Self-Upgrade: Memory page me inline Edit/Update aur JSON Export; Self-Upgrade proposals me persistent Approve/Reject aur Preview Diff (rollback tag v2.1.0-pre-v220).',
+    'Verified SHA-256 Hashes: BlazeFace (Apache-2.0) aur NeMo SpeakerNet (Apache-2.0) ke exact upstream SHA-256 catalog me pin kiye gaye; native runtimes abhi PENDING hain.',
   ].join('\n\n'),
-  when: 'Aaj · v2.1.0',
+  when: 'Aaj · v2.2.0',
 };
 
 export function NotificationsScreen() {

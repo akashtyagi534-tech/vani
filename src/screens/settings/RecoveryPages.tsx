@@ -13,6 +13,7 @@ import {
 import { BUILTIN_MACROS, executeMacro, type MacroDef, type MacroRunResult } from '../../lib/macros/engine';
 import { EXCLUDED_PROPRIETARY_ASSETS, OPEN_SOURCE_MODELS, formatBytes } from '../../lib/models/manager';
 import { VOICE_GUIDE_COPY, evaluateVoiceSample, resolveGuideLang } from '../../lib/voice/guardian';
+import { getHybridTtsStatus, loadTtsAdapterConfig } from '../../lib/voice';
 import { useApp } from '../../store/AppStore';
 
 /* ─────────────────────────── Automation, Native Services & Macros ─────────────────────────── */
@@ -584,7 +585,16 @@ export function SystemStatusPage() {
   }, []);
 
   const hasKey = Boolean(data.secrets.gemini || data.secrets.groq || data.secrets.openrouter);
+  const ttsCfg = loadTtsAdapterConfig();
+  const ttsHybrid = getHybridTtsStatus();
   const items: StatusItem[] = [
+    {
+      name: 'Modular TTS Adapter (System / Remote Bridge)',
+      tone: ttsCfg.mode === 'openai-compat-server' && !ttsCfg.serverUrl ? 'partial' : 'working',
+      detail: ttsCfg.mode === 'openai-compat-server'
+        ? `Mode: Custom OpenAI-compat /v1/audio/speech (${ttsCfg.serverUrl || 'URL unset'}) · auto-fallback ${ttsCfg.autoFallback ? 'ON' : 'OFF'}${ttsHybrid?.lastFallbackReason ? ` · fallback: ${ttsHybrid.lastFallbackReason}` : ''}.`
+        : 'Mode: Android System TextToSpeech (default offline). Hunter TTS Lab (Windows PC) mirrored independently; OmniVoice excluded (LICENSE BLOCKED: CC-BY-NC / missing LICENSE).',
+    },
     {
       name: 'BYOK AI Chat (Gemini / Groq / OpenRouter)',
       tone: hasKey ? 'working' : 'permission',
@@ -661,6 +671,11 @@ export function SystemStatusPage() {
       detail: !native
         ? 'Awaiting Android APK runtime.'
         : os?.notificationListener ? 'Enabled — local 40-item buffer ready.' : 'Grant Notification Access in Android Settings.',
+    },
+    {
+      name: 'Pending ML & Neural Voice Modules',
+      tone: 'unavailable',
+      detail: 'Honest status — NOT bundled/trained yet: Hey Vani neural wake-word .tflite, NeMo SpeakerNet speaker-ID (SHA-256 pinned), Vosk HI/EN-IN offline STT, BlazeFace/FaceNet face recognition (BlazeFace SHA-256 pinned), PocketTTS (CC-BY-4.0 weights) / Piper (MIT) arm64 runtimes, and native Filament 3D GLB avatar.',
     },
     {
       name: 'Physical Device Runtime QA',

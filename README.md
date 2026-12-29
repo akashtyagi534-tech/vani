@@ -3,9 +3,16 @@
 Clean-room Android app (`com.akashtyagi.vani`) built with **React 19 + TypeScript + Vite + Tailwind CSS v4 + Capacitor 9**.
 Vani is voice-first, works in Hinglish, and is **BYOK** (bring your own key): you add your own Gemini, Groq or OpenRouter key in Settings → Brain. No keys are hardcoded, bundled or shipped.
 
-> Status: **Vani Ultra (`v2.1.0`) complete** — adds optional **3D Reactive Avatar** (`Avatar3D.tsx` with lip-sync, expressions & low-memory fallback to 2D Orb), **Android 15/16 FGS `onTimeout` safeguard**, **strict default-ON Termux allowlist**, **RAG duplicate detection & update**, verified **Model Manager catalog** (4 bundled offline + 4 pending upstream Apache-2.0 entries), Watchman privacy indicators, and full execution QA covering all 22 skills, all 8 plugins, and all 6 AI providers. See [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
+> Status: **Vani Ultra (`v2.2.0`) complete** — adds **Modular TTS Adapter** (`src/lib/voice/ttsAdapter.ts`: Android System TTS default + optional BYO OpenAI-compatible `/v1/audio/speech` server bridge with Keystore auth, chunking, AbortController barge-in & auto-fallback), **Hunter TTS Lab / OmniVoice / Maya PocketTTS license audit** ([docs/sources/HUNTER_TTS_AUDIT_V22.md](docs/sources/HUNTER_TTS_AUDIT_V22.md)), **Memory inline Edit & JSON Export**, **Self-Upgrade unified diff preview & persistent decisions**, and upstream SHA-256 pins for BlazeFace & NeMo SpeakerNet (`native-runtime-pending`). See [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
 
-## Vani Ultra features (new in `2.1.0`)
+## Vani Ultra features (new in `2.2.0`)
+
+- **Modular TTS Adapter (`src/lib/voice/ttsAdapter.ts`, `VoicePage`)**: Offline Android System `TextToSpeech` default plus optional user-hosted OpenAI-compatible `/v1/audio/speech` bridge (e.g. proxy for MIT `hunter-tts-lab` / VoxCPM2 / Chatterbox, Kokoro, or Piper HTTP) with sentence chunking, `AbortController` interruption, Keystore-encrypted optional bearer token, and transparent low-memory / offline / HTTP error fallback.
+- **Hunter TTS Lab & Maya Neural TTS Audit (`docs/sources/HUNTER_TTS_AUDIT_V22.md`)**: Verifies independent non-fork MIT mirror `akashtyagi534-tech/hunter-tts-lab` (`03c1b091`), marks `HunterisLive-1/omni-voice` **`LICENSE BLOCKED`** (missing repo `LICENSE` + `CC-BY-NC` weights), and documents Maya's `CC-BY-4.0` Pocket TTS weights separately from MIT code (`libpockettts_jni.so` excluded).
+- **Memory Edit/Export & Self-Upgrade Diffs**: Inline Edit/Update (`UPDATE_MEMORY`) + JSON Export in `MemoryPage`; unified `previewDiff` + persistent Approve/Reject decisions in `UltraPage` (`rollbackTag: v2.1.0-pre-v220`).
+- **Model Catalog SHA-256 Pins**: Verified upstream Apache-2.0 SHA-256 digests pinned for `blazeface_short_range` and `nemo_speakernet_onnx` (both honestly retained as `native-runtime-pending`).
+
+## Vani Ultra features (in `2.1.0`)
 
 - **Optional 3D Reactive Avatar (`src/ui/Avatar3D.tsx`)**: Canvas 3D orb avatar with blinking eyes, mood expressions, voice lip-sync, and automatic fallback to 2D Orb on `reduceMotion` / low-memory. Native Filament GLB mesh rendering remains `PENDING`.
 - **Android 15/16 Safety & Hardware Detection**: API 35+ `onTimeout()` safeguard in `VaniForegroundService.java`; `sdkInt`, `android15Plus`, `android16Plus`, `hasBluetooth`, and `isLowRamDevice` in `getHardwareCapabilities()`.
