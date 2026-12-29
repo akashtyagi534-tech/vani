@@ -1,7 +1,7 @@
 import {
   Accessibility, AlarmClock, AppWindow, BatteryCharging, Bell, BookOpen, BrainCircuit, CloudDownload, Database, Eye,
   FileLock2, Fingerprint, History, KeyRound, Layers, LifeBuoy, ListChecks, Lock, Mic, Package, Palette, Phone, Plug, PlugZap,
-  ScrollText, ShieldAlert, ShieldCheck, Smartphone, Sparkles, Timer, User, Volume2, Wand2, Workflow, Zap, Cpu,
+  ScrollText, ShieldAlert, ShieldCheck, Smartphone, Sparkles, Timer, User, Volume2, Wand2, Workflow, Zap, Cpu, Activity,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -50,6 +50,7 @@ export const PAGES: PageMeta[] = [
   { id: 'sos', title: 'Emergency SOS', sub: 'Mushkil me contacts ko alert karo', icon: LifeBuoy, group: 'safety', keywords: 'sos emergency contact alert' },
   { id: 'study', title: 'Study Mode', sub: 'Distraction-free padhai sessions', icon: Timer, group: 'safety', keywords: 'study focus timer pomodoro' },
   // System
+  { id: 'status', title: 'System Status', sub: 'Working, partial, permissions & untested report', icon: Activity, group: 'system', custom: true, keywords: 'status dashboard diagnostic health onnx litert vad dtln wake word untested permissions' },
   { id: 'security', title: 'Security & Ownership', sub: 'Mirrors, SHAs, independence audit & proposals', icon: ShieldAlert, group: 'system', custom: true, keywords: 'security ownership mirrors sha license independence upgrade proposal' },
   { id: 'backup', title: 'Backup & Restore', sub: 'Poora data export/import karo', icon: CloudDownload, group: 'system', custom: true, keywords: 'backup restore export import data' },
   { id: 'privacy', title: 'Privacy & Data', sub: 'Kya save hota hai, kya nahi', icon: FileLock2, group: 'system', keywords: 'privacy data clear delete telemetry' },

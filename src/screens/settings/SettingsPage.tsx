@@ -5,7 +5,7 @@ import { SettingsPageShell } from './Page';
 import { AgentsPage, AppearancePage, BrainPage, MemoryPage, PersonalPage, VoicePage } from './pages';
 import { AboutPage, BackupPage, ConnectorsPage, DecisionLogPage, PermissionsPage, SecretPage } from './pages2';
 import { PluginMarketplacePage, RagKnowledgePage, SecurityOwnershipPage, SkillsMarketplacePage } from './EcosystemPages';
-import { AutomationMacrosPage, ModelManagerPage } from './RecoveryPages';
+import { AutomationMacrosPage, ModelManagerPage, SystemStatusPage } from './RecoveryPages';
 import { GenericSettingsPage } from './GenericPage';
 
 const CUSTOM: Record<string, () => React.ReactNode> = {
@@ -23,6 +23,7 @@ const CUSTOM: Record<string, () => React.ReactNode> = {
   permissions: PermissionsPage,
   'decision-log': DecisionLogPage,
   connectors: ConnectorsPage,
+  status: SystemStatusPage,
   security: SecurityOwnershipPage,
   backup: BackupPage,
   about: AboutPage,

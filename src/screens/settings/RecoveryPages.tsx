@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import {
-  Accessibility, AlarmClock, Bell, Cpu, Download, Flashlight, HardDrive, Mic, Play, RefreshCw, Shield, Trash2,
-  Workflow,
+  Accessibility, Activity, AlarmClock, Bell, CheckCircle2, Cpu, Download, Flashlight, HardDrive, Mic, Play, RefreshCw,
+  Shield, Square, Trash2, Workflow, X,
 } from 'lucide-react';
 import { Section, Toggle } from '../../ui/kit';
 import { SettingsPageShell } from './Page';
 import {
-  VaniAutomation, VaniModels, isNativeAndroid,
-  type NativeAutomationPermissionStatus, type NativeNotificationItem, type SettingsTarget,
+  VaniAudioEngine, VaniAutomation, VaniModels, VaniTts, isNativeAndroid,
+  type NativeAudioEngineStatus, type NativeAudioTelemetryEvent, type NativeAutomationPermissionStatus,
+  type NativeDiagnosticsResult, type NativeNotificationItem, type SettingsTarget,
 } from '../../lib/native';
 import { BUILTIN_MACROS, executeMacro, type MacroDef, type MacroRunResult } from '../../lib/macros/engine';
 import { EXCLUDED_PROPRIETARY_ASSETS, OPEN_SOURCE_MODELS, formatBytes } from '../../lib/models/manager';
@@ -293,6 +294,11 @@ export function ModelManagerPage() {
   const [usedBytes, setUsedBytes] = useState<number>(0);
   const [installed, setInstalled] = useState<Record<string, number>>({});
   const [progress, setProgress] = useState<Record<string, number>>({});
+  const [attempt, setAttempt] = useState<Record<string, number>>({});
+  const [verifyMsg, setVerifyMsg] = useState<Record<string, string>>({});
+  const [engineStatus, setEngineStatus] = useState<NativeAudioEngineStatus | null>(null);
+  const [telemetry, setTelemetry] = useState<NativeAudioTelemetryEvent | null>(null);
+  const [diag, setDiag] = useState<NativeDiagnosticsResult | null>(null);
   const [notice, setNotice] = useState('');
 
   const guideLang = resolveGuideLang(String(data.values['voice.lang'] ?? 'hi-IN'));
@@ -307,19 +313,28 @@ export function ModelManagerPage() {
     const map: Record<string, number> = {};
     for (const m of list.models) map[m.id] = m.bytes;
     setInstalled(map);
+    try {
+      setEngineStatus(await VaniAudioEngine.getStatus());
+    } catch {
+      /* ignore */
+    }
   };
 
   useEffect(() => {
     if (!native) return;
     void refresh();
-    let sub: { remove: () => Promise<void> } | null = null;
+    let subModel: { remove: () => Promise<void> } | null = null;
+    let subAudio: { remove: () => Promise<void> } | null = null;
     void VaniModels.addListener('modelProgress', (ev) => {
       if (ev.total > 0) setProgress((p) => ({ ...p, [ev.id]: Math.round((ev.downloaded / ev.total) * 100) }));
-    }).then((h) => {
-      sub = h;
-    });
+      if (ev.attempt) setAttempt((a) => ({ ...a, [ev.id]: ev.attempt! }));
+    }).then((h) => { subModel = h; });
+    void VaniAudioEngine.addListener('audioTelemetry', (ev) => {
+      setTelemetry(ev);
+    }).then((h) => { subAudio = h; });
     return () => {
-      void sub?.remove();
+      void subModel?.remove();
+      void subAudio?.remove();
     };
   }, [native]);
 
@@ -345,6 +360,22 @@ export function ModelManagerPage() {
     }
   };
 
+  const cancel = async (id: string) => {
+    if (!native) return;
+    await VaniModels.cancelDownload({ id });
+    setNotice(`Cancel requested: ${id}`);
+  };
+
+  const verify = async (m: (typeof OPEN_SOURCE_MODELS)[number]) => {
+    if (!native) return;
+    const res = await VaniModels.verifyModel({ id: m.id, fileName: m.fileName, sha256: m.sha256 });
+    setVerifyMsg((v) => ({
+      ...v,
+      [m.id]: res.ok ? `OK (${formatBytes(res.bytes ?? 0)})` : `FAIL: ${res.reason ?? 'checksum mismatch'}`,
+    }));
+    if (!res.ok) await refresh();
+  };
+
   const remove = async (id: string) => {
     if (!native) return;
     await VaniModels.deleteModel({ id });
@@ -352,17 +383,45 @@ export function ModelManagerPage() {
     await refresh();
   };
 
+  const toggleStream = async () => {
+    if (!native) {
+      setNotice('Live AudioRecord PCM stream sirf Android APK par chalta hai.');
+      return;
+    }
+    try {
+      if (engineStatus?.streaming) await VaniAudioEngine.stop();
+      else await VaniAudioEngine.start({ useDtln: true, useVad: true, vadThreshold: 0.5 });
+      await refresh();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Audio engine error.');
+    }
+  };
+
+  const runDiag = async () => {
+    if (!native) {
+      setNotice('ONNX + LiteRT diagnostics sirf Android APK par run hote hain.');
+      return;
+    }
+    try {
+      const res = await VaniAudioEngine.runDiagnostics();
+      setDiag(res);
+      await refresh();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Diagnostics failed.');
+    }
+  };
+
   return (
-    <SettingsPageShell title="Voice Models">
+    <SettingsPageShell title="Voice Models & DSP">
       <div className="card mb-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="font-bold text-[0.95rem] flex items-center gap-2">
-            <HardDrive size={16} className="accent" /> Optional Open-Source Models
+            <HardDrive size={16} className="accent" /> ONNX Runtime + LiteRT Pipeline
           </div>
-          <span className="pill pill-ok">SHA-256 verified</span>
+          <span className="pill pill-ok">v1.22.0 + v1.4.0</span>
         </div>
         <p className="sub mt-1">
-          Dummy bloat se bachne ke liye Vani APK sirf 2 MB rakhta hai. Verified MIT models official upstream GitHub se download hokar offline save hote hain (.part atomic write + SHA-256 verify + .ok marker).
+          Ab actual <span className="font-mono">onnxruntime-android 1.22.0</span> (Silero VAD) aur <span className="font-mono">Google LiteRT 1.4.0</span> (DTLN-AEC dual-stage) APK me bundled hain aur live 16 kHz <span className="font-mono">AudioRecord</span> PCM loop se jude hain.
         </p>
         {native && freeBytes !== null && (
           <div className="tiny mt-2 font-mono">
@@ -377,11 +436,44 @@ export function ModelManagerPage() {
         </div>
       )}
 
-      <Section title="Verified MIT Upstream Models">
+      <Section title="Live Audio Engine & Self-Test" hint="16 kHz mono PCM -> DTLN-AEC -> Silero VAD">
+        <div className="card grid gap-2.5">
+          <div className="flex gap-2 flex-wrap">
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => void toggleStream()}>
+              {engineStatus?.streaming ? <><Square size={13} /> Stop Mic Stream</> : <><Mic size={13} /> Start Mic Stream</>}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => void runDiag()}>
+              <Activity size={13} /> Run Inference Diagnostics
+            </button>
+          </div>
+          {telemetry && (
+            <div className="card card-tight text-[0.8rem] font-mono">
+              VAD prob: {(telemetry.vadProb * 100).toFixed(0)}% ({telemetry.vadNeural ? 'ONNX neural' : 'RMS fallback'}) · {telemetry.isSpeech ? 'SPEECH' : 'silence'}
+              <br />
+              DTLN-AEC: {telemetry.dtlnActive ? 'ACTIVE' : 'off'} · HW AEC: {telemetry.hwAec ? 'on' : 'off'} · HW NS: {telemetry.hwNs ? 'on' : 'off'}
+              <br />
+              RMS: {telemetry.rms.toFixed(3)} · floor: {telemetry.noiseFloor.toFixed(3)} · avg: {telemetry.avgLatencyMs.toFixed(2)} ms · frames: {telemetry.framesProcessed} (drop {telemetry.droppedFrames})
+            </div>
+          )}
+          {diag && (
+            <div className="card card-tight text-[0.79rem] font-mono">
+              Silero VAD: {diag.sileroVad.ok ? `PASS (${diag.sileroVad.signature}, sil=${diag.sileroVad.silenceProb.toFixed(2)}, tone=${diag.sileroVad.toneProb.toFixed(2)}, ${diag.sileroVad.latencyMs.toFixed(1)} ms)` : `NOT READY (${diag.sileroVad.error})`}
+              <br />
+              DTLN-AEC: {diag.dtlnAec.ok ? `PASS (${diag.dtlnAec.shapes}, in=${diag.dtlnAec.inRms.toFixed(3)} -> out=${diag.dtlnAec.outRms.toFixed(3)}, ${diag.dtlnAec.latencyMs.toFixed(1)} ms)` : `NOT READY (${diag.dtlnAec.error})`}
+              <br />
+              Wake Word: {diag.wakeStatus}
+            </div>
+          )}
+        </div>
+      </Section>
+
+      <Section title="Verified MIT Upstream Models" hint="3 retries with backoff, SHA-256 verify, atomic .part write">
         <div className="grid gap-2.5">
           {OPEN_SOURCE_MODELS.map((m) => {
             const instBytes = installed[m.id];
             const pct = progress[m.id];
+            const att = attempt[m.id];
+            const activeDl = typeof pct === 'number' && pct >= 0 && pct < 100 && !instBytes;
             return (
               <div key={m.id} className="card card-tight">
                 <div className="flex items-start justify-between gap-2">
@@ -394,20 +486,31 @@ export function ModelManagerPage() {
                     <p className="sub mt-1">{m.description}</p>
                     <div className="tiny mt-1">{m.runtimeNote}</div>
                     <div className="tiny font-mono mt-0.5 break-all">sha256: {m.sha256}</div>
+                    {verifyMsg[m.id] && <div className="tiny accent mt-1">Verify: {verifyMsg[m.id]}</div>}
                   </div>
                 </div>
                 <div className="flex gap-2 mt-2.5 items-center flex-wrap">
                   {instBytes ? (
                     <>
                       <span className="pill pill-ok">Offline Ready ({formatBytes(instBytes)})</span>
+                      <button type="button" className="btn btn-sm" onClick={() => void verify(m)}>
+                        <CheckCircle2 size={13} /> Verify SHA
+                      </button>
                       <button type="button" className="btn btn-sm" onClick={() => void remove(m.id)}>
                         <Trash2 size={13} /> Delete
                       </button>
                     </>
                   ) : (
-                    <button type="button" className="btn btn-sm btn-primary" onClick={() => void download(m)}>
-                      <Download size={13} /> {typeof pct === 'number' && pct > 0 && pct < 100 ? `${pct}%…` : 'Download'}
-                    </button>
+                    <>
+                      <button type="button" className="btn btn-sm btn-primary" onClick={() => void download(m)}>
+                        <Download size={13} /> {activeDl ? `${pct}%${att && att > 1 ? ` (try ${att})` : ''}…` : 'Download'}
+                      </button>
+                      {activeDl && (
+                        <button type="button" className="btn btn-sm" onClick={() => void cancel(m.id)}>
+                          <X size={13} /> Cancel
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
@@ -425,7 +528,7 @@ export function ModelManagerPage() {
         </div>
       </Section>
 
-      <Section title="Why APK is 2.1 MB vs Maya 60 MB" hint="Honest excluded proprietary/unwired assets">
+      <Section title="Excluded Proprietary Assets">
         <div className="list">
           {EXCLUDED_PROPRIETARY_ASSETS.map((e) => (
             <div key={e.item} className="list-row">
@@ -437,6 +540,152 @@ export function ModelManagerPage() {
           ))}
         </div>
       </Section>
+    </SettingsPageShell>
+  );
+}
+
+/* ─────────────────────────── Honest Runtime Status Dashboard ─────────────────────────── */
+
+type StatusTone = 'working' | 'partial' | 'permission' | 'unavailable';
+
+type StatusItem = { name: string; tone: StatusTone; detail: string };
+
+const TONE_META: Record<StatusTone, { label: string; cls: string }> = {
+  working: { label: 'Working', cls: 'pill pill-ok' },
+  partial: { label: 'Partial', cls: 'pill pill-warn' },
+  permission: { label: 'Awaiting Permission', cls: 'pill pill-warn' },
+  unavailable: { label: 'Unavailable / Not Trained', cls: 'pill' },
+};
+
+export function SystemStatusPage() {
+  const { data } = useApp();
+  const native = isNativeAndroid();
+  const [os, setOs] = useState<NativeAutomationPermissionStatus | null>(null);
+  const [audio, setAudio] = useState<NativeAudioEngineStatus | null>(null);
+  const [voiceLangs, setVoiceLangs] = useState<{ hi: boolean; en: boolean; bn: boolean } | null>(null);
+
+  const load = async () => {
+    if (!native) return;
+    try { setOs(await VaniAutomation.getPermissionStatus()); } catch { /* ignore */ }
+    try { setAudio(await VaniAudioEngine.getStatus()); } catch { /* ignore */ }
+    try {
+      const r = await VaniTts.getVoices();
+      const locs = r.voices.map((v) => v.locale.toLowerCase());
+      setVoiceLangs({
+        hi: locs.some((l) => l.startsWith('hi')),
+        en: locs.some((l) => l.startsWith('en')),
+        bn: locs.some((l) => l.startsWith('bn')),
+      });
+    } catch { /* ignore */ }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const hasKey = Boolean(data.secrets.gemini || data.secrets.groq || data.secrets.openrouter);
+  const items: StatusItem[] = [
+    {
+      name: 'BYOK AI Chat (Gemini / Groq / OpenRouter)',
+      tone: hasKey ? 'working' : 'permission',
+      detail: hasKey ? 'Key saved in secure store (SSE streaming + tools).' : 'Add an API key in Settings → Brain & Providers.',
+    },
+    {
+      name: 'Skills Marketplace (22 offline) & Plugins (8 TS)',
+      tone: 'working',
+      detail: `${Object.keys(data.installedSkills).length} skills · ${Object.keys(data.installedPlugins).length} plugins bundled locally (no Hunter dependency).`,
+    },
+    {
+      name: 'Local Offline RAG Knowledge Base',
+      tone: 'working',
+      detail: 'Word-window chunking + TF-IDF/trigram cosine + [Source, Page] citations.',
+    },
+    {
+      name: 'ONNX Runtime — Silero VAD (silero_vad.onnx)',
+      tone: !native ? 'partial' : audio?.vadInstalled ? 'working' : 'permission',
+      detail: !native
+        ? 'Runtime bundled in APK; download model in Settings → Voice Models.'
+        : audio?.vadInstalled
+          ? `Model installed & ready (${audio.vadSignature}).`
+          : 'Runtime bundled (v1.22.0) — download 2.1 MB model in Voice Models.',
+    },
+    {
+      name: 'Google LiteRT — DTLN-AEC (Stage 1 + Stage 2)',
+      tone: !native ? 'partial' : audio?.dtlnInstalled ? 'working' : 'permission',
+      detail: !native
+        ? 'Runtime bundled in APK; download both stages in Settings → Voice Models.'
+        : audio?.dtlnInstalled
+          ? `Both models installed (${audio.dtlnShapes}).`
+          : 'Runtime bundled (v1.4.0) — download Stage 1 & 2 (~6.9 MB total) in Voice Models.',
+    },
+    {
+      name: 'Hey Vani Neural Wake Word',
+      tone: audio?.wakeLoaded ? 'working' : 'unavailable',
+      detail: audio?.wakeLoaded
+        ? audio.wakeStatus
+        : 'Partial fallback via Android SpeechRecognizer while app is open. Dedicated trained Hey Vani .tflite model is NOT bundled/trained yet.',
+    },
+    {
+      name: 'Hindi / English / Bengali STT & TTS',
+      tone: !native ? 'partial' : voiceLangs && voiceLangs.hi && voiceLangs.en ? (voiceLangs.bn ? 'working' : 'partial') : 'permission',
+      detail: !native
+        ? 'hi-IN, en-IN, bn-IN, bn-BD configured; verify installed TTS packs on Android.'
+        : voiceLangs
+          ? `TTS voices found — Hindi: ${voiceLangs.hi ? 'yes' : 'no'}, English: ${voiceLangs.en ? 'yes' : 'no'}, Bengali: ${voiceLangs.bn ? 'yes' : 'install in OS TTS'}.`
+          : 'Open on Android to query installed TTS engines.',
+    },
+    {
+      name: 'Microphone / Foreground Voice Service',
+      tone: !native ? 'permission' : os?.mic ? (os.foregroundService ? 'working' : 'partial') : 'permission',
+      detail: !native
+        ? 'Awaiting Android APK runtime.'
+        : os?.mic
+          ? os.foregroundService ? 'Mic granted & foreground service active.' : 'Mic granted; foreground service currently stopped.'
+          : 'RECORD_AUDIO permission required.',
+    },
+    {
+      name: 'AccessibilityService & UI Macros',
+      tone: !native ? 'permission' : os?.accessibility ? 'working' : 'permission',
+      detail: !native
+        ? 'Awaiting Android APK runtime.'
+        : os?.accessibility ? 'Enabled — screen read, tap_text & Payment Guard ready.' : 'Enable Vani in Android Settings → Accessibility.',
+    },
+    {
+      name: 'NotificationListenerService',
+      tone: !native ? 'permission' : os?.notificationListener ? 'working' : 'permission',
+      detail: !native
+        ? 'Awaiting Android APK runtime.'
+        : os?.notificationListener ? 'Enabled — local 40-item buffer ready.' : 'Grant Notification Access in Android Settings.',
+    },
+    {
+      name: 'Physical Device Runtime QA',
+      tone: 'partial',
+      detail: 'Automated build/unit/DOM tests pass (not executed on a physical phone during CI/build — verify on your device after install).',
+    },
+  ];
+
+  return (
+    <SettingsPageShell
+      title="System Status"
+      right={
+        <button type="button" className="icon-btn" aria-label="Refresh status" onClick={() => void load()}>
+          <RefreshCw size={17} />
+        </button>
+      }
+    >
+      <div className="list">
+        {items.map((item) => (
+          <div key={item.name} className="list-row">
+            <span className="row-body">
+              <span className="row-title" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span>{item.name}</span>
+                <span className={TONE_META[item.tone].cls}>{TONE_META[item.tone].label}</span>
+              </span>
+              <span className="row-sub" style={{ display: 'block', marginTop: 4 }}>{item.detail}</span>
+            </span>
+          </div>
+        ))}
+      </div>
     </SettingsPageShell>
   );
 }

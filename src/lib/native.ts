@@ -193,6 +193,7 @@ export type NativeModelProgressEvent = {
   id: string;
   downloaded: number;
   total: number;
+  attempt?: number;
 };
 
 export interface VaniModelsPlugin {
@@ -204,11 +205,104 @@ export interface VaniModelsPlugin {
     fileName: string;
     sha256: string;
     bytes: number;
-  }): Promise<{ id: string; bytes: number; sha256: string }>;
+  }): Promise<{ id: string; bytes: number; sha256: string; attempts?: number }>;
+  cancelDownload(options: { id: string }): Promise<{ cancelled: boolean }>;
+  verifyModel(options: {
+    id: string;
+    fileName: string;
+    sha256: string;
+  }): Promise<{ ok: boolean; sha256?: string; bytes?: number; reason?: string }>;
   deleteModel(options: { id: string }): Promise<{ ok: boolean }>;
   addListener(
     eventName: 'modelProgress',
     listenerFunc: (event: NativeModelProgressEvent) => void,
+  ): Promise<{ remove: () => Promise<void> }>;
+}
+
+export type NativeAudioTelemetryEvent = {
+  rms: number;
+  vadProb: number;
+  isSpeech: boolean;
+  vadNeural: boolean;
+  dtlnActive: boolean;
+  hwAec: boolean;
+  hwNs: boolean;
+  noiseFloor: number;
+  avgLatencyMs: number;
+  framesProcessed: number;
+  droppedFrames: number;
+};
+
+export type NativeAudioEngineStatus = {
+  streaming: boolean;
+  sampleRate: number;
+  vadLoaded: boolean;
+  vadSignature: string;
+  vadInstalled: boolean;
+  dtlnLoaded: boolean;
+  dtlnShapes: string;
+  dtlnInstalled: boolean;
+  wakeLoaded: boolean;
+  wakeMode: 'custom-tflite' | 'speech-recognizer-fallback';
+  wakeStatus: string;
+  hwAecActive: boolean;
+  hwNsActive: boolean;
+  framesProcessed: number;
+  droppedFrames: number;
+  rms: number;
+  vadProb: number;
+  isSpeech: boolean;
+  noiseFloor: number;
+  avgLatencyMs: number;
+  lastError: string;
+  foregroundActive: boolean;
+};
+
+export type NativeDiagnosticsResult = {
+  sileroVad: {
+    ok: boolean;
+    silenceProb: number;
+    toneProb: number;
+    latencyMs: number;
+    signature: string;
+    error: string;
+  };
+  dtlnAec: {
+    ok: boolean;
+    inRms: number;
+    outRms: number;
+    latencyMs: number;
+    shapes: string;
+    error: string;
+  };
+  wakeLoaded: boolean;
+  wakeStatus: string;
+};
+
+export interface VaniAudioEnginePlugin {
+  loadModels(): Promise<{
+    vadLoaded: boolean;
+    vadSignature: string;
+    vadError: string;
+    dtlnLoaded: boolean;
+    dtlnShapes: string;
+    dtlnError: string;
+    wakeLoaded: boolean;
+    wakeStatus: string;
+  }>;
+  getStatus(): Promise<NativeAudioEngineStatus>;
+  runDiagnostics(): Promise<NativeDiagnosticsResult>;
+  start(options?: { useDtln?: boolean; useVad?: boolean; vadThreshold?: number }): Promise<{
+    streaming: boolean;
+    vadLoaded: boolean;
+    dtlnLoaded: boolean;
+    hwAecActive: boolean;
+    hwNsActive: boolean;
+  }>;
+  stop(): Promise<{ streaming: boolean }>;
+  addListener(
+    eventName: 'audioTelemetry',
+    listenerFunc: (event: NativeAudioTelemetryEvent) => void,
   ): Promise<{ remove: () => Promise<void> }>;
 }
 
@@ -219,6 +313,7 @@ export const VaniTts = registerPlugin<VaniTtsPlugin>('VaniTts');
 export const VaniTools = registerPlugin<VaniToolsPlugin>('VaniTools');
 export const VaniAutomation = registerPlugin<VaniAutomationPlugin>('VaniAutomation');
 export const VaniModels = registerPlugin<VaniModelsPlugin>('VaniModels');
+export const VaniAudioEngine = registerPlugin<VaniAudioEnginePlugin>('VaniAudioEngine');
 
 export function isNativeAndroid(): boolean {
   try {

@@ -1,5 +1,15 @@
 # Vani Changelog
 
+## v0.8.0 — 2026-12-29 (Real ONNX Runtime Silero VAD, LiteRT DTLN-AEC, Live AudioEngine & Status Dashboard)
+
+- Integrated **`com.microsoft.onnxruntime:onnxruntime-android:1.22.0`** and **`com.google.ai.edge.litert:litert:1.4.0`** (`arm64-v8a` + `armeabi-v7a` ABI filters, explicit R8 keep rules).
+- Added **`SileroVadProcessor.java`** (real ONNX Runtime session matching official `snakers4/silero-vad` `[1, 576]` 64-sample context + `[2, 1, 128]` state + `sr=16000` int64; plus v4 fallback & live self-test).
+- Added **`Fft512.java`** (pure-Java 512-pt Radix-2 Cooley-Tukey FFT/rfft/irfft) and **`DtlnAecProcessor.java`** (real LiteRT dual-stage processor matching official `breizhn/DTLN-aec` `run_aec.py` tensor order `in[0]=mag/est, in[1]=states, in[2]=lpb` + overlap-add + live self-test).
+- Added **`VaniWakeWordEngine.java`** (honest pluggable TFLite wake-word slot; reports clearly when no trained "Hey Vani" `.tflite` model is installed and falls back to `SpeechRecognizer` in foreground).
+- Added **`VaniAudioEnginePlugin.java`** (real 16 kHz mono `AudioRecord` PCM capture, hardware AEC/NS when available, DTLN-AEC → Silero VAD → wake slot pipeline, safe foreground/pause lifecycle, throttled `audioTelemetry` events, and `runDiagnostics()`).
+- Upgraded **`VaniModelPlugin.java`** with up to 3 automatic retries with backoff, cancellation, leftover `.part` recovery, and live disk SHA-256 re-verification (`verifyModel`).
+- Added **`Settings → System Status`** (`SystemStatusPage`) dashboard categorizing every subsystem honestly as Working / Partial / Awaiting Permission / Unavailable / Not Trained.
+
 ## v0.7.0 — 2026-12-29 (Native Android Recovery, Macros, Voice Guardian & Model Manager)
 
 - Completed exact byte-level APK audit (`docs/sources/MAYA_VS_VANI_AUDIT.md`): explained the `2.08 MiB` vs `60.08 MiB` difference with zero dummy padding.

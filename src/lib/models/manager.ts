@@ -4,7 +4,7 @@
  * upstream MIT GitHub repositories (NOT extracted from any third-party APK).
  */
 
-export type ModelRuntimeStatus = 'downloadable' | 'native-runtime-pending';
+export type ModelRuntimeStatus = 'ready-native-runtime' | 'downloadable' | 'native-runtime-pending';
 
 export type ModelCatalogEntry = {
   id: string;
@@ -33,8 +33,8 @@ export const OPEN_SOURCE_MODELS: ModelCatalogEntry[] = [
     license: 'MIT',
     upstreamRepo: 'https://github.com/snakers4/silero-vad',
     description: 'Human speech detection gate (reduces false triggers in noisy rooms).',
-    runtimeNote: 'Downloads & verifies SHA-256 offline. Live inference requires ONNX Runtime Android AAR.',
-    status: 'native-runtime-pending',
+    runtimeNote: 'Wired to ONNX Runtime Android 1.22.0 (SileroVadProcessor.java, 16 kHz [1,576] + state [2,1,128]).',
+    status: 'ready-native-runtime',
   },
   {
     id: 'dtln_aec_stage1',
@@ -47,8 +47,8 @@ export const OPEN_SOURCE_MODELS: ModelCatalogEntry[] = [
     license: 'MIT',
     upstreamRepo: 'https://github.com/breizhn/DTLN-aec',
     description: 'Acoustic echo cancellation neural model (stage 1 — spectral masking).',
-    runtimeNote: 'Downloads & verifies SHA-256 offline. Live inference requires LiteRT / TFLite JNI AAR.',
-    status: 'native-runtime-pending',
+    runtimeNote: 'Wired to Google LiteRT 1.4.0 (DtlnAecProcessor.java, 512-pt FFT / 128-sample hop).',
+    status: 'ready-native-runtime',
   },
   {
     id: 'dtln_aec_stage2',
@@ -61,17 +61,16 @@ export const OPEN_SOURCE_MODELS: ModelCatalogEntry[] = [
     license: 'MIT',
     upstreamRepo: 'https://github.com/breizhn/DTLN-aec',
     description: 'Acoustic echo cancellation neural model (stage 2 — time-domain refine).',
-    runtimeNote: 'Downloads & verifies SHA-256 offline. Live inference requires LiteRT / TFLite JNI AAR.',
-    status: 'native-runtime-pending',
+    runtimeNote: 'Wired to Google LiteRT 1.4.0 (DtlnAecProcessor.java, runs with Stage 1).',
+    status: 'ready-native-runtime',
   },
 ];
 
 export const EXCLUDED_PROPRIETARY_ASSETS: { item: string; approxSize: string; reason: string }[] = [
-  { item: 'Custom wake-word TFLite models (hey/hello/wake_up_maya)', approxSize: '5.65 MiB', reason: 'Proprietary Maya wake words — train custom "Hey Vani" models via openWakeWord instead.' },
+  { item: 'Custom wake-word TFLite models (hey/hello/wake_up_maya)', approxSize: '5.65 MiB', reason: 'Proprietary Maya wake words — train custom "Hey Vani" models via openWakeWord; Vani wake slot is ready at filesDir/vani_models/hey_vani_wakeword/model.tflite.' },
   { item: 'Voice preview OGGs (maya/friday/venom)', approxSize: '0.71 MiB', reason: 'Proprietary branded voice clips — Vani uses Android TTS voices & Bengali/Hindi/English guides.' },
   { item: 'Intro films & onboarding audio (res/raw/*.m4a, modmc.mp3)', approxSize: '4.60 MiB', reason: 'Proprietary copyrighted audio assets.' },
   { item: 'Custom JNI libs (hunterstt, maya_aec3, memembed, turndetector, pockettts)', approxSize: '2.5 MB raw', reason: 'Closed-source C++/JNI wrappers compiled for Maya only.' },
-  { item: 'Bundled ML runtimes (onnxruntime, tflite, barhopper, filament/gltfio)', approxSize: '31.9 MB raw (arm64)', reason: 'Add only when JNI inference/3D avatar is wired — avoids dead APK bloat.' },
   { item: 'Voice Guardian speaker-ID graphs (rdn2b6s / ecapa6s)', approxSize: '26 MB (server-hosted)', reason: 'Even Maya v5.2.83 does not bundle these — it downloads them on demand from its server.' },
 ];
 
