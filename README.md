@@ -3,9 +3,16 @@
 Clean-room Android app (`com.akashtyagi.vani`) built with **React 19 + TypeScript + Vite + Tailwind CSS v4 + Capacitor 9**.
 Vani is voice-first, works in Hinglish, and is **BYOK** (bring your own key): you add your own Gemini, Groq or OpenRouter key in Settings → Brain. No keys are hardcoded, bundled or shipped.
 
-> Status: **Vani Ultra (`v2.3.0`) complete** — adds **Hunter TTS Lab native async-job client** (`/api/generate` + `/api/jobs` + `/media/clip/<id>.wav` + cancel), **offline Vosk STT runtime** (`vosk-android:0.3.75`, Zip-Slip-safe extractor, byte-verified HI/EN-IN SHA-256 packs), **SpeakerNet ONNX voiceprint engine** (`MelFilterbank` + `SpeakerNetVerifier` + Keystore AES-256-GCM encrypted enrollment), **bundled BlazeFace presence detector** (`229 KB` Apache-2.0, LiteRT 1.4.0, foreground image-only), and restored green GitHub Actions CI (`786fa5c`). See [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
+> Status: **Vani Ultra (`v2.4.0`) complete** — production hardening (`network_security_config.xml`, 0 prod npm vulnerabilities), `VaniVoskPlugin.deleteModel()`, `VaniSpeakerIdPlugin` RMS/clipping guard, `VaniFaceSecurityPlugin` OOM-safe downsampling, `THIRD_PARTY_NOTICES.md` + `MODEL_LICENSES.md`, `scripts/wakeword/train_hey_vani.py`, optional PC `scripts/hunter-tts-bridge.py`, and `docs/qa/DEVICE_QA_CHECKLIST_V24.md`. See [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
 
-## Vani Ultra features (new in `2.3.0`)
+## Vani Ultra features (new in `2.4.0`)
+
+- **Security Hardening**: `network_security_config.xml` (blocks cleartext HTTP + untrusted user proxy certs), synced Frost launch background in `capacitor.config.ts`, `Code Lab` warning, and `pnpm audit --prod` clean (0 vulnerabilities).
+- **Native Plugin Hardening**: Safe recursive `VaniVoskPlugin.deleteModel()` (+ `Delete HI` / `Delete EN-IN` UI), `VaniSpeakerIdPlugin` RMS silence/clipping guard, and `VaniFaceSecurityPlugin` 8 MB / 2048 px OOM-safe decode bounds.
+- **License & Governance Docs**: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [MODEL_LICENSES.md](MODEL_LICENSES.md) strictly separating code, weights, and training-dataset restrictions (`OmniVoice` + academic `ArcFace`/`FaceNet` marked `LICENSE BLOCKED`).
+- **Wake-Word Pipeline, PC Bridge & Device QA**: `scripts/wakeword/train_hey_vani.py`, optional PC-side `scripts/hunter-tts-bridge.py`, and [docs/qa/DEVICE_QA_CHECKLIST_V24.md](docs/qa/DEVICE_QA_CHECKLIST_V24.md).
+
+## Vani Ultra features (in `2.3.0`)
 
 - **Hunter TTS Lab Native API (`src/lib/voice/ttsAdapter.ts`)**: `hunter-tts-lab` mode implementing `GET /api/ping`, `POST /api/generate`, job polling, WAV fetch, `/api/jobs/cancel` barge-in, and automatic Android TTS fallback.
 - **Offline Vosk STT (`VaniVoskPlugin.java`)**: Apache-2.0 `vosk-android:0.3.75` runtime with Zip-Slip protection and verified HI/EN-IN SHA-256 model packs (download on demand in Voice Models).

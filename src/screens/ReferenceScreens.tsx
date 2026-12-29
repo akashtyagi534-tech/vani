@@ -24,15 +24,15 @@ import { speakText } from '../lib/voice';
 type LocalNotice = { id: string; title: string; body: string; when: string };
 
 const VANI_ANNOUNCEMENT: LocalNotice = {
-  id: 'vani-v230',
-  title: 'Vani Ultra 2.3.0: Hunter Native Job API, Vosk Offline STT, SpeakerNet ID & BlazeFace Detector',
+  id: 'vani-v240',
+  title: 'Vani Ultra 2.4.0: Security Hardening, Legal/Model Licenses, Vosk Delete & Training Pipeline',
   body: [
-    'Hunter TTS Lab Native API: Settings → Voice Engine me ab /api/generate + /api/jobs + /media/clip/<id>.wav protocol bhi direct support hota hai (cancel on barge-in + automatic Android TTS fallback).',
-    'Offline Vosk STT (Apache-2.0): vosk-android 0.3.75 runtime bundled; Hindi (42.4 MB) aur EN-IN (35.8 MB) packs SHA-256 verified downloads ke baad Zip-Slip-safe extract hote hain.',
-    'SpeakerNet ID (ONNX Runtime): Real 64-bin Mel filterbank + ONNX SpeakerNet embedding engine + Keystore AES-256-GCM encrypted voiceprint enrollment (explicit consent only).',
-    'BlazeFace (Bundled 224 KB Apache-2.0): Foreground user-picked image face presence detector via LiteRT 1.4.0 (zero hidden camera). Hey Vani trained wake-word, FaceNet identity, PocketTTS/Piper aur Filament GLB abhi PENDING hain.',
+    'Security Hardening: network_security_config.xml blocks cleartext HTTP & untrusted proxy certs; Frost backgroundColor synced; Code Lab shows explicit local-execution warning; zero npm vulnerabilities (pnpm audit).',
+    'Native Plugin Hardening: VaniVoskPlugin.deleteModel() (safe recursive delete + UI buttons), VaniSpeakerIdPlugin RMS silence/clipping guard, aur VaniFaceSecurityPlugin OOM-safe image downsampling (max 2048px).',
+    'Licenses & Governance: THIRD_PARTY_NOTICES.md aur MODEL_LICENSES.md alag-alag code vs model-weight vs dataset terms record karte hain (OmniVoice + academic ArcFace/FaceNet LICENSE BLOCKED).',
+    'Wake-Word & Bridge Tooling: Runnable scripts/wakeword/train_hey_vani.py (dataset ready hone par train karo), optional PC scripts/hunter-tts-bridge.py, aur docs/qa/DEVICE_QA_CHECKLIST_V24.md.',
   ].join('\n\n'),
-  when: 'Aaj · v2.3.0',
+  when: 'Aaj · v2.4.0',
 };
 
 export function NotificationsScreen() {

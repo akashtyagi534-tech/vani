@@ -4,9 +4,9 @@ const config: CapacitorConfig = {
   appId: 'com.akashtyagi.vani',
   appName: 'Vani',
   webDir: 'dist',
-  backgroundColor: '#070B14',
+  backgroundColor: '#E6EEF8',
   android: {
-    backgroundColor: '#070B14',
+    backgroundColor: '#E6EEF8',
     allowMixedContent: false,
     captureInput: true,
     webContentsDebuggingEnabled: false,

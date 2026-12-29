@@ -467,7 +467,7 @@ export function CodeTool() {
 
   return (
     <ToolScaffold title="Code Lab" icon={<Code2 size={17} />}>
-      <p className="sub mb-3">Chhota JS scratchpad — sirf local, koi network nahi. `return` se final value aayegi.</p>
+      <p className="sub mb-3">Local JS scratchpad (runs only when you tap Run, inside this WebView — do not paste untrusted code). `return` se final value aayegi.</p>
       <textarea
         className="textarea font-mono text-[0.8rem]"
         style={{ minHeight: 210 }}

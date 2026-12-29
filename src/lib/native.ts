@@ -401,6 +401,7 @@ export interface VaniVoskPlugin {
   extractModel(opts: { lang?: string }): Promise<{ ready: boolean; modelId: string; path: string }>;
   startListening(opts: { lang?: string }): Promise<{ listening: boolean; modelId?: string }>;
   stopListening(): Promise<{ listening: boolean }>;
+  deleteModel(opts: { lang?: string }): Promise<{ deleted: boolean; modelId: string }>;
   addListener(
     eventName: 'voskEvent',
     listenerFunc: (event: VaniVoskEvent) => void,

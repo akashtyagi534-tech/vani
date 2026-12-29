@@ -67,8 +67,24 @@ public class VaniFaceSecurityPlugin extends Plugin {
         float threshold = call.getFloat("threshold", 0.55f);
         try {
             String clean = raw.contains(",") ? raw.substring(raw.indexOf(',') + 1) : raw;
+            if (clean.length() > 11_000_000) {
+                call.reject("Image too large (>8 MB encoded). Pick a smaller image.");
+                return;
+            }
             byte[] bytes = Base64.decode(clean, Base64.DEFAULT);
-            Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                call.reject("Could not decode image dimensions.");
+                return;
+            }
+            int sample = 1;
+            int maxDim = Math.max(bounds.outWidth, bounds.outHeight);
+            while (maxDim / sample > 2048) sample *= 2;
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
             if (bmp == null) {
                 call.reject("Could not decode image.");
                 return;

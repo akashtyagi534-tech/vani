@@ -1,5 +1,15 @@
 # Vani Changelog
 
+## v2.4.0 — 2026-12-29 (Production Hardening, License Separation, Vosk Delete, Wake-Word Training Pipeline & Device QA Checklist)
+
+- **Network & WebView Security Hardening:** Added `android/app/src/main/res/xml/network_security_config.xml` (`cleartextTrafficPermitted="false"`, system-only `<trust-anchors>` blocking user proxy certs in release), linked in `AndroidManifest.xml`, synced `capacitor.config.ts` `backgroundColor` to `#E6EEF8`, added explicit local-execution warning to `Code Lab`, and verified `pnpm audit --prod` (0 vulnerabilities).
+- **Native Plugin Hardening:**
+  - `VaniVoskPlugin.java`: Added canonical-path-guarded recursive `deleteModel({ lang })` + `Delete HI` / `Delete EN-IN` controls in `UltraPage.tsx`.
+  - `VaniSpeakerIdPlugin.java`: Added RMS silence (`<0.008`) and clipping distortion guard during voiceprint enrollment & verification.
+  - `VaniFaceSecurityPlugin.java`: Added 8 MB encoded cap + `inJustDecodeBounds` / `inSampleSize` downsampling (max 2048 px) preventing OOM crashes on mid-range phones.
+- **License & Legal Governance:** Added `THIRD_PARTY_NOTICES.md` and `MODEL_LICENSES.md` separating source-code licenses from model-weight and training-dataset terms (explicitly marking `OmniVoice` and off-the-shelf academic `ArcFace`/`FaceNet`/`MobileFaceNet` checkpoints as **`LICENSE BLOCKED`**).
+- **Reproducible Tooling & QA:** Added `scripts/wakeword/train_hey_vani.py` + `scripts/wakeword/README.md` (honest training/FAR-FRR pipeline; trained `.tflite` stays `NOT IMPLEMENTED` until real Hindi/English recordings are provided), optional PC-side `scripts/hunter-tts-bridge.py` (OpenAI-compat `/v1/audio/speech` bridge with zero hardcoded keys), and `docs/qa/DEVICE_QA_CHECKLIST_V24.md`.
+
 ## v2.3.0 — 2026-12-29 (Hunter Native Job API, Offline Vosk STT Runtime, SpeakerNet ONNX Engine & Bundled BlazeFace)
 
 - **Hunter TTS Lab Native Async-Job Client (`src/lib/voice/ttsAdapter.ts`, `VoicePage`):** Added `mode: 'hunter-tts-lab'` supporting `GET /api/ping`, `POST /api/generate`, polling `GET /api/jobs`, fetching `GET /media/clip/<id>.wav`, `POST /api/jobs/cancel` on barge-in/`stop()`, and transparent Android System TTS fallback.

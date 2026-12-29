@@ -229,6 +229,49 @@ public class VaniVoskPlugin extends Plugin {
         call.resolve(new JSObject().put("listening", false));
     }
 
+    private void deleteRecursively(File target) {
+        if (target == null || !target.exists()) return;
+        if (target.isDirectory()) {
+            File[] children = target.listFiles();
+            if (children != null) {
+                for (File c : children) deleteRecursively(c);
+            }
+        }
+        //noinspection ResultOfMethodCallIgnored
+        target.delete();
+    }
+
+    @PluginMethod
+    public void deleteModel(PluginCall call) {
+        String lang = call.getString("lang", "hi-IN");
+        String modelId = modelIdForLang(lang);
+        if (running.get() && modelId.equals(loadedLang)) {
+            running.set(false);
+        }
+        if (loadedModel != null && modelId.equals(loadedLang)) {
+            try { loadedModel.close(); } catch (Exception ignored) {}
+            loadedModel = null;
+            loadedLang = "";
+        }
+        executor.execute(() -> {
+            try {
+                File root = new File(getContext().getFilesDir(), "vani_models").getCanonicalFile();
+                File target = modelBaseDir(modelId).getCanonicalFile();
+                if (!target.getPath().startsWith(root.getPath() + File.separator)) {
+                    call.reject("Blocked unsafe delete path.");
+                    return;
+                }
+                deleteRecursively(target);
+                JSObject out = new JSObject();
+                out.put("deleted", true);
+                out.put("modelId", modelId);
+                call.resolve(out);
+            } catch (Exception e) {
+                call.reject("Failed to delete Vosk model: " + e.getMessage());
+            }
+        });
+    }
+
     @Override
     protected void handleOnPause() {
         // Never record silently in background.

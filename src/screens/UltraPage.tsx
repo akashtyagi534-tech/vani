@@ -110,6 +110,15 @@ export function UltraFeaturesPage() {
     } catch (err) { setNotice(err instanceof Error ? err.message : 'Vosk extract failed.'); }
   };
 
+  const runVoskDelete = async (lang: 'hi-IN' | 'en-IN') => {
+    if (!native) { setNotice('Vosk offline STT runs on Android APK.'); return; }
+    try {
+      const r = await VaniVosk.deleteModel({ lang });
+      setNotice(`Deleted ${r.modelId} model files.`);
+      await refresh();
+    } catch (err) { setNotice(err instanceof Error ? err.message : 'Vosk delete failed.'); }
+  };
+
   const toggleVosk = async (lang: 'hi-IN' | 'en-IN') => {
     if (!native) { setNotice('Vosk offline STT runs on Android APK.'); return; }
     try {
@@ -419,6 +428,8 @@ export function UltraFeaturesPage() {
               <button type="button" className="btn btn-sm" onClick={() => void runVoskExtract('en-IN')}>Extract EN-IN</button>
               <button type="button" className="btn btn-sm btn-primary" onClick={() => void toggleVosk('hi-IN')}>{voskStatus?.listening ? 'Stop' : 'Test HI'}</button>
               <button type="button" className="btn btn-sm" onClick={() => void toggleVosk('en-IN')}>Test EN-IN</button>
+              <button type="button" className="btn btn-sm" onClick={() => void runVoskDelete('hi-IN')}>Delete HI</button>
+              <button type="button" className="btn btn-sm" onClick={() => void runVoskDelete('en-IN')}>Delete EN-IN</button>
             </div>
             {voskText && <div className="tiny font-mono mt-1.5">{voskText}</div>}
           </div>

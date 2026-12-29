@@ -166,6 +166,21 @@ public class VaniSpeakerIdPlugin extends Plugin {
         call.resolve(out);
     }
 
+    private static float computeRms(float[] pcm) {
+        double sum = 0.0;
+        for (float s : pcm) sum += (double) s * s;
+        return (float) Math.sqrt(sum / Math.max(1, pcm.length));
+    }
+
+    private static float maxAbs(float[] pcm) {
+        float peak = 0f;
+        for (float s : pcm) {
+            float a = Math.abs(s);
+            if (a > peak) peak = a;
+        }
+        return peak;
+    }
+
     @PluginMethod
     public void enrollSample(PluginCall call) {
         if (!Boolean.TRUE.equals(call.getBoolean("consent", false))) {
@@ -185,6 +200,15 @@ public class VaniSpeakerIdPlugin extends Plugin {
                 float[] pcm = capture3SecPcm();
                 if (pcm.length < SAMPLE_RATE) {
                     call.reject("Insufficient audio captured. Speak clearly for 3 seconds.");
+                    return;
+                }
+                float rms = computeRms(pcm);
+                if (rms < 0.008f) {
+                    call.reject("Audio too quiet or silent (RMS " + String.format("%.4f", rms) + "). Speak closer to mic.");
+                    return;
+                }
+                if (maxAbs(pcm) > 0.99f && rms > 0.6f) {
+                    call.reject("Audio heavily clipped/distorted. Lower volume or reduce noise.");
                     return;
                 }
                 float[] emb = ensureVerifier().computeEmbedding(pcm);
@@ -233,6 +257,11 @@ public class VaniSpeakerIdPlugin extends Plugin {
                 float[] pcm = capture3SecPcm();
                 if (pcm.length < SAMPLE_RATE) {
                     call.reject("Insufficient audio captured.");
+                    return;
+                }
+                float rms = computeRms(pcm);
+                if (rms < 0.008f) {
+                    call.reject("Audio too quiet or silent — verification aborted.");
                     return;
                 }
                 float[] emb = ensureVerifier().computeEmbedding(pcm);
