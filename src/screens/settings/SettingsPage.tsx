@@ -4,6 +4,7 @@ import { PAGES } from './registry';
 import { SettingsPageShell } from './Page';
 import { AgentsPage, AppearancePage, BrainPage, MemoryPage, PersonalPage, VoicePage } from './pages';
 import { AboutPage, BackupPage, ConnectorsPage, DecisionLogPage, PermissionsPage, SecretPage } from './pages2';
+import { PluginMarketplacePage, RagKnowledgePage, SecurityOwnershipPage, SkillsMarketplacePage } from './EcosystemPages';
 import { GenericSettingsPage } from './GenericPage';
 
 const CUSTOM: Record<string, () => React.ReactNode> = {
@@ -12,10 +13,14 @@ const CUSTOM: Record<string, () => React.ReactNode> = {
   voice: VoicePage,
   memory: MemoryPage,
   agents: AgentsPage,
+  skills: SkillsMarketplacePage,
+  plugins: PluginMarketplacePage,
+  rag: RagKnowledgePage,
   appearance: AppearancePage,
   permissions: PermissionsPage,
   'decision-log': DecisionLogPage,
   connectors: ConnectorsPage,
+  security: SecurityOwnershipPage,
   backup: BackupPage,
   about: AboutPage,
   secret: SecretPage,

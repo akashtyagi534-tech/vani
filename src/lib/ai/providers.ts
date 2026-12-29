@@ -25,6 +25,7 @@ export function buildSystemPrompt(input: {
   nowLine?: string;
   toolsEnabled?: boolean;
   toolHints?: string[];
+  skillsPrompt?: string;
 }): string {
   const toolsOn = input.toolsEnabled === true;
   const lines = [
@@ -41,6 +42,9 @@ export function buildSystemPrompt(input: {
   if (toolsOn && input.toolHints?.length) {
     lines.push('Available tools:\n' + input.toolHints.map((t) => `- ${t}`).join('\n'));
     lines.push('When calling reminder_add, compute the future time from the current local time above and pass when_iso with the local timezone offset, or pass in_minutes for relative reminders.');
+  }
+  if (toolsOn && input.skillsPrompt?.trim()) {
+    lines.push(input.skillsPrompt.trim());
   }
   const memories = (input.memories ?? []).map((m) => m.trim()).filter(Boolean).slice(0, 12);
   if (memories.length) {

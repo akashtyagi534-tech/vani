@@ -1,4 +1,6 @@
 import type { HttpTransport } from '../ai/transport';
+import type { InstalledSkillState } from '../skills/types';
+import type { InstalledPluginState } from '../plugins/types';
 import type { DeviceBridge } from './device';
 
 export type DecisionKind = 'action' | 'blocked' | 'info';
@@ -40,6 +42,10 @@ export type ToolContext = {
   device: DeviceBridge;
   transport?: HttpTransport;
   now?: () => number;
+  installedSkills?: Record<string, InstalledSkillState>;
+  installedPlugins?: Record<string, InstalledPluginState>;
+  ragSearch?: (query: string, limit?: number) => string;
+  ragAddNote?: (title: string, text: string) => void;
 };
 
 export type ToolDefinition = {

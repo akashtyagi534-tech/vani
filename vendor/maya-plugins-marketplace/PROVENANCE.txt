@@ -1,0 +1,6 @@
+Source: https://github.com/HunterisLive-1/maya-plugins-marketplace
+Independent Mirror: https://github.com/akashtyagi534-tech/maya-plugins-marketplace
+License: MIT (preserved in LICENSE)
+Original Commit SHA: 1eba1a3343c1e14983630def1a2f70b1ba2e4b6d
+Snapshot Date: 2026-12-29
+Note: Python plugins are archived here for reference. On Android, Vani runs safe TypeScript ports in src/lib/plugins/ and never executes downloaded Python scripts.

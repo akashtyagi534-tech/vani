@@ -1,0 +1,7 @@
+Source: https://github.com/HunterisLive-1/Maya-RAG
+Independent Mirror: https://github.com/akashtyagi534-tech/Maya-RAG
+License: MIT (preserved in LICENSE)
+Original Commit SHA: 82014e470a2736303de11de67c57076d530c5f9e
+Tags Preserved on Mirror: v1.0.0, v1.0.1
+Snapshot Date: 2026-12-29
+Note: Vani implements an offline-first TypeScript/Android RAG engine inspired by this MIT reference (src/lib/rag/) with word-window chunking, hybrid BM25/trigram cosine retrieval, and [Source: ..., Page ...] citations.

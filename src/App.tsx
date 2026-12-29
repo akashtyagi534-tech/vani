@@ -8,6 +8,8 @@ import { ChatScreen } from './screens/Chat';
 import { PlayHub } from './screens/Play';
 import { ChessGame, LudoGame, SnakeGame, CarromGame } from './screens/play/Games';
 import { BrowserTool, CodeTool, ImagesTool, MarketTool, RelayTool, StudyTool, TerminalTool } from './screens/tools/Tools';
+import { FilesTool, OcrTool, TranslateTool } from './screens/tools/ExtraTools';
+import { RagKnowledgePage } from './screens/settings/EcosystemPages';
 import { SettingsHub } from './screens/settings/SettingsHub';
 import { SettingsPage } from './screens/settings/SettingsPage';
 import { BottomNav } from './ui/BottomNav';
@@ -96,6 +98,10 @@ function Router() {
         else if (sub === 'images') page = <ImagesTool />;
         else if (sub === 'code') page = <CodeTool />;
         else if (sub === 'relay') page = <RelayTool />;
+        else if (sub === 'rag') page = <RagKnowledgePage />;
+        else if (sub === 'translate') page = <TranslateTool />;
+        else if (sub === 'ocr') page = <OcrTool />;
+        else if (sub === 'files') page = <FilesTool />;
         else page = <NotFound route={route} />;
         break;
       case 'settings':

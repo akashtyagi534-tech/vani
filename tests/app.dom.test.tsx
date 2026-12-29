@@ -551,8 +551,8 @@ describe('App shell (jsdom smoke)', () => {
     }
   });
 
-  it('renders all 21 settings pages', async () => {
-    expect(PAGES.length).toBe(21);
+  it('renders all 25 settings pages', async () => {
+    expect(PAGES.length).toBe(25);
     const data = readyData();
     for (const p of PAGES) {
       const el = await boot(`settings/${p.id}`, data);

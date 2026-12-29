@@ -1,7 +1,7 @@
 import {
-  Accessibility, AlarmClock, AppWindow, BatteryCharging, Bell, BrainCircuit, CloudDownload, Database, Eye,
-  FileLock2, Fingerprint, History, KeyRound, LifeBuoy, ListChecks, Lock, Mic, Palette, Phone, Plug, PlugZap,
-  ScrollText, ShieldCheck, Smartphone, Sparkles, Timer, User, Volume2, Wand2, Zap,
+  Accessibility, AlarmClock, AppWindow, BatteryCharging, Bell, BookOpen, BrainCircuit, CloudDownload, Database, Eye,
+  FileLock2, Fingerprint, History, KeyRound, Layers, LifeBuoy, ListChecks, Lock, Mic, Package, Palette, Phone, Plug, PlugZap,
+  ScrollText, ShieldAlert, ShieldCheck, Smartphone, Sparkles, Timer, User, Volume2, Wand2, Zap,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -31,6 +31,9 @@ export const PAGES: PageMeta[] = [
   { id: 'voice', title: 'Voice Engine', sub: 'STT, native TTS, language, mic test, wake word', icon: Volume2, group: 'vani', custom: true, keywords: 'tts stt speech recognition voice language native wake word continuous barge echo bluetooth mic offline on-device rate pitch' },
   { id: 'memory', title: 'Memory', sub: 'Jo baatein Vani yaad rakhti hai', icon: Database, group: 'vani', custom: true, keywords: 'yaadein memories notes remember' },
   { id: 'agents', title: 'Sub-agents', sub: '16 specialist helpers on/off karo', icon: Wand2, group: 'vani', custom: true, keywords: 'agents subagents coding study search research music weather phone' },
+  { id: 'skills', title: 'Skills Marketplace', sub: '22 offline MIT playbooks + SHA-256 verify', icon: Layers, group: 'vani', custom: true, keywords: 'skills marketplace playbook briefing whatsapp call photo music study offline' },
+  { id: 'plugins', title: 'Plugin Marketplace', sub: '8 Android-safe TypeScript plugins (6 MIT ports)', icon: Package, group: 'vani', custom: true, keywords: 'plugins marketplace dice unit password text emi joke currency math' },
+  { id: 'rag', title: 'Knowledge Base (RAG)', sub: 'Local docs, citations aur semantic search', icon: BookOpen, group: 'vani', custom: true, keywords: 'rag knowledge base pdf notes search citation embeddings' },
   { id: 'appearance', title: 'Appearance', sub: '10 themes, 8 orb styles, fonts, motion', icon: Palette, group: 'vani', custom: true, keywords: 'theme orb color font size radius appearance glow' },
   // Phone
   { id: 'permissions', title: 'Permissions', sub: 'Kaunsi cheez Vani ko allowed hai', icon: ShieldCheck, group: 'phone', custom: true, keywords: 'mic mic permissions notifications sms contacts camera location' },
@@ -45,6 +48,7 @@ export const PAGES: PageMeta[] = [
   { id: 'sos', title: 'Emergency SOS', sub: 'Mushkil me contacts ko alert karo', icon: LifeBuoy, group: 'safety', keywords: 'sos emergency contact alert' },
   { id: 'study', title: 'Study Mode', sub: 'Distraction-free padhai sessions', icon: Timer, group: 'safety', keywords: 'study focus timer pomodoro' },
   // System
+  { id: 'security', title: 'Security & Ownership', sub: 'Mirrors, SHAs, independence audit & proposals', icon: ShieldAlert, group: 'system', custom: true, keywords: 'security ownership mirrors sha license independence upgrade proposal' },
   { id: 'backup', title: 'Backup & Restore', sub: 'Poora data export/import karo', icon: CloudDownload, group: 'system', custom: true, keywords: 'backup restore export import data' },
   { id: 'privacy', title: 'Privacy & Data', sub: 'Kya save hota hai, kya nahi', icon: FileLock2, group: 'system', keywords: 'privacy data clear delete telemetry' },
   { id: 'about', title: 'About & Licences', sub: 'Version, credits aur open-source', icon: Sparkles, group: 'system', custom: true, keywords: 'about version licence license credits' },

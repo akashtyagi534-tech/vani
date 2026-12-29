@@ -1,5 +1,9 @@
 import { fetchWeather } from './weather';
 import type { ToolContext, ToolDefinition, ToolOutcome } from './types';
+import { activeSkillEntries, getSkillByName } from '../skills/engine';
+import { activePluginTools, findPluginTool, runPluginTool } from '../plugins';
+import type { InstalledPluginState } from '../plugins/types';
+import { formatRagCitations, loadRagStore, addDocument, saveRagStore, searchRag } from '../rag/engine';
 
 function objectSchema(properties: Record<string, unknown>, required: string[] = []): Record<string, unknown> {
   return { type: 'object', properties, ...(required.length ? { required } : {}) };
@@ -356,7 +360,104 @@ export const TOOLS: ToolDefinition[] = [
       return { ok: true, summary: `Study deck me naya card add ho gaya: “${question}”.`, data: { question } };
     },
   },
+  {
+    name: 'list_skills',
+    agent: 'core',
+    label: 'skills',
+    description: 'List installed and enabled offline Vani skill playbooks with short descriptions.',
+    parameters: objectSchema({}),
+    async execute(_args, ctx) {
+      const active = ctx.installedSkills ? activeSkillEntries(ctx.installedSkills) : [];
+      if (!active.length) return { ok: true, summary: 'Abhi koi skill enabled nahi hai — Settings → Skills Marketplace se enable karo.' };
+      return {
+        ok: true,
+        summary: `Active skills (${active.length}): ` + active.map((s) => `${s.name} — ${s.description}`).join('; '),
+        data: active.map((s) => ({ name: s.name, version: s.version, category: s.category })),
+      };
+    },
+  },
+  {
+    name: 'use_skill',
+    agent: 'core',
+    label: 'skill',
+    description: 'Load the full step-by-step playbook for an installed offline Vani skill by exact kebab-case name.',
+    parameters: objectSchema({ name: { type: 'string', description: 'Exact skill name, e.g. daily-briefing or study-focus.' } }, ['name']),
+    async execute(args, ctx) {
+      const name = strArg(args, 'name').toLowerCase();
+      if (!name) return { ok: false, summary: 'Skill ka naam batao (jaise daily-briefing, music-dj).' };
+      const skill = getSkillByName(name);
+      if (!skill) return { ok: false, summary: `“${name}” naam ki skill catalog me nahi mili.` };
+      if (ctx.installedSkills && ctx.installedSkills[skill.name]?.enabled !== true) {
+        return {
+          ok: false,
+          blocked: true,
+          summary: `“${skill.name}” abhi disabled ya uninstalled hai — Settings → Skills Marketplace me enable karo.`,
+        };
+      }
+      return {
+        ok: true,
+        summary: `Skill loaded: ${skill.title} (v${skill.version})\n\n${skill.body}`,
+        data: { name: skill.name, sha256: skill.sha256 },
+      };
+    },
+  },
+  {
+    name: 'rag_search',
+    agent: 'core',
+    label: 'knowledge',
+    description: 'Search Vani’s local offline Knowledge Base (RAG) for passages with [Source, Page] citations.',
+    parameters: objectSchema({
+      query: { type: 'string', description: 'Question or keywords to search.' },
+      limit: { type: 'integer', minimum: 1, maximum: 10, description: 'Max passages to return (default 4).' },
+    }, ['query']),
+    async execute(args, ctx) {
+      const query = strArg(args, 'query');
+      if (!query) return { ok: false, summary: 'Search karne ke liye query do.' };
+      const limit = Math.max(1, Math.min(10, Math.round(numArg(args, 'limit') ?? 4)));
+      if (ctx.ragSearch) return { ok: true, summary: ctx.ragSearch(query, limit) };
+      const store = loadRagStore();
+      return { ok: true, summary: formatRagCitations(searchRag(store, query, limit)) };
+    },
+  },
+  {
+    name: 'rag_add_note',
+    agent: 'core',
+    label: 'rag note',
+    description: 'Save a short note directly into Vani’s local offline RAG Knowledge Base for future cited search.',
+    parameters: objectSchema({
+      title: { type: 'string', description: 'Short document title (max 80 chars).' },
+      text: { type: 'string', description: 'Content to index locally (max 4000 chars).' },
+    }, ['title', 'text']),
+    async execute(args, ctx) {
+      const title = strArg(args, 'title').slice(0, 80);
+      const text = strArg(args, 'text').slice(0, 4000);
+      if (!title || !text) return { ok: false, summary: 'Title aur text dono do.' };
+      if (ctx.ragAddNote) ctx.ragAddNote(title, text);
+      else saveRagStore(addDocument(loadRagStore(), { name: title, text, sourceType: 'note' }));
+      return { ok: true, summary: `Knowledge Base me save aur index ho gaya: “${title}”.` };
+    },
+  },
 ];
+
+export function getActiveToolsWithPlugins(
+  enabledAgents: Record<string, boolean>,
+  installedPlugins?: Record<string, InstalledPluginState>,
+): { name: string; label: string; description: string; parameters: Record<string, unknown> }[] {
+  const base = toolByAgent('', enabledAgents).map((t) => ({
+    name: t.name,
+    label: t.label,
+    description: t.description,
+    parameters: t.parameters,
+  }));
+  if (!installedPlugins) return base;
+  const pluginSpecs = activePluginTools(installedPlugins).map(({ plugin, tool }) => ({
+    name: tool.name,
+    label: plugin.id.replace(/_/g, ' '),
+    description: `[Plugin: ${plugin.name}] ${tool.description}`,
+    parameters: tool.parameters,
+  }));
+  return [...base, ...pluginSpecs];
+}
 
 export function toolByAgent(agent: string, enabled: Record<string, boolean>): ToolDefinition[] {
   return TOOLS.filter((t) => t.agent === 'core' || enabled[t.agent] !== false);
@@ -369,7 +470,22 @@ export function getToolSpecs(enabled: Record<string, boolean>): { name: string; 
 
 export async function runTool(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutcome> {
   const def = TOOLS.find((t) => t.name === name);
-  if (!def) return { ok: false, summary: `Tool “${name}” available nahi hai.` };
+  if (!def) {
+    const pFound = findPluginTool(name);
+    if (pFound) {
+      if (ctx.installedPlugins && ctx.installedPlugins[pFound.plugin.id]?.enabled !== true) {
+        return {
+          ok: false,
+          blocked: true,
+          summary: `“${name}” ke liye plugin “${pFound.plugin.name}” off hai — Settings → Plugin Marketplace me enable karo.`,
+        };
+      }
+      const clean = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
+      const res = await runPluginTool(name, clean, ctx.transport);
+      return { ok: res.ok, summary: res.output };
+    }
+    return { ok: false, summary: `Tool “${name}” available nahi hai.` };
+  }
   if (def.agent !== 'core' && !ctx.agentEnabled(def.agent)) {
     return {
       ok: false,

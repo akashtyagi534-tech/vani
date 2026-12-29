@@ -4,6 +4,26 @@ import { MOODS, type MoodId } from '../lib/moods';
 import { PROVIDER_IDS, cleanModelId, isProviderId, type ProviderId } from '../lib/ai/catalog';
 import { DEFAULT_VOICE_LANG, cleanVoiceLangPref } from '../lib/voice/language';
 import type { DecisionEntry, DecisionKind, StudyCard } from '../lib/tools/types';
+import { defaultInstalledSkills } from '../lib/skills/engine';
+import type { InstalledSkillState } from '../lib/skills/types';
+import { defaultInstalledPlugins } from '../lib/plugins';
+import type { InstalledPluginState } from '../lib/plugins/types';
+
+export type UpgradeProposal = {
+  id: string;
+  title: string;
+  summary: string;
+  category: 'skill' | 'plugin' | 'rag' | 'ui' | 'security';
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: number;
+};
+
+export type LocalFileNote = {
+  id: string;
+  name: string;
+  content: string;
+  updatedAt: number;
+};
 
 export type { ProviderId };
 
@@ -92,6 +112,14 @@ export type AppData = {
   decisionLog: DecisionEntry[];
   /** Study deck; starter cards + cards added by Vani via the add_flashcard tool. */
   studyCards: StudyCard[];
+  /** Offline-bundled Skills Marketplace state (keyed by skill name). */
+  installedSkills: Record<string, InstalledSkillState>;
+  /** Safe Android/TypeScript Plugin Marketplace state (keyed by plugin id). */
+  installedPlugins: Record<string, InstalledPluginState>;
+  /** Manual approval queue for self-upgrade proposals (never auto-applied). */
+  upgradeProposals: UpgradeProposal[];
+  /** Local markdown/text files created in Tools → Files & Notes. */
+  localFiles: LocalFileNote[];
 };
 
 export type AppAction =
@@ -124,6 +152,17 @@ export type AppAction =
   | { type: 'SET_STUDY_KNOWN'; id: string; known: boolean }
   | { type: 'UNLOCK_SECRET' }
   | { type: 'LOCK_SECRET' }
+  | { type: 'INSTALL_SKILL'; name: string; state: InstalledSkillState }
+  | { type: 'TOGGLE_SKILL'; name: string; enabled: boolean }
+  | { type: 'REMOVE_SKILL'; name: string }
+  | { type: 'INSTALL_PLUGIN'; id: string; state: InstalledPluginState }
+  | { type: 'TOGGLE_PLUGIN'; id: string; enabled: boolean }
+  | { type: 'REMOVE_PLUGIN'; id: string }
+  | { type: 'ADD_PROPOSAL'; proposal: UpgradeProposal }
+  | { type: 'SET_PROPOSAL_STATUS'; id: string; status: UpgradeProposal['status'] }
+  | { type: 'DELETE_PROPOSAL'; id: string }
+  | { type: 'SAVE_LOCAL_FILE'; file: LocalFileNote }
+  | { type: 'DELETE_LOCAL_FILE'; id: string }
   | { type: 'RESET_ALL' }
   | { type: 'HYDRATE'; data: AppData };
 
@@ -318,6 +357,26 @@ export function createInitialData(now = Date.now()): AppData {
     secretUnlocked: false,
     decisionLog: [],
     studyCards: defaultStudyCards(),
+    installedSkills: defaultInstalledSkills(SEED_NOW),
+    installedPlugins: defaultInstalledPlugins(SEED_NOW),
+    upgradeProposals: [
+      {
+        id: 'prop-seed-1',
+        title: 'Add native AccessibilityService macro runner',
+        summary: 'Convert declarative JSON screen-label flows into opt-in Android Accessibility actions after manual review.',
+        category: 'skill',
+        status: 'pending',
+        createdAt: SEED_NOW,
+      },
+    ],
+    localFiles: [
+      {
+        id: 'file-seed-1',
+        name: 'vani-notes.md',
+        content: '# Vani Local Notes\n\nYe note poori tarah offline saved hai. Ise seedha RAG Knowledge Base me index kar sakte ho.',
+        updatedAt: SEED_NOW,
+      },
+    ],
   };
 }
 
@@ -459,6 +518,53 @@ export function sanitizeHydrated(parsed: Partial<AppData>): AppData {
         }))
         .slice(0, 100)
     : base.studyCards;
+  const installedSkills: Record<string, InstalledSkillState> =
+    parsed.installedSkills && typeof parsed.installedSkills === 'object' && !Array.isArray(parsed.installedSkills)
+      ? Object.fromEntries(
+          Object.entries(parsed.installedSkills).filter(
+            ([k, v]) =>
+              Boolean(k) &&
+              v &&
+              typeof v === 'object' &&
+              typeof v.version === 'string' &&
+              typeof v.sha256 === 'string',
+          ),
+        )
+      : base.installedSkills;
+  const installedPlugins: Record<string, InstalledPluginState> =
+    parsed.installedPlugins && typeof parsed.installedPlugins === 'object' && !Array.isArray(parsed.installedPlugins)
+      ? Object.fromEntries(
+          Object.entries(parsed.installedPlugins).filter(
+            ([k, v]) => Boolean(k) && v && typeof v === 'object' && typeof v.version === 'string',
+          ),
+        )
+      : base.installedPlugins;
+  const rawProposals = Array.isArray(parsed.upgradeProposals) ? parsed.upgradeProposals : null;
+  const upgradeProposals: UpgradeProposal[] = rawProposals
+    ? rawProposals
+        .filter((p): p is UpgradeProposal => Boolean(p) && typeof p === 'object' && typeof p.id === 'string' && typeof p.title === 'string')
+        .map((p) => ({
+          id: p.id,
+          title: p.title.slice(0, 120),
+          summary: typeof p.summary === 'string' ? p.summary.slice(0, 400) : '',
+          category: (['skill', 'plugin', 'rag', 'ui', 'security'].includes(p.category) ? p.category : 'skill') as UpgradeProposal['category'],
+          status: (['pending', 'approved', 'rejected'].includes(p.status) ? p.status : 'pending') as UpgradeProposal['status'],
+          createdAt: typeof p.createdAt === 'number' && Number.isFinite(p.createdAt) ? p.createdAt : Date.now(),
+        }))
+        .slice(0, 60)
+    : base.upgradeProposals;
+  const rawFiles = Array.isArray(parsed.localFiles) ? parsed.localFiles : null;
+  const localFiles: LocalFileNote[] = rawFiles
+    ? rawFiles
+        .filter((f): f is LocalFileNote => Boolean(f) && typeof f === 'object' && typeof f.id === 'string' && typeof f.name === 'string')
+        .map((f) => ({
+          id: f.id,
+          name: f.name.slice(0, 100),
+          content: typeof f.content === 'string' ? f.content.slice(0, 40_000) : '',
+          updatedAt: typeof f.updatedAt === 'number' && Number.isFinite(f.updatedAt) ? f.updatedAt : Date.now(),
+        }))
+        .slice(0, 100)
+    : base.localFiles;
   return {
     ...base,
     ...parsed,
@@ -474,6 +580,10 @@ export function sanitizeHydrated(parsed: Partial<AppData>): AppData {
     memories,
     decisionLog,
     studyCards,
+    installedSkills,
+    installedPlugins,
+    upgradeProposals,
+    localFiles,
     onboardingDone: Boolean(parsed.onboardingDone),
     secretUnlocked: Boolean(parsed.secretUnlocked),
   };
@@ -638,6 +748,54 @@ export function reducer(state: AppData, action: AppAction): AppData {
       return { ...state, secretUnlocked: true };
     case 'LOCK_SECRET':
       return { ...state, secretUnlocked: false };
+    case 'INSTALL_SKILL':
+      return { ...state, installedSkills: { ...state.installedSkills, [action.name]: action.state } };
+    case 'TOGGLE_SKILL': {
+      const existing = state.installedSkills[action.name];
+      if (!existing) return state;
+      return {
+        ...state,
+        installedSkills: { ...state.installedSkills, [action.name]: { ...existing, enabled: action.enabled } },
+      };
+    }
+    case 'REMOVE_SKILL': {
+      const next = { ...state.installedSkills };
+      delete next[action.name];
+      return { ...state, installedSkills: next };
+    }
+    case 'INSTALL_PLUGIN':
+      return { ...state, installedPlugins: { ...state.installedPlugins, [action.id]: action.state } };
+    case 'TOGGLE_PLUGIN': {
+      const existing = state.installedPlugins[action.id];
+      if (!existing) return state;
+      return {
+        ...state,
+        installedPlugins: { ...state.installedPlugins, [action.id]: { ...existing, enabled: action.enabled } },
+      };
+    }
+    case 'REMOVE_PLUGIN': {
+      const next = { ...state.installedPlugins };
+      delete next[action.id];
+      return { ...state, installedPlugins: next };
+    }
+    case 'ADD_PROPOSAL':
+      return { ...state, upgradeProposals: [action.proposal, ...state.upgradeProposals].slice(0, 60) };
+    case 'SET_PROPOSAL_STATUS':
+      return {
+        ...state,
+        upgradeProposals: state.upgradeProposals.map((p) => (p.id === action.id ? { ...p, status: action.status } : p)),
+      };
+    case 'DELETE_PROPOSAL':
+      return { ...state, upgradeProposals: state.upgradeProposals.filter((p) => p.id !== action.id) };
+    case 'SAVE_LOCAL_FILE': {
+      const exists = state.localFiles.some((f) => f.id === action.file.id);
+      const localFiles = exists
+        ? state.localFiles.map((f) => (f.id === action.file.id ? action.file : f))
+        : [action.file, ...state.localFiles].slice(0, 100);
+      return { ...state, localFiles };
+    }
+    case 'DELETE_LOCAL_FILE':
+      return { ...state, localFiles: state.localFiles.filter((f) => f.id !== action.id) };
     case 'RESET_ALL':
       return createInitialData();
     case 'HYDRATE':

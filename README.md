@@ -3,7 +3,16 @@
 Clean-room Android app (`com.akashtyagi.vani`) built with **React 19 + TypeScript + Vite + Tailwind CSS v4 + Capacitor 9**.
 Vani is voice-first, works in Hinglish, and is **BYOK** (bring your own key): you add your own Gemini, Groq or OpenRouter key in Settings → Brain. No keys are hardcoded, bundled or shipped.
 
-> Status: **Phase 4 (Tools & skills) complete** — native Android tool calling (reminders, weather, device control, study flashcards, decision log), AI system prompt reflects sub-agent state, and real system integrations arriving in Phase 5+.
+> Status: **Phase 6 (`v0.6.0`) complete** — permanent source ownership under `akashtyagi534-tech`, 22 offline Skills Marketplace, 8 Android-safe Plugin Marketplace (6 MIT ports), local offline RAG with citations, Security & Ownership dashboard, Self-Upgrade proposals, Translate, Camera/OCR (BYOK vision), and Files & Notes. See [docs/sources/RECOVERY.md](docs/sources/RECOVERY.md) and [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
+
+## Phase 6 features (new in `0.6.0`)
+
+- **Owned Independent Mirrors (`akashtyagi534-tech`)**: `maya-plugins-marketplace` (MIT), `Maya-RAG` (MIT), `hunter-tts-lab` (MIT), `Turmux-setup` (MIT), plus clean-room `vani-skills-catalog` (MIT, 22 skills). Zero runtime requests to `HunterisLive-1`.
+- **Skills Marketplace (`Settings → Skills Marketplace`)**: 22 bundled offline clean-room Hinglish/English playbooks (`daily-briefing`, `whatsapp-assistant`, `call-secretary`, `photo-share`, `music-dj`, `phone-care`, `study-focus`, `image-gen-guide`, plus 14 productivity/device/security playbooks), search, category filters, SHA-256 verification, install/uninstall/toggle, playbook viewer, optional read-only diff check against your own repo, and AI tools `list_skills` / `use_skill`.
+- **Plugin Marketplace (`Settings → Plugin Marketplace`)**: safe TypeScript ports of all 6 MIT plugins (`dice_and_coin`, `unit_converter`, `password_generator`, `text_toolkit`, `emi_calculator`, `dad_joke`) plus 2 Android-safe utilities (`currency_reference`, `study_math`), permission tags (`offline`/`network`), interactive runner, and AI tool calling. Desktop Python execution is blocked on Android.
+- **Local RAG Knowledge Base (`Settings → Knowledge Base (RAG)` & `tools/rag`)**: offline word-window chunking with overlap and page boundaries (modeled on MIT `Maya-RAG`), hybrid TF-IDF + char-trigram cosine search, `[Source: ..., Page ...]` citations, plain-text/MD/CSV/JSON upload + basic uncompressed PDF extraction with honest fallback, `vani.rag.v1` persistence, and AI tools `rag_search` / `rag_add_note`.
+- **Security & Ownership (`Settings → Security & Ownership`)**: pinned mirror SHAs & licenses, live independence check, plugin permission audit, Android hardening summary, skipped-unlicensed transparency list, and manual **Self-Upgrade Proposal** queue.
+- **Utility Tools**: `Translate` (`tools/translate` — offline phrasebook + BYOK AI), `Camera & OCR` (`tools/ocr` — BYOK Gemini vision → Save to RAG), and `Files & Notes` (`tools/files` — local markdown CRUD → Index in RAG).
 
 ## Phase 3 features (new in `0.3.0`)
 
@@ -164,3 +173,4 @@ Vani is an original app. The UI code, design tokens, themes, copy, orb renderers
 - **Phase 3 (done, `v0.3.0`):** real voice — native `SpeechRecognizer` STT with partials + RMS waveform, native `TextToSpeech` with voice list, foreground "Hey Vani" wake word, dictation in Home and Chat, barge-in, continuous mode, on-device STT preference, real microphone permission dialog, Voice Engine settings and fallback engines for browser/tests.
 - **Phase 4 (done, `v0.4.0`):** tools & skills — wire agents and tools (reminders, weather, study, code, PC relay), decision log, AI system prompt reflects sub-agent state, and real system integrations.
 - **Phase 5 (done, `v0.5.0`):** polish, accessibility audit, release hardening (background wake service, app lock, native permission deep-links), Play Store listing.
+- **Phase 6 (done, `v0.6.0`):** permanent source ownership under `akashtyagi534-tech`, independent MIT mirrors, Skills Marketplace (22 offline), Plugin Marketplace (8 Android-safe, 6 MIT ports), local offline RAG with citations, Security & Ownership dashboard, self-upgrade proposals, Translate, Camera & OCR, Files & Notes.

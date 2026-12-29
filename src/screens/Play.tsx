@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
-  Bot, Braces, BrainCircuit, Camera, ChessKnight, CircleDot, Code2, Dices, ExternalLink, Gamepad2, Globe,
-  GraduationCap, Grid3x3, Image as ImageIcon, LineChart, MonitorSmartphone, Search, Target, Terminal, TrendingUp, Worm,
+  BookOpen, Bot, Braces, BrainCircuit, Camera, ChessKnight, CircleDot, Code2, Dices, ExternalLink, FileText, Gamepad2, Globe,
+  GraduationCap, Grid3x3, Image as ImageIcon, Languages, LineChart, MonitorSmartphone, Search, Target, Terminal, TrendingUp, Worm,
 } from 'lucide-react';
 import { useApp } from '../store/AppStore';
 import { Section, Segmented, TopBar } from '../ui/kit';
@@ -23,6 +23,10 @@ const TOOLS = [
   { id: 'images', name: 'Images', blurb: 'Procedural art studio (no network needed)', icon: ImageIcon },
   { id: 'code', name: 'Code Lab', blurb: 'Tiny JS scratchpad for quick experiments', icon: Code2 },
   { id: 'relay', name: 'PC Relay', blurb: 'Pair-code handshake mock for desktop bridge', icon: MonitorSmartphone },
+  { id: 'rag', name: 'RAG Knowledge', blurb: 'Local docs, citations aur offline semantic search', icon: BookOpen },
+  { id: 'translate', name: 'Translate', blurb: 'Hindi, Hinglish aur English translator + phrasebook', icon: Languages },
+  { id: 'ocr', name: 'Camera & OCR', blurb: 'Photo se text extract (BYOK vision) → RAG save', icon: Camera },
+  { id: 'files', name: 'Files & Notes', blurb: 'Offline markdown notes + one-tap RAG index', icon: FileText },
 ];
 
 export function PlayHub() {

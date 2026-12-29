@@ -1,0 +1,199 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-29",
+  "owner": "akashtyagi534-tech",
+  "mainRepo": "https://github.com/akashtyagi534-tech/vani",
+  "upstreamAccount": "https://github.com/HunterisLive-1",
+  "independentRuntimeGuarantee": true,
+  "mirroredRepositories": [
+    {
+      "name": "maya-plugins-marketplace",
+      "upstreamUrl": "https://github.com/HunterisLive-1/maya-plugins-marketplace",
+      "mirrorUrl": "https://github.com/akashtyagi534-tech/maya-plugins-marketplace",
+      "license": "MIT",
+      "licenseFilePresent": true,
+      "commitSha": "1eba1a3343c1e14983630def1a2f70b1ba2e4b6d",
+      "branch": "main",
+      "tags": [],
+      "filesCount": 11,
+      "copiedDate": "2026-12-29",
+      "status": "mirrored-and-ported",
+      "integrationPath": "vendor/maya-plugins-marketplace/ & src/lib/plugins/"
+    },
+    {
+      "name": "Maya-RAG",
+      "upstreamUrl": "https://github.com/HunterisLive-1/Maya-RAG",
+      "mirrorUrl": "https://github.com/akashtyagi534-tech/Maya-RAG",
+      "license": "MIT",
+      "licenseFilePresent": true,
+      "commitSha": "82014e470a2736303de11de67c57076d530c5f9e",
+      "branch": "main",
+      "tags": ["v1.0.0", "v1.0.1"],
+      "filesCount": 35,
+      "copiedDate": "2026-12-29",
+      "status": "mirrored-and-ported",
+      "integrationPath": "vendor/Maya-RAG/ & src/lib/rag/"
+    },
+    {
+      "name": "hunter-tts-lab",
+      "upstreamUrl": "https://github.com/HunterisLive-1/hunter-tts-lab",
+      "mirrorUrl": "https://github.com/akashtyagi534-tech/hunter-tts-lab",
+      "license": "MIT",
+      "licenseFilePresent": true,
+      "commitSha": "03c1b091b31f41f05a1235874205141cc9e9bb8c",
+      "branch": "main",
+      "tags": [],
+      "filesCount": 39,
+      "copiedDate": "2026-12-29",
+      "status": "mirrored-archive",
+      "integrationPath": "independent GitHub mirror (desktop TTS lab reference)"
+    },
+    {
+      "name": "Turmux-setup",
+      "upstreamUrl": "https://github.com/HunterisLive-1/Turmux-setup",
+      "mirrorUrl": "https://github.com/akashtyagi534-tech/Turmux-setup",
+      "license": "MIT",
+      "licenseFilePresent": true,
+      "commitSha": "c7bb47184d992c0c25b63d330a679f5528bcf635",
+      "branch": "main",
+      "tags": ["V1.1"],
+      "filesCount": 4,
+      "copiedDate": "2026-12-29",
+      "status": "mirrored-archive",
+      "integrationPath": "independent GitHub mirror (Termux build tooling reference)"
+    }
+  ],
+  "ownedCleanRoomRepositories": [
+    {
+      "name": "vani-skills-catalog",
+      "repoUrl": "https://github.com/akashtyagi534-tech/vani-skills-catalog",
+      "license": "MIT",
+      "commitSha": "fbfec2af04430afe2bbeead11ad6e6c4c13b7002",
+      "skillsCount": 22,
+      "createdDate": "2026-12-29",
+      "status": "owned-and-bundled",
+      "integrationPath": "src/lib/skills/catalog.ts & backups/skills-index.json"
+    }
+  ],
+  "skippedRepositories": [
+    {
+      "name": "mobile-maya-skills",
+      "upstreamUrl": "https://github.com/HunterisLive-1/mobile-maya-skills",
+      "commitSha": "bbc556866028118365c833e41288df32ee2dfa8f",
+      "license": null,
+      "reason": "No LICENSE file or license statement found; source text was NOT copied. Equivalent original clean-room playbooks were written in akashtyagi534-tech/vani-skills-catalog."
+    },
+    {
+      "name": "maya-skills-marketplace",
+      "upstreamUrl": "https://github.com/HunterisLive-1/maya-skills-marketplace",
+      "commitSha": "d30f967f9efbc8c0a42d5305667749969a69e16a",
+      "license": null,
+      "reason": "No LICENSE file or license statement found; source code was NOT copied. Android-safe concepts were implemented independently as clean-room skills/plugins."
+    },
+    {
+      "name": "jarvis",
+      "upstreamUrl": "https://github.com/HunterisLive-1/jarvis",
+      "commitSha": "8f691a1fc9c81fe7f02d79ce625e55941b199c98",
+      "license": "MIT (README heading only; no LICENSE text file)",
+      "reason": "Skipped conservatively because full MIT LICENSE text file is absent. Vani uses its own clean-room voice/BYOK architecture."
+    },
+    {
+      "name": "jarvis-v1",
+      "upstreamUrl": "https://github.com/HunterisLive-1/jarvis-v1",
+      "commitSha": "d9ba7c66e67e5d07394159a924cea4a23f6a36de",
+      "license": null,
+      "reason": "No LICENSE file found."
+    },
+    {
+      "name": "maya-ui",
+      "upstreamUrl": "https://github.com/HunterisLive-1/maya-ui",
+      "commitSha": "d8ceb7ad65bd956c4a42760b6cc43a3567558d85",
+      "license": null,
+      "reason": "No LICENSE file found (desktop Python HUD)."
+    },
+    {
+      "name": "omni-voice",
+      "upstreamUrl": "https://github.com/HunterisLive-1/omni-voice",
+      "commitSha": null,
+      "license": null,
+      "reason": "No LICENSE file found (Windows packaging wrapper for k2-fsa/OmniVoice)."
+    },
+    {
+      "name": "SyncCast-Studio",
+      "upstreamUrl": "https://github.com/HunterisLive-1/SyncCast-Studio",
+      "commitSha": "9bf1dc398d6f5f1647cb52d0db13d36a9d303790",
+      "license": null,
+      "reason": "No root LICENSE file found (screen-mirroring desktop app)."
+    },
+    {
+      "name": "SyncCast-Engine",
+      "upstreamUrl": "https://github.com/HunterisLive-1/SyncCast-Engine",
+      "commitSha": "fce9448312b8065f8961693b03b4a7745c6532cb",
+      "license": "Apache-2.0",
+      "reason": "Public fork of Genymobile/scrcpy; unrelated to Vani core."
+    },
+    {
+      "name": "Chatterbox-TTS-Server-windows-easyInstallation",
+      "upstreamUrl": "https://github.com/HunterisLive-1/Chatterbox-TTS-Server-windows-easyInstallation",
+      "commitSha": null,
+      "license": "MIT",
+      "reason": "Third-party 27 MB Windows TTS server fork; unrelated to Android Vani core."
+    },
+    {
+      "name": "ghost-creator",
+      "upstreamUrl": "https://github.com/HunterisLive-1/ghost-creator",
+      "commitSha": "4bb92f30cea295151e4bbca1a0529b89448c8f01",
+      "license": "MIT",
+      "reason": "Unrelated desktop video-automation app (130 files)."
+    },
+    {
+      "name": "Resume-Builder",
+      "upstreamUrl": "https://github.com/HunterisLive-1/Resume-Builder",
+      "commitSha": "470afb4fcf3fc2986e376f416889caa38bb8747a",
+      "license": "MIT",
+      "reason": "Unrelated Flask resume builder web app."
+    },
+    {
+      "name": "StreamBoost",
+      "upstreamUrl": "https://github.com/HunterisLive-1/StreamBoost",
+      "commitSha": "440415f8cddff0787a9ce60a182c9aac64869f68",
+      "license": null,
+      "reason": "No LICENSE file found (PC gaming optimizer)."
+    },
+    {
+      "name": "venomai",
+      "upstreamUrl": "https://github.com/HunterisLive-1/venomai",
+      "commitSha": "34a504bfdade2b330f7cf005f57811ffcb3b14a2",
+      "license": null,
+      "reason": "No LICENSE file found."
+    },
+    {
+      "name": "venom-v2",
+      "upstreamUrl": "https://github.com/HunterisLive-1/venom-v2",
+      "commitSha": null,
+      "license": null,
+      "reason": "Empty fork; no LICENSE file found."
+    },
+    {
+      "name": "Yotutbe-manager",
+      "upstreamUrl": "https://github.com/HunterisLive-1/Yotutbe-manager",
+      "commitSha": null,
+      "license": null,
+      "reason": "No LICENSE file found (29 MB TypeScript project)."
+    },
+    {
+      "name": "yt-downloader-",
+      "upstreamUrl": "https://github.com/HunterisLive-1/yt-downloader-",
+      "commitSha": "bdaedda432d99980219aba34a7ba554ba0f13544",
+      "license": null,
+      "reason": "No LICENSE file found."
+    },
+    {
+      "name": "HunterisLive",
+      "upstreamUrl": "https://github.com/HunterisLive-1/HunterisLive",
+      "commitSha": "b3c047b79f7d894e4f6583473c7c856aa47d04ea",
+      "license": null,
+      "reason": "GitHub profile README only."
+    }
+  ]
+}

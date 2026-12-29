@@ -13,7 +13,8 @@ import { runChat } from '../lib/ai/agent';
 import { buildSystemPrompt } from '../lib/ai/providers';
 import { missingKeyError, toAiError } from '../lib/ai/errors';
 import { getMood } from '../lib/moods';
-import { getDeviceBridge, nowPromptBlock, runTool, toolByAgent, type ToolContext } from '../lib/tools';
+import { getDeviceBridge, getActiveToolsWithPlugins, nowPromptBlock, runTool, type ToolContext } from '../lib/tools';
+import { buildSkillIndexPrompt } from '../lib/skills/engine';
 import { LoaderCircle } from 'lucide-react';
 import {
   idleTimeoutMs, resolveVoiceLang, speakText, stopSpeaking as stopTtsPlayback, useDictation, useTts,
@@ -229,7 +230,7 @@ export function ChatScreen() {
     streamRef.current = { convId, msgId: assistantId };
     setStreamingConvId(convId);
     const toolsOn = data.flags['tools.enabled'] !== false;
-    const activeTools = toolsOn ? toolByAgent('', data.agents) : [];
+    const activeTools = toolsOn ? getActiveToolsWithPlugins(data.agents, data.installedPlugins) : [];
     const system = buildSystemPrompt({
       userName: settings.userName,
       memories: data.memories.map((m) => m.text),
@@ -237,6 +238,7 @@ export function ChatScreen() {
       nowLine: nowPromptBlock(Date.now()),
       toolsEnabled: toolsOn,
       toolHints: activeTools.map((t) => `${t.name}: ${t.description}`),
+      skillsPrompt: buildSkillIndexPrompt(data.installedSkills),
     });
     const autoSpeak = settings.autoSpeak;
     const agentEnabled = (id: string) => data.flags['tools.enabled'] !== false && data.agents[id] !== false;
@@ -252,6 +254,8 @@ export function ChatScreen() {
         });
       },
       device: getDeviceBridge(),
+      installedSkills: data.installedSkills,
+      installedPlugins: data.installedPlugins,
     };
     let chips: ChatToolChip[] = [];
     const pushChips = () => {

@@ -1,0 +1,359 @@
+{
+  "catalog": "Vani Skills Catalog",
+  "version": 1,
+  "updated": "2026-12-29",
+  "owner": "akashtyagi534-tech",
+  "repo": "https://github.com/akashtyagi534-tech/vani-skills-catalog",
+  "license": "MIT",
+  "skills": [
+    {
+      "name": "call-secretary",
+      "title": "Call Secretary",
+      "description": "Call scripts, follow-up reminders aur busy-mode reply drafts banane ka clean etiquette playbook.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "communication",
+      "type": "playbook",
+      "permissions": [
+        "reminders",
+        "open_app"
+      ],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/call-secretary",
+      "sha256": "dd01d88f51d91b662c9180039159119a9b0fb605b56a912cf9c9e377278a67d2"
+    },
+    {
+      "name": "camera-ocr-helper",
+      "title": "Camera & OCR Helper",
+      "description": "Photo, board notes ya printed bill se text nikaalne, clean karne aur RAG me save karne ka flow.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "device",
+      "type": "playbook",
+      "permissions": [
+        "rag"
+      ],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/camera-ocr-helper",
+      "sha256": "4e7990bddf8a1acaf6732de8af888c88ceec42ea4385d73584c78603f9b7641a"
+    },
+    {
+      "name": "currency-converter",
+      "title": "Currency Converter Guide",
+      "description": "Currency conversion query ko live rate check ya transparent manual formula ke saath solve karo.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "productivity",
+      "type": "playbook",
+      "permissions": [
+        "network"
+      ],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/currency-converter",
+      "sha256": "c5c2f61129c0c8bb7476da7f15a5564cef9f08869afa3c793d5ce3793c5b8846"
+    },
+    {
+      "name": "daily-briefing",
+      "title": "Daily Briefing (Subah ka Update)",
+      "description": "Jab user good morning ya din ka update maange to time, weather, battery aur reminders ek saath sunao.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "daily",
+      "type": "playbook",
+      "permissions": [
+        "device_status",
+        "weather",
+        "reminders"
+      ],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/daily-briefing",
+      "sha256": "56cf7ed375a4148417fcae707d174be6b84d9956d575417ca651852be80d5b30"
+    },
+    {
+      "name": "data-dashboard",
+      "title": "Data & CSV Summary",
+      "description": "CSV/table data ko summary metrics, trends, outliers aur clean action points me badlo.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "productivity",
+      "type": "playbook",
+      "permissions": [],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/data-dashboard",
+      "sha256": "d376bade8164060c09dfe3e6363c030b582aa7c4904f21ef643c3f28f0d3c463"
+    },
+    {
+      "name": "email-writing-pro",
+      "title": "Email Writing Pro",
+      "description": "Clear subject line, crisp body aur polite sign-off ke saath professional emails likho.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "productivity",
+      "type": "playbook",
+      "permissions": [],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/email-writing-pro",
+      "sha256": "ac2001f0e0d74b82de1f58a70e78007149a453db6097fca8a9cf0b48dbc34acb"
+    },
+    {
+      "name": "file-organizer",
+      "title": "Local Files & Notes Organizer",
+      "description": "Notes structure karne, clean naming convention dene aur important docs RAG me index karne ka tarika.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "productivity",
+      "type": "playbook",
+      "permissions": [
+        "rag"
+      ],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/file-organizer",
+      "sha256": "efa690937972831d21c83b5c86237153281e6ec10b886699c34fdc0bc905558a"
+    },
+    {
+      "name": "image-gen-guide",
+      "title": "Image Prompt Studio",
+      "description": "AI image generators ke liye crisp, detailed, style-tuned prompts aur aspect-ratio guidance banao.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "media",
+      "type": "playbook",
+      "permissions": [
+        "open_app"
+      ],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/image-gen-guide",
+      "sha256": "fe881b7d48b8fce7dd68d7201aefeca7ef5e1365d2d72c5096d369737ef7946e"
+    },
+    {
+      "name": "interview-prep-coach",
+      "title": "Interview Prep Coach",
+      "description": "Mock interviews, STAR answers, role-specific questions aur honest feedback session chalao.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "study",
+      "type": "playbook",
+      "permissions": [
+        "study"
+      ],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/interview-prep-coach",
+      "sha256": "933bbcfc4c4eb4c0da1d3198ccb02f88cb967cc74f919b640274047f10025aa9"
+    },
+    {
+      "name": "music-dj",
+      "title": "Music DJ",
+      "description": "Gaana play/pause/skip karne, volume balance karne aur mood ke hisaab se playlist suggest karne ka flow.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "media",
+      "type": "playbook",
+      "permissions": [
+        "media",
+        "volume",
+        "open_app"
+      ],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/music-dj",
+      "sha256": "86586f28b86dd1df64e87aa1a0e95f8bab925c3e23634246267aa12ef6de6cf0"
+    },
+    {
+      "name": "password-generator",
+      "title": "Strong Password Coach",
+      "description": "Cryptographically random passwords/passphrases banao aur safe storage hygiene samjhao.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "security",
+      "type": "playbook",
+      "permissions": [],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/password-generator",
+      "sha256": "47d5b678769ff997360a19e472fc38cc7705b428366f3905074d4a4c8169b3a4"
+    },
+    {
+      "name": "pdf-summary-maker",
+      "title": "Document & PDF Digest",
+      "description": "Lambe notes, articles ya RAG documents ko executive summary, glossary aur quiz me tod do.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "productivity",
+      "type": "playbook",
+      "permissions": [
+        "rag"
+      ],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/pdf-summary-maker",
+      "sha256": "fa383743dc2a2335ce2bcd02ed4c3ec85816a8531bf2596d64d8f7f02333c066"
+    },
+    {
+      "name": "phone-care",
+      "title": "Phone Care",
+      "description": "Battery drain, phone heat, slow performance aur storage cleanup checkup ke real actionable steps.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "device",
+      "type": "playbook",
+      "permissions": [
+        "device_status",
+        "volume",
+        "ringer"
+      ],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/phone-care",
+      "sha256": "b06f8167c213ebc2f33fef313a9c339d8c5101c20c4de1d53bff30d613c461f4"
+    },
+    {
+      "name": "photo-share",
+      "title": "Photo Share Workflow",
+      "description": "Photo click/select, caption likhne, size tips aur sharing app open karne ka clean guide.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "media",
+      "type": "playbook",
+      "permissions": [
+        "open_app"
+      ],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/photo-share",
+      "sha256": "4ebfedfdd5654960cd49f1af75d8841b201d5755f15951b097a5de9ed06e73bc"
+    },
+    {
+      "name": "research-planner",
+      "title": "Research Planner",
+      "description": "Complex topics ke liye research plan, source evaluation checklist aur structured outline banao.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "study",
+      "type": "playbook",
+      "permissions": [
+        "rag"
+      ],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/research-planner",
+      "sha256": "32baf5b5d3f6090d8b0fc41c83a472411cf79aaec3095e83ecf485575d3e3260"
+    },
+    {
+      "name": "security-checkup",
+      "title": "Privacy & Security Checkup",
+      "description": "Vani keys, backups, permissions, plugin access aur scam-link hygiene ka audit checklist.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "security",
+      "type": "playbook",
+      "permissions": [],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/security-checkup",
+      "sha256": "6438caf0f1c50f9518b418fd80aa4824c56d32e05ca495eba90e59ef573aa826"
+    },
+    {
+      "name": "speed-check",
+      "title": "Internet Diagnostics",
+      "description": "Slow internet, buffering ya high ping ko troubleshoot karne ka practical checklist.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "device",
+      "type": "playbook",
+      "permissions": [
+        "device_status"
+      ],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/speed-check",
+      "sha256": "9561d3ccdad2e6eac68940e32b8fa7c43c52b796eb21c93b670066bc6a8bd175"
+    },
+    {
+      "name": "study-focus",
+      "title": "Study Focus Coach",
+      "description": "Pomodoro study timer, silent mode, distraction checklist, flashcards aur session recap flow.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "study",
+      "type": "playbook",
+      "permissions": [
+        "ringer",
+        "reminders",
+        "study"
+      ],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/study-focus",
+      "sha256": "425f87b329833f93308f450bcab2e3190ec77af903a80f6c195b4b71eea5cc89"
+    },
+    {
+      "name": "system-health-report",
+      "title": "Vani System Health Report",
+      "description": "Battery, connectivity, active tools, skills, plugins, RAG count aur security flags ka full audit report.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "device",
+      "type": "playbook",
+      "permissions": [
+        "device_status"
+      ],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/system-health-report",
+      "sha256": "9a7fb10d24ae5b9cf68eaa0974cb255215ada15052863ed2d994c9c11e0e7923"
+    },
+    {
+      "name": "translator-hinglish",
+      "title": "Hindi / Hinglish / English Translator",
+      "description": "Hindi (Devanagari), Hinglish aur English ke beech natural tone-matched translation.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "productivity",
+      "type": "playbook",
+      "permissions": [],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/translator-hinglish",
+      "sha256": "2b6c74d7c7ba1ea6dad403b5d4ddd1d49cab1165ee1a212633431bea283ad6c9"
+    },
+    {
+      "name": "video-story-studio",
+      "title": "Video & Reel Story Studio",
+      "description": "YouTube/Reels scripts ke liye hook, scene breakdown, voiceover pacing aur CTA ready karo.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "media",
+      "type": "playbook",
+      "permissions": [],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/video-story-studio",
+      "sha256": "6b0e41fc79e3e4072bc98e976a7e559e98700d78b6710cfa950289fd8bbcbd23"
+    },
+    {
+      "name": "whatsapp-assistant",
+      "title": "WhatsApp Assistant",
+      "description": "WhatsApp messages draft karne, sahi tone chunne aur send karne se pehle confirmation lene ka safe flow.",
+      "version": "1.0.0",
+      "author": "Vani Project (akashtyagi534-tech)",
+      "category": "communication",
+      "type": "playbook",
+      "permissions": [
+        "open_app"
+      ],
+      "updated": "2026-12-29",
+      "license": "MIT",
+      "path": "skills/whatsapp-assistant",
+      "sha256": "6f2979dec57fd741640497b940fea4d4cc1464af9770068a1815de018c04fb3e"
+    }
+  ]
+}
