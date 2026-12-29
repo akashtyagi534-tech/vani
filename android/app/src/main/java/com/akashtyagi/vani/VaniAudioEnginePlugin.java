@@ -539,7 +539,8 @@ public class VaniAudioEnginePlugin extends Plugin {
         sileroVad.close();
         dtlnAec.close();
         yamnet.close();
-        wakeEngine.close();
+        // Do NOT close the shared VaniWakeWordEngine singleton here so destroying
+        // this plugin instance cannot terminate active wake-word detection elsewhere.
         super.handleOnDestroy();
     }
 }
