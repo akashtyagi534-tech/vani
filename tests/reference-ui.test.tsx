@@ -114,17 +114,17 @@ afterEach(async () => {
 });
 
 describe('v0.9.0 Reference UI & Flows', () => {
-  it('defaults to soft ice-blue frost theme and falls back to frost on unknown theme ids', async () => {
-    expect(DEFAULT_THEME).toBe('frost');
-    expect(getTheme('unknown-id').id).toBe('frost');
+  it('defaults to cyber neon companion theme and falls back to cyber on unknown theme ids', async () => {
+    expect(DEFAULT_THEME).toBe('cyber');
+    expect(getTheme('unknown-id').id).toBe('cyber');
     await boot('home');
-    expect(document.documentElement.getAttribute('data-theme')).toBe('frost');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('cyber');
   });
 
   it('opens the slide-out drawer, filters items, and navigates to Persona', async () => {
     const el = await boot('home');
     await act(async () => {
-      el.querySelector<HTMLButtonElement>('button[aria-label="Menu"]')!.click();
+      el.querySelector<HTMLButtonElement>('button[aria-label="More modules"]')!.click();
     });
     expect(el.querySelector('[role="dialog"][aria-label="Vani menu"]')).not.toBeNull();
     const search = el.querySelector<HTMLInputElement>('input[placeholder="Settings me dhundo"]')!;

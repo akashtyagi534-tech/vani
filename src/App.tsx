@@ -104,7 +104,7 @@ function Router() {
       case 'home':
       case '':
         page = <HomeScreen />;
-        showNav = true;
+        showNav = false;
         break;
       case 'scan':
         page = <ScanScreen />;

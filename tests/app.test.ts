@@ -33,9 +33,9 @@ function fakeStorage(): Storage {
 }
 
 describe('themes', () => {
-  it('ships exactly 10 themes with unique ids', () => {
-    expect(THEMES).toHaveLength(10);
-    expect(new Set(THEME_IDS).size).toBe(10);
+  it('ships exactly 11 themes with unique ids', () => {
+    expect(THEMES).toHaveLength(11);
+    expect(new Set(THEME_IDS).size).toBe(11);
   });
 
   it('defines matching CSS token blocks for every theme', () => {
@@ -53,8 +53,8 @@ describe('themes', () => {
   it('validates ids and falls back safely', () => {
     expect(isThemeId('frost')).toBe(true);
     expect(isThemeId('maya-pink')).toBe(false);
-    expect(getTheme('nope').id).toBe('frost');
-    expect(getTheme(null).id).toBe('frost');
+    expect(getTheme('nope').id).toBe('cyber');
+    expect(getTheme(null).id).toBe('cyber');
   });
 });
 
@@ -103,7 +103,7 @@ describe('state reducer', () => {
     expect(s.conversations.length).toBe(1);
     expect(s.memories.length).toBeGreaterThan(0);
     expect(s.secrets).toEqual({ gemini: '', groq: '', openrouter: '' });
-    expect(s.settings.theme).toBe('frost');
+    expect(s.settings.theme).toBe('cyber');
     expect(s.settings.orbStyle).toBe('nebula');
     expect(STORAGE_KEY).toBe('vani.app.v1');
   });
@@ -120,7 +120,7 @@ describe('state reducer', () => {
     const base = createInitialData();
     const s1 = reducer(base, { type: 'SET_SETTING', key: 'theme', value: 'ember' });
     expect(s1.settings.theme).toBe('ember');
-    expect(base.settings.theme).toBe('frost');
+    expect(base.settings.theme).toBe('cyber');
     const s2 = reducer(s1, { type: 'SET_FLAG', id: 'safety.sos', value: true });
     expect(s2.flags['safety.sos']).toBe(true);
     const s3 = reducer(s2, { type: 'SET_VALUE', id: 'beh.sensitivity', value: 80 });
@@ -218,7 +218,7 @@ describe('state reducer', () => {
     s = reducer(s, { type: 'LOCK_SECRET' });
     expect(s.secretUnlocked).toBe(false);
     s = reducer(reducer(s, { type: 'SET_SETTING', key: 'theme', value: 'cherry' }), { type: 'RESET_ALL' });
-    expect(s.settings.theme).toBe('frost');
+    expect(s.settings.theme).toBe('cyber');
     expect(s.secretUnlocked).toBe(false);
     expect(s.onboardingDone).toBe(false);
   });
@@ -241,7 +241,7 @@ describe('hydration & safety', () => {
       permissions: { mic: true },
     } as unknown as Partial<AppData>;
     const s = sanitizeHydrated(dirty);
-    expect(s.settings.theme).toBe('frost');
+    expect(s.settings.theme).toBe('cyber');
     expect(s.settings.orbStyle).toBe('nebula');
     expect(s.settings.mood).toBe('chill');
     expect(s.settings.font).toBe('grotesk');
@@ -277,7 +277,7 @@ describe('hydration & safety', () => {
 
   it('returns fresh defaults for garbage input', () => {
     expect(sanitizeHydrated(null as unknown as Partial<AppData>).onboardingDone).toBe(false);
-    expect(sanitizeHydrated({} as Partial<AppData>).settings.theme).toBe('frost');
+    expect(sanitizeHydrated({} as Partial<AppData>).settings.theme).toBe('cyber');
   });
 
   it('ships Phase 3 voice defaults and migrates legacy wake-word state to opt-in', () => {

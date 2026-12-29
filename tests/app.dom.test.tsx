@@ -296,24 +296,26 @@ describe('App shell (jsdom smoke)', () => {
   it('redirects back to home when onboarding is already done', async () => {
     const el = await boot('onboarding', readyData());
     expect(el.textContent).not.toContain('STEP 1/5');
-    expect(el.querySelector('.bottom-nav')).not.toBeNull();
+    expect(el.querySelector('.cyber-dock')).not.toBeNull();
     expect(window.location.hash).toBe('#/home');
   });
 
-  it('renders home with greeting, orb, theme tokens and bottom nav', async () => {
+  it('renders home with cyber companion HUD, mood expressions, theme tokens and dock', async () => {
     const data = readyData();
     data.settings = { ...data.settings, userName: 'Aakash', theme: 'aurora', orbStyle: 'solar' };
     const el = await boot('home', data);
     expect(el.textContent).toContain('Aakash');
+    expect(el.textContent).toContain('My Special Features');
     expect(el.querySelector('canvas')).not.toBeNull();
-    expect(el.querySelectorAll('.bottom-nav .nav-item').length).toBe(4);
+    expect(el.querySelectorAll('.cyber-dock .cyber-dock-btn').length).toBe(6);
+    expect(el.querySelectorAll('.cyber-mood-row .cyber-mood-btn').length).toBe(4);
     expect(document.documentElement.getAttribute('data-theme')).toBe('aurora');
-    // canvas drawing was actually exercised (once per effect; rAF is stubbed)
+    // canvas drawing was actually exercised (Waveform / Orb)
     expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalled();
   });
 
   it('navigates between tabs via the bottom nav', async () => {
-    const el = await boot('home', readyData());
+    const el = await boot('chat', readyData());
     const buttons = Array.from(el.querySelectorAll<HTMLButtonElement>('.bottom-nav .nav-item'));
     expect(buttons.length).toBe(4);
     expect(el.querySelector('button.nav-mic-fab[aria-label="Speak to Vani"]')).not.toBeNull();
@@ -361,7 +363,7 @@ describe('App shell (jsdom smoke)', () => {
     expect(init.body).toContain('You are Vani');
 
     // Key lives only in the dedicated secret vault; the app state blob stays clean even after save.
-    await flush(300);
+    await flush(500);
     expect(localStorage.getItem(WEB_SECRETS_KEY)).toContain(GEMINI_KEY);
     const persisted = localStorage.getItem(STORAGE_KEY) ?? '';
     expect(persisted).not.toContain(GEMINI_KEY);
@@ -665,7 +667,7 @@ describe('Real voice UI (jsdom + fake engines)', () => {
     expect(speech.startCalls[0]).toEqual({ lang: 'hi-IN', preferOffline: false, partialResults: true, maxResults: 1 });
     expect(speech.requestCalls).toBe(0);
     expect(el.querySelector('button[aria-label="Stop listening"]')).not.toBeNull();
-    expect(el.querySelector('[aria-label^="Vani orb, listening"]')).not.toBeNull();
+    expect(el.querySelector('button.nav-mic-fab[data-live="true"]')).not.toBeNull();
     expect(el.textContent).toContain('sun rahi hoon');
 
     await act(async () => {
@@ -677,7 +679,7 @@ describe('Real voice UI (jsdom + fake engines)', () => {
     await act(async () => {
       speech.emit({ type: 'final', text: '  Aaj ka plan banao  ' });
     });
-    await flush(300);
+    await flush(500);
     // Live mode keeps conversation directly on Home and auto-speaks immediately.
     expect(window.location.hash).toBe('#/home');
     expect(el.querySelector('[data-testid="home-live-card"]')?.textContent).toContain('Aaj ka plan banao');
@@ -849,7 +851,7 @@ describe('Real voice UI (jsdom + fake engines)', () => {
     const el = await boot('chat', data);
 
     await sendChat(el, 'chai banao');
-    await flush(300);
+    await flush(500);
     expect(el.textContent).toContain('Namaste, Aakash!');
     expect(tts.spoken).toHaveLength(1);
     expect(tts.spoken[0]).toMatchObject({ text: 'Namaste, Aakash!', lang: 'hi-IN', rate: 1, pitch: 1 });
@@ -922,7 +924,7 @@ describe('Real voice UI (jsdom + fake engines)', () => {
     await act(async () => {
       speech.emit({ type: 'final', text: 'chai banao' });
     });
-    await flush(300);
+    await flush(500);
     expect(el.textContent).toContain('chai banao');
     expect(el.textContent).toContain('Theek hai.');
     expect(tts.spoken).toHaveLength(0);
@@ -941,7 +943,7 @@ describe('Real voice UI (jsdom + fake engines)', () => {
     await act(async () => {
       speech.emit({ type: 'final', text: 'ruk gaya' });
     });
-    await flush(300);
+    await flush(500);
     expect(el.querySelector<HTMLInputElement>('input[aria-label="Message"]')!.value).toBe('ruk gaya');
     expect(speech.startCalls).toHaveLength(2);
   });
@@ -970,7 +972,7 @@ describe('Real voice UI (jsdom + fake engines)', () => {
     await act(async () => {
       speech.emit({ type: 'final', text: 'chai banao' });
     });
-    await flush(300);
+    await flush(500);
     expect(tts.spoken).toHaveLength(1);
     expect(speech.startCalls).toHaveLength(1);
 

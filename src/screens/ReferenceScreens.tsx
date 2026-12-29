@@ -7,6 +7,7 @@ import { makeId } from '../store/state';
 import { Orb } from '../ui/Orb';
 import { Avatar3D } from '../ui/Avatar3D';
 import { Section, Toggle, TopBar } from '../ui/kit';
+import { HeaderAvatar } from '../ui/HeaderAvatar';
 import { SettingsPageShell } from './settings/Page';
 import { StylePresetSection } from './settings/StylePresetSection';
 import { ORB_STYLES } from '../lib/orbs';
@@ -235,7 +236,7 @@ export function ScanScreen() {
   };
 
   return (
-    <div className="screen screen-with-nav flex flex-col" style={{ background: 'linear-gradient(180deg, #050a14, #0a1529)', color: '#eaf2ff' }}>
+    <div className="screen screen-with-nav flex flex-col scan-screen">
       <TopBar title="Scanner · Vani Vision" right={<span className="pill pill-accent">OCR</span>} />
       <input
         ref={pickRef}
@@ -246,21 +247,15 @@ export function ScanScreen() {
         onChange={(e) => { onPick(e.target.files?.[0]); e.target.value = ''; }}
       />
 
-      <div
-        className="relative flex-1 min-h-[260px] rounded-[24px] grid place-items-center overflow-hidden mb-3"
-        style={{ border: '1px solid rgba(76,201,240,0.28)', background: 'radial-gradient(circle, rgba(46,134,245,0.14), #040811 72%)' }}
-      >
+      <div className="scan-stage relative flex-1 min-h-[260px] rounded-[26px] grid place-items-center overflow-hidden mb-3">
         {preview ? (
           <img src={preview} alt="Scanned" style={{ width: '100%', height: '100%', maxHeight: 360, objectFit: 'contain' }} />
         ) : (
           <div className="grid place-items-center gap-3 text-center p-6">
-            <div
-              className="w-40 h-40 rounded-full grid place-items-center"
-              style={{ border: '1.5px dashed rgba(91,178,255,0.65)', boxShadow: '0 0 36px rgba(46,134,245,0.22)' }}
-            >
-              <Camera size={34} style={{ color: '#5bb2ff' }} />
+            <div className="scan-reticle w-40 h-40 rounded-full grid place-items-center">
+              <Camera size={34} className="accent" />
             </div>
-            <div className="text-[0.82rem]" style={{ color: '#9cc8ff' }}>Photo lo aur poochho — “kya dikh raha hai?”</div>
+            <div className="text-[0.84rem] font-semibold" style={{ color: 'var(--muted)' }}>Photo lo aur poochho — “kya dikh raha hai?”</div>
           </div>
         )}
       </div>
@@ -269,18 +264,18 @@ export function ScanScreen() {
         <button type="button" className="btn btn-primary btn-sm" onClick={() => pickRef.current?.click()}>
           <Upload size={14} /> Camera / Gallery
         </button>
-        <button type="button" className="btn btn-sm" disabled={!preview || busy} onClick={() => void analyze()} style={{ color: '#0d1b3e', background: '#dbeafe' }}>
+        <button type="button" className="btn btn-sm" disabled={!preview || busy} onClick={() => void analyze()}>
           {busy ? 'Scanning…' : 'Analyze'}
         </button>
         {answer && (
-          <button type="button" className="btn btn-sm" onClick={saveToRag} style={{ color: '#0d1b3e', background: '#d1fae5' }}>
+          <button type="button" className="btn btn-sm" onClick={saveToRag}>
             <BookOpen size={14} /> Save to RAG
           </button>
         )}
       </div>
 
       {answer && (
-        <div className="card card-tight text-[0.84rem] whitespace-pre-wrap" style={{ background: 'rgba(13,27,62,0.88)', color: '#eaf2ff', borderColor: 'rgba(91,178,255,0.35)' }}>
+        <div className="card card-tight text-[0.84rem] whitespace-pre-wrap">
           {answer}
         </div>
       )}
@@ -315,10 +310,11 @@ export function YaadeinScreen() {
   return (
     <div className="screen screen-with-nav">
       <header className="topbar">
-        <div className="topbar-title" style={{ fontSize: '1.35rem', fontWeight: 800 }}>Yaadein</div>
-        <button type="button" className="icon-btn" aria-label="Notifications" onClick={() => navigate('notifications')}>
+        <div className="topbar-title">Yaadein</div>
+        <button type="button" className="icon-btn icon-btn-sm" aria-label="Notifications" onClick={() => navigate('notifications')}>
           <Bell size={18} />
         </button>
+        <HeaderAvatar size={46} />
       </header>
 
       <Section title="Mere baare me" hint="Ye baatein sirf phone par save hoti hain">

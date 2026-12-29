@@ -54,7 +54,7 @@ const ITEMS: DrawerItem[] = [
 ];
 
 const GROUP_LABEL: Record<DrawerItem['group'], string> = {
-  ultra: 'VANI ULTRA (10 MODULES)',
+  ultra: '',
   work: 'KAAM-KAAJ',
   system: 'SYSTEM',
   more: 'AUR',
@@ -79,24 +79,24 @@ export function AppDrawer({ open, onClose }: { open: boolean; onClose: () => voi
   return (
     <div className="drawer-scrim" onClick={onClose} role="dialog" aria-modal="true" aria-label="Vani menu">
       <aside className="drawer-panel" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2.5">
-            <Logo size={34} />
-            <div>
-              <div className="font-bold text-[1rem] leading-tight">Vani</div>
-              <div className="tiny">Independent AI · v3.2.0</div>
+        <div className="drawer-head flex items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="drawer-logo"><Logo size={30} /></span>
+            <div className="min-w-0">
+              <div className="drawer-name">Vani</div>
+              <div className="tiny truncate">by akashtyagi534-tech</div>
             </div>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close menu" style={{ width: 34, height: 34 }}>
+          <button type="button" className="icon-btn icon-btn-sm drawer-close" onClick={onClose} aria-label="Close menu">
             <X size={16} />
           </button>
         </div>
 
-        <div className="relative mb-3">
-          <Search size={15} className="muted" style={{ position: 'absolute', left: 12, top: 13 }} />
+        <div className="relative mb-3.5">
+          <Search size={16} className="muted" style={{ position: 'absolute', left: 15, top: 14 }} />
           <input
-            className="input"
-            style={{ paddingLeft: 36, height: 40, fontSize: '0.86rem' }}
+            className="input drawer-search"
+            style={{ paddingLeft: 40, height: 46, fontSize: '0.9rem' }}
             placeholder="Settings me dhundo"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -107,9 +107,9 @@ export function AppDrawer({ open, onClose }: { open: boolean; onClose: () => voi
           const rows = filtered.filter((it) => it.group === g);
           if (!rows.length) return null;
           return (
-            <div key={g} className="mb-3">
+            <div key={g} className={g === 'ultra' ? 'mb-4' : 'mb-3'}>
               {GROUP_LABEL[g] && (
-                <div className="tiny font-bold px-2 mb-1.5" style={{ letterSpacing: '0.08em' }}>
+                <div className="drawer-group tiny font-bold px-2 mb-2" style={{ letterSpacing: '0.1em' }}>
                   {GROUP_LABEL[g]}
                 </div>
               )}
@@ -117,7 +117,7 @@ export function AppDrawer({ open, onClose }: { open: boolean; onClose: () => voi
                 const Icon = it.icon;
                 return (
                   <button key={it.route + it.label} type="button" className="drawer-item" onClick={() => go(it.route)}>
-                    <Icon size={17} className="accent" />
+                    <Icon size={18} className="accent shrink-0" strokeWidth={2.1} />
                     <span className="truncate">{it.label}</span>
                   </button>
                 );
@@ -126,7 +126,7 @@ export function AppDrawer({ open, onClose }: { open: boolean; onClose: () => voi
           );
         })}
 
-        <div className="tiny px-2 pt-2">v3.2.0 · akashtyagi534-tech</div>
+        <div className="drawer-foot tiny text-center pt-2">v3.3.0 · Independent AI</div>
       </aside>
     </div>
   );

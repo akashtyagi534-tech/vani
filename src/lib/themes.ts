@@ -1,4 +1,5 @@
 export type ThemeId =
+  | 'cyber'
   | 'midnight'
   | 'obsidian'
   | 'abyss'
@@ -21,6 +22,7 @@ export type ThemeMeta = {
 };
 
 export const THEMES: ThemeMeta[] = [
+  { id: 'cyber', name: 'Cyber Vani', blurb: 'Neon blue & violet glass companion HUD — default Vani look.', mode: 'dark', swatch: ['#05091c', '#131d47', '#38bdf8'], orb: ['#38bdf8', '#a855f7', '#60a5fa'] },
   { id: 'midnight', name: 'Midnight', blurb: 'Deep navy night with a clean cyan pulse.', mode: 'dark', swatch: ['#070b14', '#0f1729', '#4cc9f0'], orb: ['#4cc9f0', '#7b61ff', '#22d3ee'] },
   { id: 'obsidian', name: 'Obsidian', blurb: 'Neutral graphite with an icy silver accent. Minimal and sharp.', mode: 'dark', swatch: ['#0a0b0d', '#15181d', '#e6edf3'], orb: ['#e6edf3', '#7dd3fc', '#94a3b8'] },
   { id: 'abyss', name: 'Abyss', blurb: 'Deep-sea teal and electric aqua. Cool, focused, quiet.', mode: 'dark', swatch: ['#031317', '#0a2a31', '#1ee3cf'], orb: ['#1ee3cf', '#38bdf8', '#0ea5a5'] },
@@ -34,7 +36,7 @@ export const THEMES: ThemeMeta[] = [
 ];
 
 export const THEME_IDS = THEMES.map((t) => t.id);
-export const DEFAULT_THEME: ThemeId = 'frost';
+export const DEFAULT_THEME: ThemeId = 'cyber';
 
 export function getTheme(id: string | undefined | null): ThemeMeta {
   return THEMES.find((t) => t.id === id) ?? THEMES.find((t) => t.id === DEFAULT_THEME) ?? THEMES[0];

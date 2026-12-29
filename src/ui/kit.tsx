@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ArrowLeft, ChevronRight, X } from 'lucide-react';
 import { useApp } from '../store/AppStore';
+import { HeaderAvatar } from './HeaderAvatar';
 
 export function Logo({ size = 40, withWord = false }: { size?: number; withWord?: boolean }) {
   return (
@@ -31,15 +32,16 @@ export function Logo({ size = 40, withWord = false }: { size?: number; withWord?
   );
 }
 
-export function TopBar({ title, right, onBack }: { title: string; right?: ReactNode; onBack?: () => void }) {
+export function TopBar({ title, right, onBack, avatar = true }: { title: string; right?: ReactNode; onBack?: () => void; avatar?: boolean }) {
   const { back } = useApp();
   return (
     <header className="topbar">
       <button type="button" className="icon-btn" onClick={onBack ?? back} aria-label="Back">
-        <ArrowLeft size={19} />
+        <ArrowLeft size={20} />
       </button>
       <div className="topbar-title">{title}</div>
       {right}
+      {avatar && <HeaderAvatar size={46} />}
     </header>
   );
 }

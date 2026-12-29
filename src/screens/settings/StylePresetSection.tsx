@@ -3,6 +3,7 @@ import { Check, Sparkles, Volume2 } from 'lucide-react';
 import { useApp } from '../../store/AppStore';
 import { Section } from '../../ui/kit';
 import { speakText } from '../../lib/voice';
+import { getTheme } from '../../lib/themes';
 import {
   STYLE_PRESET_KEY,
   STYLE_PRESETS,
@@ -53,45 +54,52 @@ export function StylePresetSection() {
       title="Look & Voice Style"
       hint="Ek tap me Vani ki apni awaaz (rate/pitch/language), theme, orb, mood aur reply tone — sab clean-room Vani presets hain."
     >
-      <div className="grid gap-2" data-testid="style-presets">
+      <div className="style-presets" data-testid="style-presets" role="list">
         {STYLE_PRESETS.map((preset) => {
           const isActive = preset.id === active;
+          const orb = getTheme(preset.theme).orb;
+          const thumb = `radial-gradient(circle at 34% 28%, #ffffff 0%, ${orb[2]} 22%, ${orb[0]} 58%, ${orb[1]} 100%)`;
           return (
             <div
               key={preset.id}
-              className="card card-tight flex items-start gap-2.5"
+              role="listitem"
+              className="style-preset-card card card-tight"
               data-preset={preset.id}
               data-active={isActive ? 'true' : 'false'}
-              style={isActive ? { borderColor: 'var(--accent)', background: 'linear-gradient(150deg, var(--accent-soft), transparent 80%)' } : undefined}
             >
               <button
                 type="button"
-                className="min-w-0 flex-1 text-left"
+                className="style-preset-apply"
                 aria-pressed={isActive}
                 aria-label={`${preset.name} preset lagao`}
                 onClick={() => apply(preset.id, preset.name)}
               >
-                <div className="flex items-center gap-1.5 font-bold text-[0.92rem]">
-                  {isActive && <Check size={14} style={{ color: 'var(--accent)' }} />}
-                  {preset.name}
-                </div>
-                <div className="tiny muted mt-0.5">{preset.blurb}</div>
-                <div className="tiny mt-1.5 flex gap-1.5 flex-wrap">
-                  <span className="pill">{`${preset.ttsRate.toFixed(2)}x · pitch ${preset.pitch.toFixed(2)}`}</span>
+                <span className="style-preset-thumb" style={{ background: thumb }}>
+                  <i style={{ background: preset.orbTint ?? orb[0] }} />
+                </span>
+                <span className="style-preset-name">
+                  {isActive && <Check size={13} style={{ color: 'var(--accent)', flex: 'none' }} />}
+                  <span className="truncate">{preset.name}</span>
+                </span>
+                <span className="tiny muted style-preset-blurb">{preset.blurb}</span>
+                <span className="style-preset-tags">
                   <span className="pill">{preset.theme}</span>
                   <span className="pill">{preset.orbStyle}</span>
                   <span className="pill">{preset.mood}</span>
                   {preset.avatar3d && <span className="pill">3D avatar</span>}
-                </div>
+                </span>
               </button>
-              <button
-                type="button"
-                className="btn btn-sm shrink-0"
-                aria-label={`${preset.name} awaaz suno`}
-                onClick={() => preview(preset.id)}
-              >
-                <Volume2 size={14} />
-              </button>
+              <div className="style-preset-foot">
+                <span className="tiny font-mono">{preset.ttsRate.toFixed(2)}x · {preset.pitch.toFixed(2)}</span>
+                <button
+                  type="button"
+                  className="btn btn-sm shrink-0"
+                  aria-label={`${preset.name} awaaz suno`}
+                  onClick={() => preview(preset.id)}
+                >
+                  <Volume2 size={14} />
+                </button>
+              </div>
             </div>
           );
         })}

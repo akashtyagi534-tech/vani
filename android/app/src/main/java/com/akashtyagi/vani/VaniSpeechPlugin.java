@@ -3,6 +3,7 @@ package com.akashtyagi.vani;
 import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -10,6 +11,7 @@ import android.os.Looper;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -257,9 +259,30 @@ public class VaniSpeechPlugin extends Plugin {
         call.resolve(res);
     }
 
+    private boolean hasMicPermission() {
+        Context ctx = getContext();
+        if (ctx != null && ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED) {
+            return true;
+        }
+        return getPermissionState("microphone") == PermissionState.GRANTED;
+    }
+
+    @PluginMethod
+    @Override
+    public void checkPermissions(PluginCall call) {
+        if (hasMicPermission()) {
+            JSObject res = new JSObject();
+            res.put("microphone", "granted");
+            call.resolve(res);
+            return;
+        }
+        super.checkPermissions(call);
+    }
+
     @PluginMethod
     public void start(PluginCall call) {
-        if (getPermissionState("microphone") != PermissionState.GRANTED) {
+        if (!hasMicPermission()) {
             call.reject("Microphone permission granted nahi hai", "permission_denied");
             return;
         }
@@ -296,10 +319,17 @@ public class VaniSpeechPlugin extends Plugin {
             final int session = ++sessionSeq;
             boolean useOnDevice = preferOffline && onDeviceAvailable(ctx);
             try {
-                SpeechRecognizer rec;
+                SpeechRecognizer rec = null;
                 if (useOnDevice) {
-                    rec = SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx);
-                } else {
+                    try {
+                        rec = SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx);
+                    } catch (Exception ignored) {
+                        useOnDevice = false;
+                        rec = null;
+                    }
+                }
+                if (rec == null) {
+                    useOnDevice = false;
                     rec = SpeechRecognizer.createSpeechRecognizer(ctx);
                 }
                 if (rec == null) {

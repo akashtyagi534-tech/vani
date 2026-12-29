@@ -14,6 +14,17 @@ import {
 import { Section, TopBar } from '../ui/kit';
 import { vaniCore } from '../lib/core';
 import {
+  MAYA_VOICE_PRESETS,
+  VOICE_GUIDE_CLIPS,
+  getVoiceGuideUrl,
+  loadSelectedMayaVoiceId,
+  playMayaAudioUrl,
+  saveSelectedMayaVoiceId,
+  stopMayaAudioPreview,
+  type MayaPersonaGroup,
+  type VoiceGuideLang,
+} from '../lib/voice/mayaVoices';
+import {
   MAX_SCRIPT_CHARS,
   VOICE_LAB_MODEL_LIST,
   addVoiceReference,
@@ -52,6 +63,9 @@ export function VoiceLabScreen() {
   const [errorText, setErrorText] = useState('');
   const [audioUrl, setAudioUrl] = useState('');
   const [downloadName, setDownloadName] = useState('voice-lab.wav');
+  const [mayaGroup, setMayaGroup] = useState<MayaPersonaGroup>('maya');
+  const [selectedMayaVoice, setSelectedMayaVoice] = useState<string>(() => loadSelectedMayaVoiceId());
+  const [guideLang, setGuideLang] = useState<VoiceGuideLang>('hi');
 
   const abortRef = useRef<AbortController | null>(null);
   const audioUrlRef = useRef<string>('');
@@ -59,6 +73,7 @@ export function VoiceLabScreen() {
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      stopMayaAudioPreview();
       void vaniCore.voice.release();
       if (audioUrlRef.current && typeof URL.revokeObjectURL === 'function') {
         URL.revokeObjectURL(audioUrlRef.current);
@@ -172,6 +187,74 @@ export function VoiceLabScreen() {
           <strong>Voice Cloning Lab ≠ Wake-Word Detection.</strong> Voice Lab generates TTS/cloned speech via an optional host PC bridge (or Vani Piper/System TTS fallback). Wake-word detection stays isolated in Hey Vani Studio.
         </span>
       </div>
+
+      <Section title="0. Maya Extracted Voice Pack (43 Previews + 39 Guides)" hint="2.3 MB · CC-BY-4.0 / supplied pack">
+        <div className="card grid gap-2.5">
+          <div className="tiny muted">
+            Active preset: <strong className="font-mono">{selectedMayaVoice}</strong> — previews play the real extracted `.ogg` clips from your supplied Maya v5.2.83 archive and apply matching pitch/rate prosody to Vani speech.
+          </div>
+          <div className="flex gap-1.5 flex-wrap">
+            {([
+              { id: 'maya', label: 'Maya (13)' },
+              { id: 'friday', label: 'Friday (13)' },
+              { id: 'venom', label: 'Venom (17)' },
+            ] as const).map((g) => (
+              <button key={g.id} type="button" className="chip" data-active={mayaGroup === g.id} onClick={() => setMayaGroup(g.id)}>
+                {g.label}
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-1.5 max-h-[210px] overflow-y-auto pr-1">
+            {MAYA_VOICE_PRESETS.filter((v) => v.group === mayaGroup).map((v) => (
+              <div key={v.id} className="flex items-center gap-1">
+                <button
+                  type="button"
+                  className="chip flex-1 justify-start truncate tiny"
+                  data-active={selectedMayaVoice === v.id}
+                  onClick={() => {
+                    saveSelectedMayaVoiceId(v.id);
+                    setSelectedMayaVoice(v.id);
+                    setNotice(`Selected ${v.label} (pitch=${v.pitch}, rate=${v.rate}).`);
+                  }}
+                >
+                  {v.voiceName}
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn shrink-0"
+                  style={{ width: 28, height: 28 }}
+                  aria-label={`Preview ${v.label}`}
+                  onClick={() => void playMayaAudioUrl(v.url)}
+                >
+                  <Volume2 size={13} />
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-[var(--border)]">
+            <span className="tiny font-semibold">Voice Guidance Clips:</span>
+            <div className="flex gap-1">
+              {(['hi', 'en', 'bn'] as const).map((lg) => (
+                <button key={lg} type="button" className="chip tiny" data-active={guideLang === lg} onClick={() => setGuideLang(lg)}>
+                  {lg.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex gap-1.5 flex-wrap">
+            {VOICE_GUIDE_CLIPS.map((clip) => (
+              <button
+                key={clip}
+                type="button"
+                className="chip tiny"
+                onClick={() => void playMayaAudioUrl(getVoiceGuideUrl(guideLang, clip))}
+              >
+                {clip}
+              </button>
+            ))}
+          </div>
+        </div>
+      </Section>
 
       <Section title="Android Hardware Reality" hint="No fake on-device claims">
         <div className="card grid gap-2 tiny">

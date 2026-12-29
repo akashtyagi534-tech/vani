@@ -18,9 +18,12 @@ export type ModelOption = { id: string; label: string; note?: string };
  * Curated starting models per provider. Users are never locked to this list — a custom
  * model ID can be typed in Brain & Providers or the Chat model picker.
  */
+export const PINNED_GEMINI_MODEL = 'gemini-2.5-flash';
+export const GEMINI_FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'] as const;
+
 export const MODEL_CATALOG: Record<ProviderId, ModelOption[]> = {
   gemini: [
-    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', note: 'Fast · free tier' },
+    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Pinned)', note: 'Default · Fast · Free tier' },
     { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', note: 'Lightest · fastest' },
     { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', note: 'Smartest · slower' },
     { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash', note: 'Stable fallback' },
