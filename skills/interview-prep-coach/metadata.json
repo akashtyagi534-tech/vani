@@ -1,0 +1,22 @@
+{
+  "name": "interview-prep-coach",
+  "title": "Interview Prep Coach",
+  "description": "Mock interviews, STAR answers, role-specific questions aur honest feedback session chalao.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "study",
+  "permissions": [
+    "study"
+  ],
+  "risk": "safe",
+  "requiresConfirmation": false,
+  "aliases": [
+    "interview_prep_coach"
+  ],
+  "linkedTools": [],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "933bbcfc4c4eb4c0da1d3198ccb02f88cb967cc74f919b640274047f10025aa9",
+  "fileSha256": "934bfe2731cadb81049895ca00c1ce17fca109704c31c6ea0037a20373e507e2"
+}

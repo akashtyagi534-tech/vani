@@ -28,6 +28,7 @@ export const PAGES: PageMeta[] = [
   // Vani
   { id: 'personal', title: 'Personal', sub: 'Naam, mood aur Vani kaise baat kare', icon: User, group: 'vani', custom: true, keywords: 'name mood nickname greeting' },
   { id: 'persona', title: 'Persona', sub: '8 orb styles, dance mode, mood & voice preview', icon: Sparkles, group: 'vani', custom: true, keywords: 'persona dance orb avatar voice style mood' },
+  { id: 'ultra', title: 'Ultra Features', sub: 'YAMNet, Live Wallpaper, NFC HCE, Termux IPC & Self-Upgrade', icon: Zap, group: 'vani', custom: true, keywords: 'ultra yamnet laughter wallpaper nfc hce termux biometric self upgrade bluetooth audio route' },
   { id: 'messages', title: 'Messages & Auto-Reply', sub: 'WhatsApp, Telegram & imo opt-in settings', icon: MessageSquare, group: 'phone', custom: true, keywords: 'messages whatsapp telegram imo auto reply draft' },
   { id: 'brain', title: 'Brain & Providers', sub: 'BYOK keys + models: Gemini, Groq, OpenRouter', icon: BrainCircuit, group: 'vani', custom: true, keywords: 'api key gemini groq openrouter model temperature byok provider' },
   { id: 'voice', title: 'Voice Engine', sub: 'STT, native TTS, language, mic test, wake word', icon: Volume2, group: 'vani', custom: true, keywords: 'tts stt speech recognition voice language bengali hindi native wake word continuous barge echo bluetooth mic offline on-device rate pitch' },

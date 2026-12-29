@@ -1,0 +1,23 @@
+{
+  "name": "file-organizer",
+  "title": "Local Files & Notes Organizer",
+  "description": "Notes structure karne, clean naming convention dene aur important docs RAG me index karne ka tarika.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "productivity",
+  "permissions": [
+    "rag"
+  ],
+  "risk": "safe",
+  "requiresConfirmation": false,
+  "aliases": [],
+  "linkedTools": [
+    "rag_search",
+    "rag_add_note"
+  ],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "efa690937972831d21c83b5c86237153281e6ec10b886699c34fdc0bc905558a",
+  "fileSha256": "ceff45bdada8361479b506e5de4259b1b8723d9d660dd4fd2fbdb14a6239862b"
+}

@@ -1,0 +1,21 @@
+{
+  "name": "security-checkup",
+  "title": "Privacy & Security Checkup",
+  "description": "Vani keys, backups, permissions, plugin access aur scam-link hygiene ka audit checklist.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "security",
+  "permissions": [],
+  "risk": "confirm",
+  "requiresConfirmation": true,
+  "aliases": [],
+  "linkedTools": [
+    "device_status",
+    "open_device_setting"
+  ],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "6438caf0f1c50f9518b418fd80aa4824c56d32e05ca495eba90e59ef573aa826",
+  "fileSha256": "e4d3e2f633f7b8eca3e5334e018737a477a5b2f893710e2b9b2f4f3a32cf002e"
+}

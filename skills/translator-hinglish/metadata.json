@@ -1,0 +1,18 @@
+{
+  "name": "translator-hinglish",
+  "title": "Hindi / Hinglish / English Translator",
+  "description": "Hindi (Devanagari), Hinglish aur English ke beech natural tone-matched translation.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "productivity",
+  "permissions": [],
+  "risk": "safe",
+  "requiresConfirmation": false,
+  "aliases": [],
+  "linkedTools": [],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "2b6c74d7c7ba1ea6dad403b5d4ddd1d49cab1165ee1a212633431bea283ad6c9",
+  "fileSha256": "44126b0893248bd646fefb2e6ae20a2fdcde0e9ed5bd27dee75658a9ec94db7b"
+}

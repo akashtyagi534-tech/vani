@@ -198,6 +198,17 @@ export interface VaniAutomationPlugin {
   composeEmail(options: { to: string; subject?: string; body?: string }): Promise<{ ok: boolean }>;
   openDeviceSetting(options: { target: string }): Promise<{ opened: string }>;
   findMyPhone(options?: { stop?: boolean }): Promise<{ ringing: boolean }>;
+  getHardwareCapabilities(): Promise<{
+    nfcSupported: boolean;
+    nfcEnabled: boolean;
+    hceSupported: boolean;
+    nfcCardEnabled: boolean;
+    nfcCardPayload: string;
+    liveWallpaperSupported: boolean;
+    termuxInstalled: boolean;
+  }>;
+  openLiveWallpaperPicker(): Promise<{ ok: boolean }>;
+  setNfcCardPayload(options: { enabled: boolean; text: string }): Promise<{ enabled: boolean; text: string }>;
 }
 
 export type NativeModelProgressEvent = {
@@ -250,6 +261,20 @@ export type NativeAudioBargeInEvent = {
   vadNeural: boolean;
 };
 
+export type NativeAudioLaughterEvent = {
+  score: number;
+};
+
+export interface VaniTermuxPlugin {
+  getStatus(): Promise<{ installed: boolean; permissionGranted: boolean }>;
+  runCommand(options: { command: string; confirmed: boolean }): Promise<{ dispatched: boolean; command: string }>;
+}
+
+export interface VaniBiometricPlugin {
+  isAvailable(): Promise<{ available: boolean; deviceSecure: boolean; sdkSupported: boolean }>;
+  authenticate(options?: { title?: string; subtitle?: string }): Promise<{ authenticated: boolean }>;
+}
+
 export type NativeAudioEngineStatus = {
   streaming: boolean;
   bundledModelsReady?: boolean;
@@ -274,6 +299,11 @@ export type NativeAudioEngineStatus = {
   avgLatencyMs: number;
   lastError: string;
   foregroundActive: boolean;
+  yamnetLoaded?: boolean;
+  yamnetInstalled?: boolean;
+  yamnetShapes?: string;
+  laughterScore?: number;
+  audioRoute?: string;
 };
 
 export type NativeDiagnosticsResult = {
@@ -293,6 +323,14 @@ export type NativeDiagnosticsResult = {
     shapes: string;
     error: string;
   };
+  yamnet?: {
+    ok: boolean;
+    laughterScore: number;
+    latencyMs: number;
+    shapes: string;
+    error: string;
+  };
+  audioRoute?: string;
   wakeLoaded: boolean;
   wakeStatus: string;
 };
@@ -305,12 +343,16 @@ export interface VaniAudioEnginePlugin {
     dtlnLoaded: boolean;
     dtlnShapes: string;
     dtlnError: string;
+    yamnetLoaded?: boolean;
+    yamnetShapes?: string;
+    yamnetError?: string;
     wakeLoaded: boolean;
     wakeStatus: string;
   }>;
   getStatus(): Promise<NativeAudioEngineStatus>;
+  getAudioRoute(): Promise<{ route: string }>;
   runDiagnostics(): Promise<NativeDiagnosticsResult>;
-  start(options?: { useDtln?: boolean; useVad?: boolean; vadThreshold?: number; bargeInMonitor?: boolean }): Promise<{
+  start(options?: { useDtln?: boolean; useVad?: boolean; useLaughterDetect?: boolean; vadThreshold?: number; bargeInMonitor?: boolean }): Promise<{
     streaming: boolean;
     vadLoaded: boolean;
     dtlnLoaded: boolean;
@@ -326,6 +368,10 @@ export interface VaniAudioEnginePlugin {
     eventName: 'bargeIn',
     listenerFunc: (event: NativeAudioBargeInEvent) => void,
   ): Promise<{ remove: () => Promise<void> }>;
+  addListener(
+    eventName: 'laughter',
+    listenerFunc: (event: NativeAudioLaughterEvent) => void,
+  ): Promise<{ remove: () => Promise<void> }>;
 }
 
 export const VaniHttp = registerPlugin<VaniHttpPlugin>('VaniHttp');
@@ -336,6 +382,8 @@ export const VaniTools = registerPlugin<VaniToolsPlugin>('VaniTools');
 export const VaniAutomation = registerPlugin<VaniAutomationPlugin>('VaniAutomation');
 export const VaniModels = registerPlugin<VaniModelsPlugin>('VaniModels');
 export const VaniAudioEngine = registerPlugin<VaniAudioEnginePlugin>('VaniAudioEngine');
+export const VaniTermux = registerPlugin<VaniTermuxPlugin>('VaniTermux');
+export const VaniBiometric = registerPlugin<VaniBiometricPlugin>('VaniBiometric');
 
 export function isNativeAndroid(): boolean {
   try {

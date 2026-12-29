@@ -1,0 +1,430 @@
+{
+  "schemaVersion": 2,
+  "owner": "akashtyagi534-tech",
+  "license": "MIT",
+  "generatedAt": "2026-12-29",
+  "independent": true,
+  "note": "Clean-room local Skills Library owned by the Vani project. Zero runtime dependency on HunterisLive-1.",
+  "count": 22,
+  "skills": [
+    {
+      "name": "daily-briefing",
+      "title": "Daily Briefing (Subah ka Update)",
+      "description": "Jab user good morning ya din ka update maange to time, weather, battery aur reminders ek saath sunao.",
+      "version": "1.0.0",
+      "category": "daily",
+      "permissions": [
+        "device_status",
+        "weather",
+        "reminders"
+      ],
+      "aliases": [],
+      "linkedTools": [
+        "get_time",
+        "device_status",
+        "get_weather",
+        "list_reminders"
+      ],
+      "requiresConfirmation": false,
+      "skillPath": "skills/daily-briefing/SKILL.md",
+      "metadataPath": "skills/daily-briefing/metadata.json",
+      "sha256": "f97279e7431372a02b953202d865419fedaa4d8873615f9a98055ce69c938dc5"
+    },
+    {
+      "name": "whatsapp-assistant",
+      "title": "WhatsApp Assistant",
+      "description": "WhatsApp messages draft karne, sahi tone chunne aur send karne se pehle confirmation lene ka safe flow.",
+      "version": "1.0.0",
+      "category": "communication",
+      "permissions": [
+        "open_app"
+      ],
+      "aliases": [
+        "whatsapp-pro",
+        "whatsapp"
+      ],
+      "linkedTools": [
+        "compose_whatsapp",
+        "open_app"
+      ],
+      "requiresConfirmation": true,
+      "skillPath": "skills/whatsapp-assistant/SKILL.md",
+      "metadataPath": "skills/whatsapp-assistant/metadata.json",
+      "sha256": "b258c48f97bfd2db242461ae1888321d8e869d886cc5f5b41291ae55402a57b4"
+    },
+    {
+      "name": "call-secretary",
+      "title": "Call Secretary",
+      "description": "Call scripts, follow-up reminders aur busy-mode reply drafts banane ka clean etiquette playbook.",
+      "version": "1.0.0",
+      "category": "communication",
+      "permissions": [
+        "reminders",
+        "open_app"
+      ],
+      "aliases": [],
+      "linkedTools": [
+        "dial_phone",
+        "compose_sms",
+        "read_notifications"
+      ],
+      "requiresConfirmation": true,
+      "skillPath": "skills/call-secretary/SKILL.md",
+      "metadataPath": "skills/call-secretary/metadata.json",
+      "sha256": "a5437f96aaf1e38e998e03fb646f71bf0b591386f176433d8b163d64409af76d"
+    },
+    {
+      "name": "photo-share",
+      "title": "Photo Share Workflow",
+      "description": "Photo click/select, caption likhne, size tips aur sharing app open karne ka clean guide.",
+      "version": "1.0.0",
+      "category": "media",
+      "permissions": [
+        "open_app"
+      ],
+      "aliases": [],
+      "linkedTools": [
+        "share_text",
+        "open_app"
+      ],
+      "requiresConfirmation": true,
+      "skillPath": "skills/photo-share/SKILL.md",
+      "metadataPath": "skills/photo-share/metadata.json",
+      "sha256": "2789e9de53582b217e88cd6ff9c40f77d0c403fd5002f7f6e92f5ff83851c53f"
+    },
+    {
+      "name": "music-dj",
+      "title": "Music DJ",
+      "description": "Gaana play/pause/skip karne, volume balance karne aur mood ke hisaab se playlist suggest karne ka flow.",
+      "version": "1.0.0",
+      "category": "media",
+      "permissions": [
+        "media",
+        "volume",
+        "open_app"
+      ],
+      "aliases": [],
+      "linkedTools": [
+        "media_control",
+        "set_volume",
+        "open_app"
+      ],
+      "requiresConfirmation": false,
+      "skillPath": "skills/music-dj/SKILL.md",
+      "metadataPath": "skills/music-dj/metadata.json",
+      "sha256": "f9ceeb1e7ee527927a3dd55b4a5f674bffdcf62bae7566d19bf35911b8d2af77"
+    },
+    {
+      "name": "phone-care",
+      "title": "Phone Care",
+      "description": "Battery drain, phone heat, slow performance aur storage cleanup checkup ke real actionable steps.",
+      "version": "1.0.0",
+      "category": "device",
+      "permissions": [
+        "device_status",
+        "volume",
+        "ringer"
+      ],
+      "aliases": [],
+      "linkedTools": [
+        "device_status",
+        "open_device_setting",
+        "set_volume"
+      ],
+      "requiresConfirmation": true,
+      "skillPath": "skills/phone-care/SKILL.md",
+      "metadataPath": "skills/phone-care/metadata.json",
+      "sha256": "861d69bec632fd8308e6f0b3df62b402e100ff84b2129e2f3a453e290197d39c"
+    },
+    {
+      "name": "study-focus",
+      "title": "Study Focus Coach",
+      "description": "Pomodoro study timer, silent mode, distraction checklist, flashcards aur session recap flow.",
+      "version": "1.0.0",
+      "category": "study",
+      "permissions": [
+        "ringer",
+        "reminders",
+        "study"
+      ],
+      "aliases": [],
+      "linkedTools": [
+        "add_flashcard",
+        "set_timer",
+        "set_ringer"
+      ],
+      "requiresConfirmation": false,
+      "skillPath": "skills/study-focus/SKILL.md",
+      "metadataPath": "skills/study-focus/metadata.json",
+      "sha256": "4eefdd4e4535dfd49bee01fd0d4037cf4bc33dfb9288a31638b0b0c9b52165a2"
+    },
+    {
+      "name": "image-gen-guide",
+      "title": "Image Prompt Studio",
+      "description": "AI image generators ke liye crisp, detailed, style-tuned prompts aur aspect-ratio guidance banao.",
+      "version": "1.0.0",
+      "category": "media",
+      "permissions": [
+        "open_app"
+      ],
+      "aliases": [
+        "chatgpt-image-gen",
+        "image-gen"
+      ],
+      "linkedTools": [
+        "run_macro"
+      ],
+      "requiresConfirmation": false,
+      "skillPath": "skills/image-gen-guide/SKILL.md",
+      "metadataPath": "skills/image-gen-guide/metadata.json",
+      "sha256": "8b87398ab265ee458c5401215cff3c862ab3c80211e7d2e357bcaf3d9cf00eed"
+    },
+    {
+      "name": "currency-converter",
+      "title": "Currency Converter Guide",
+      "description": "Currency conversion query ko live rate check ya transparent manual formula ke saath solve karo.",
+      "version": "1.0.0",
+      "category": "productivity",
+      "permissions": [
+        "network"
+      ],
+      "aliases": [
+        "currency_converter"
+      ],
+      "linkedTools": [
+        "convert_currency"
+      ],
+      "requiresConfirmation": false,
+      "skillPath": "skills/currency-converter/SKILL.md",
+      "metadataPath": "skills/currency-converter/metadata.json",
+      "sha256": "820ff044782a5c836c15006a5b05b52ba4666eddf68eec7174f70f569f77bb58"
+    },
+    {
+      "name": "email-writing-pro",
+      "title": "Email Writing Pro",
+      "description": "Clear subject line, crisp body aur polite sign-off ke saath professional emails likho.",
+      "version": "1.0.0",
+      "category": "productivity",
+      "permissions": [],
+      "aliases": [
+        "email_writing_pro"
+      ],
+      "linkedTools": [],
+      "requiresConfirmation": false,
+      "skillPath": "skills/email-writing-pro/SKILL.md",
+      "metadataPath": "skills/email-writing-pro/metadata.json",
+      "sha256": "0aea866dc877e5e2348ec597c6e0892181233fe3e21107fda27479c230997db1"
+    },
+    {
+      "name": "data-dashboard",
+      "title": "Data & CSV Summary",
+      "description": "CSV/table data ko summary metrics, trends, outliers aur clean action points me badlo.",
+      "version": "1.0.0",
+      "category": "productivity",
+      "permissions": [],
+      "aliases": [
+        "excel-dashboard",
+        "excel-live-edit"
+      ],
+      "linkedTools": [],
+      "requiresConfirmation": false,
+      "skillPath": "skills/data-dashboard/SKILL.md",
+      "metadataPath": "skills/data-dashboard/metadata.json",
+      "sha256": "e7f967ef6fc0c6c8e3b7b11752e36df10c765c11d05367389f004bd945436f0d"
+    },
+    {
+      "name": "speed-check",
+      "title": "Internet Diagnostics",
+      "description": "Slow internet, buffering ya high ping ko troubleshoot karne ka practical checklist.",
+      "version": "1.0.0",
+      "category": "device",
+      "permissions": [
+        "device_status"
+      ],
+      "aliases": [
+        "internet-speed-check"
+      ],
+      "linkedTools": [],
+      "requiresConfirmation": false,
+      "skillPath": "skills/speed-check/SKILL.md",
+      "metadataPath": "skills/speed-check/metadata.json",
+      "sha256": "29684fb33bb2fbe1c74128a4d5b7c9abc76840dca5ed0d5a1d9d00a6ff41f0ad"
+    },
+    {
+      "name": "interview-prep-coach",
+      "title": "Interview Prep Coach",
+      "description": "Mock interviews, STAR answers, role-specific questions aur honest feedback session chalao.",
+      "version": "1.0.0",
+      "category": "study",
+      "permissions": [
+        "study"
+      ],
+      "aliases": [
+        "interview_prep_coach"
+      ],
+      "linkedTools": [],
+      "requiresConfirmation": false,
+      "skillPath": "skills/interview-prep-coach/SKILL.md",
+      "metadataPath": "skills/interview-prep-coach/metadata.json",
+      "sha256": "934bfe2731cadb81049895ca00c1ce17fca109704c31c6ea0037a20373e507e2"
+    },
+    {
+      "name": "password-generator",
+      "title": "Strong Password Coach",
+      "description": "Cryptographically random passwords/passphrases banao aur safe storage hygiene samjhao.",
+      "version": "1.0.0",
+      "category": "security",
+      "permissions": [],
+      "aliases": [
+        "password_generator"
+      ],
+      "linkedTools": [
+        "generate_password"
+      ],
+      "requiresConfirmation": false,
+      "skillPath": "skills/password-generator/SKILL.md",
+      "metadataPath": "skills/password-generator/metadata.json",
+      "sha256": "79c531653872eb755c7ea6ec6f21134c6f8d14f98302a4f0768ab8811b279ae0"
+    },
+    {
+      "name": "pdf-summary-maker",
+      "title": "Document & PDF Digest",
+      "description": "Lambe notes, articles ya RAG documents ko executive summary, glossary aur quiz me tod do.",
+      "version": "1.0.0",
+      "category": "productivity",
+      "permissions": [
+        "rag"
+      ],
+      "aliases": [
+        "pdf-maker"
+      ],
+      "linkedTools": [],
+      "requiresConfirmation": false,
+      "skillPath": "skills/pdf-summary-maker/SKILL.md",
+      "metadataPath": "skills/pdf-summary-maker/metadata.json",
+      "sha256": "27a370109c1627b5bd1b97a499ad9031e74acbbc18f2c333d1bd68d30135d39e"
+    },
+    {
+      "name": "research-planner",
+      "title": "Research Planner",
+      "description": "Complex topics ke liye research plan, source evaluation checklist aur structured outline banao.",
+      "version": "1.0.0",
+      "category": "study",
+      "permissions": [
+        "rag"
+      ],
+      "aliases": [
+        "research_planner"
+      ],
+      "linkedTools": [],
+      "requiresConfirmation": false,
+      "skillPath": "skills/research-planner/SKILL.md",
+      "metadataPath": "skills/research-planner/metadata.json",
+      "sha256": "33de912a81168aea34a83780546e9cc37f453c88fe1283146d6effd007c2dad0"
+    },
+    {
+      "name": "system-health-report",
+      "title": "Vani System Health Report",
+      "description": "Battery, connectivity, active tools, skills, plugins, RAG count aur security flags ka full audit report.",
+      "version": "1.0.0",
+      "category": "device",
+      "permissions": [
+        "device_status"
+      ],
+      "aliases": [
+        "system_health_report"
+      ],
+      "linkedTools": [
+        "device_status"
+      ],
+      "requiresConfirmation": false,
+      "skillPath": "skills/system-health-report/SKILL.md",
+      "metadataPath": "skills/system-health-report/metadata.json",
+      "sha256": "27f51c1fad20d2453e54126c4183eb058538233dfb242bcde5ad26d8378ae9b2"
+    },
+    {
+      "name": "video-story-studio",
+      "title": "Video & Reel Story Studio",
+      "description": "YouTube/Reels scripts ke liye hook, scene breakdown, voiceover pacing aur CTA ready karo.",
+      "version": "1.0.0",
+      "category": "media",
+      "permissions": [],
+      "aliases": [
+        "video_story_studio"
+      ],
+      "linkedTools": [],
+      "requiresConfirmation": false,
+      "skillPath": "skills/video-story-studio/SKILL.md",
+      "metadataPath": "skills/video-story-studio/metadata.json",
+      "sha256": "4c2794361b47b9a02f9b416fdef0b4f56988399ef569d1a6e18051d24887ddb8"
+    },
+    {
+      "name": "camera-ocr-helper",
+      "title": "Camera & OCR Helper",
+      "description": "Photo, board notes ya printed bill se text nikaalne, clean karne aur RAG me save karne ka flow.",
+      "version": "1.0.0",
+      "category": "device",
+      "permissions": [
+        "rag"
+      ],
+      "aliases": [],
+      "linkedTools": [
+        "rag_add_note"
+      ],
+      "requiresConfirmation": false,
+      "skillPath": "skills/camera-ocr-helper/SKILL.md",
+      "metadataPath": "skills/camera-ocr-helper/metadata.json",
+      "sha256": "015e36227d476f3e042de351daa77d7110b2dbcabe6d879511ac54a8f849df47"
+    },
+    {
+      "name": "translator-hinglish",
+      "title": "Hindi / Hinglish / English Translator",
+      "description": "Hindi (Devanagari), Hinglish aur English ke beech natural tone-matched translation.",
+      "version": "1.0.0",
+      "category": "productivity",
+      "permissions": [],
+      "aliases": [],
+      "linkedTools": [],
+      "requiresConfirmation": false,
+      "skillPath": "skills/translator-hinglish/SKILL.md",
+      "metadataPath": "skills/translator-hinglish/metadata.json",
+      "sha256": "44126b0893248bd646fefb2e6ae20a2fdcde0e9ed5bd27dee75658a9ec94db7b"
+    },
+    {
+      "name": "file-organizer",
+      "title": "Local Files & Notes Organizer",
+      "description": "Notes structure karne, clean naming convention dene aur important docs RAG me index karne ka tarika.",
+      "version": "1.0.0",
+      "category": "productivity",
+      "permissions": [
+        "rag"
+      ],
+      "aliases": [],
+      "linkedTools": [
+        "rag_search",
+        "rag_add_note"
+      ],
+      "requiresConfirmation": false,
+      "skillPath": "skills/file-organizer/SKILL.md",
+      "metadataPath": "skills/file-organizer/metadata.json",
+      "sha256": "ceff45bdada8361479b506e5de4259b1b8723d9d660dd4fd2fbdb14a6239862b"
+    },
+    {
+      "name": "security-checkup",
+      "title": "Privacy & Security Checkup",
+      "description": "Vani keys, backups, permissions, plugin access aur scam-link hygiene ka audit checklist.",
+      "version": "1.0.0",
+      "category": "security",
+      "permissions": [],
+      "aliases": [],
+      "linkedTools": [
+        "device_status",
+        "open_device_setting"
+      ],
+      "requiresConfirmation": true,
+      "skillPath": "skills/security-checkup/SKILL.md",
+      "metadataPath": "skills/security-checkup/metadata.json",
+      "sha256": "e4d3e2f633f7b8eca3e5334e018737a477a5b2f893710e2b9b2f4f3a32cf002e"
+    }
+  ]
+}

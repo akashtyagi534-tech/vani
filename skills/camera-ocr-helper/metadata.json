@@ -1,0 +1,22 @@
+{
+  "name": "camera-ocr-helper",
+  "title": "Camera & OCR Helper",
+  "description": "Photo, board notes ya printed bill se text nikaalne, clean karne aur RAG me save karne ka flow.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "device",
+  "permissions": [
+    "rag"
+  ],
+  "risk": "safe",
+  "requiresConfirmation": false,
+  "aliases": [],
+  "linkedTools": [
+    "rag_add_note"
+  ],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "4e7990bddf8a1acaf6732de8af888c88ceec42ea4385d73584c78603f9b7641a",
+  "fileSha256": "015e36227d476f3e042de351daa77d7110b2dbcabe6d879511ac54a8f849df47"
+}

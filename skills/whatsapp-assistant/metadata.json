@@ -1,0 +1,26 @@
+{
+  "name": "whatsapp-assistant",
+  "title": "WhatsApp Assistant",
+  "description": "WhatsApp messages draft karne, sahi tone chunne aur send karne se pehle confirmation lene ka safe flow.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "communication",
+  "permissions": [
+    "open_app"
+  ],
+  "risk": "confirm",
+  "requiresConfirmation": true,
+  "aliases": [
+    "whatsapp-pro",
+    "whatsapp"
+  ],
+  "linkedTools": [
+    "compose_whatsapp",
+    "open_app"
+  ],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "6f2979dec57fd741640497b940fea4d4cc1464af9770068a1815de018c04fb3e",
+  "fileSha256": "b258c48f97bfd2db242461ae1888321d8e869d886cc5f5b41291ae55402a57b4"
+}

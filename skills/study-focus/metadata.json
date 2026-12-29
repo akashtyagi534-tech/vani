@@ -1,0 +1,26 @@
+{
+  "name": "study-focus",
+  "title": "Study Focus Coach",
+  "description": "Pomodoro study timer, silent mode, distraction checklist, flashcards aur session recap flow.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "study",
+  "permissions": [
+    "ringer",
+    "reminders",
+    "study"
+  ],
+  "risk": "safe",
+  "requiresConfirmation": false,
+  "aliases": [],
+  "linkedTools": [
+    "add_flashcard",
+    "set_timer",
+    "set_ringer"
+  ],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "425f87b329833f93308f450bcab2e3190ec77af903a80f6c195b4b71eea5cc89",
+  "fileSha256": "4eefdd4e4535dfd49bee01fd0d4037cf4bc33dfb9288a31638b0b0c9b52165a2"
+}

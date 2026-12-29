@@ -1,0 +1,20 @@
+{
+  "name": "email-writing-pro",
+  "title": "Email Writing Pro",
+  "description": "Clear subject line, crisp body aur polite sign-off ke saath professional emails likho.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "productivity",
+  "permissions": [],
+  "risk": "safe",
+  "requiresConfirmation": false,
+  "aliases": [
+    "email_writing_pro"
+  ],
+  "linkedTools": [],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "ac2001f0e0d74b82de1f58a70e78007149a453db6097fca8a9cf0b48dbc34acb",
+  "fileSha256": "0aea866dc877e5e2348ec597c6e0892181233fe3e21107fda27479c230997db1"
+}

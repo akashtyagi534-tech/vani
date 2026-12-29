@@ -1,0 +1,319 @@
+import { useEffect, useState } from 'react';
+import {
+  Camera, Check, Cpu, Fingerprint, Image as ImageIcon, Layers, Nfc, Play, RefreshCw, ShieldAlert,
+  Smile, Square, Terminal, Volume2, X,
+} from 'lucide-react';
+import { useApp } from '../store/AppStore';
+import { SettingsPageShell } from './settings/Page';
+import { Section, Toggle } from '../ui/kit';
+import {
+  VaniAudioEngine, VaniAutomation, VaniBiometric, VaniTermux, isNativeAndroid,
+} from '../lib/native';
+import {
+  generateSelfUpgradeProposals, validateTermuxCommand, type DetailedUpgradeProposal,
+} from '../lib/selfUpgrade';
+import { clearPluginLogs, loadPluginLogs, type PluginExecutionLog } from '../lib/plugins/PluginLoader';
+import { defaultSkillExecutor } from '../lib/skills/SkillExecutor';
+import { EXTENDED_PROVIDERS } from '../lib/ai/customProviders';
+
+export function UltraFeaturesPage() {
+  const { data } = useApp();
+  const native = isNativeAndroid();
+
+  const [hw, setHw] = useState<{
+    nfcSupported: boolean;
+    nfcEnabled: boolean;
+    hceSupported: boolean;
+    nfcCardEnabled: boolean;
+    nfcCardPayload: string;
+    liveWallpaperSupported: boolean;
+    termuxInstalled: boolean;
+  } | null>(null);
+  const [audioRoute, setAudioRoute] = useState('unknown');
+  const [bioAvail, setBioAvail] = useState<boolean | null>(null);
+  const [termuxStatus, setTermuxStatus] = useState<{ installed: boolean; permissionGranted: boolean } | null>(null);
+  const [nfcOn, setNfcOn] = useState(false);
+  const [nfcText, setNfcText] = useState('');
+  const [laughOn, setLaughOn] = useState(false);
+  const [laughScore, setLaughScore] = useState<number | null>(null);
+  const [termuxCmd, setTermuxCmd] = useState('echo "Hello from Vani"');
+  const [termuxPreview, setTermuxPreview] = useState<string | null>(null);
+  const [skillTestQuery, setSkillTestQuery] = useState('Mujhe aaj ka daily briefing do');
+  const [skillTestOut, setSkillTestOut] = useState('');
+  const [pluginLogs, setPluginLogs] = useState<PluginExecutionLog[]>(() => loadPluginLogs());
+  const [proposals, setProposals] = useState<DetailedUpgradeProposal[]>(() =>
+    generateSelfUpgradeProposals({ wakeModelInstalled: false, speakerIdInstalled: false, nfcSupported: true }),
+  );
+  const [notice, setNotice] = useState('');
+
+  const refresh = async () => {
+    setPluginLogs(loadPluginLogs());
+    if (!native) return;
+    try {
+      const caps = await VaniAutomation.getHardwareCapabilities();
+      setHw(caps);
+      setNfcOn(caps.nfcCardEnabled);
+      setNfcText(caps.nfcCardPayload);
+      setProposals(generateSelfUpgradeProposals({
+        wakeModelInstalled: false,
+        speakerIdInstalled: false,
+        nfcSupported: caps.nfcSupported,
+      }));
+    } catch { /* ignore */ }
+    try { setAudioRoute((await VaniAudioEngine.getAudioRoute()).route); } catch { /* ignore */ }
+    try { setBioAvail((await VaniBiometric.isAvailable()).available); } catch { /* ignore */ }
+    try { setTermuxStatus(await VaniTermux.getStatus()); } catch { /* ignore */ }
+  };
+
+  useEffect(() => {
+    void refresh();
+    if (!native) return;
+    let handle: { remove: () => Promise<void> } | null = null;
+    void VaniAudioEngine.addListener('laughter', (ev) => setLaughScore(ev.score)).then((h) => { handle = h; }).catch(() => {});
+    return () => { void handle?.remove().catch(() => {}); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const toggleLaughter = async (on: boolean) => {
+    setLaughOn(on);
+    if (!native) {
+      setNotice('YAMNet laughter detection runs on Android with bundled Apache-2.0 yamnet.tflite.');
+      return;
+    }
+    try {
+      if (on) await VaniAudioEngine.start({ useDtln: false, useVad: true, useLaughterDetect: true });
+      else await VaniAudioEngine.stop();
+    } catch (err) {
+      setLaughOn(false);
+      setNotice(err instanceof Error ? err.message : 'YAMNet start failed.');
+    }
+  };
+
+  const openWallpaper = async () => {
+    if (!native) { setNotice('Live wallpaper picker opens on Android only.'); return; }
+    try { await VaniAutomation.openLiveWallpaperPicker(); }
+    catch (err) { setNotice(err instanceof Error ? err.message : 'Live wallpaper unavailable.'); }
+  };
+
+  const saveNfc = async (enabled: boolean, text: string) => {
+    setNfcOn(enabled);
+    if (!native) { setNotice('NFC HCE settings apply on Android phones with NFC hardware.'); return; }
+    try {
+      const res = await VaniAutomation.setNfcCardPayload({ enabled, text });
+      setNotice(res.enabled ? 'NFC HCE card enabled.' : 'NFC HCE card disabled.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'NFC update failed.');
+    }
+  };
+
+  const testBiometric = async () => {
+    if (!native) { setNotice('OS BiometricPrompt runs on Android 9+ devices.'); return; }
+    try {
+      const res = await VaniBiometric.authenticate({ title: 'Vani App Lock Test', subtitle: 'Verify device biometric or PIN' });
+      setNotice(res.authenticated ? '✓ Biometric verified.' : 'Verification cancelled.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Biometric failed.');
+    }
+  };
+
+  const previewTermux = () => {
+    const check = validateTermuxCommand(termuxCmd);
+    if (!check.allowed) {
+      setTermuxPreview(null);
+      setNotice(`Blocked: ${check.reason}`);
+      return;
+    }
+    setTermuxPreview(termuxCmd.trim());
+    setNotice('');
+  };
+
+  const confirmRunTermux = async () => {
+    if (!termuxPreview) return;
+    if (!native) {
+      setTermuxPreview(null);
+      setNotice('Termux IPC requires the Android APK with Termux + RUN_COMMAND permission.');
+      return;
+    }
+    try {
+      const res = await VaniTermux.runCommand({ command: termuxPreview, confirmed: true });
+      setNotice(res.dispatched ? `Dispatched to Termux: ${res.command}` : 'Dispatch failed.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Termux IPC failed.');
+    } finally {
+      setTermuxPreview(null);
+    }
+  };
+
+  const testSkillMatch = () => {
+    const plan = defaultSkillExecutor.matchAndPlan(skillTestQuery, data.installedSkills);
+    if (!plan) {
+      setSkillTestOut('Koi matching skill nahi mili — Settings → Skills Marketplace me check karo.');
+      return;
+    }
+    setSkillTestOut(
+      `Matched: ${plan.skill.name} (${plan.skill.title})\nRisk: ${plan.permission.risk} · Confirmation required: ${plan.permission.requiresConfirmation ? 'YES' : 'NO'}\nPermissions: ${plan.permission.requiredPermissions.join(', ') || 'none'}`,
+    );
+  };
+
+  const decideProposal = (id: string, status: 'approved' | 'rejected') => {
+    setProposals((list) => list.map((p) => (p.id === id ? { ...p, status } : p)));
+    setNotice(status === 'approved'
+      ? 'Proposal marked APPROVED for your next manual build (Vani never modifies source silently).'
+      : 'Proposal rejected.');
+  };
+
+  return (
+    <SettingsPageShell
+      title="Vani Ultra Features"
+      right={<button type="button" className="icon-btn" aria-label="Refresh" onClick={() => void refresh()}><RefreshCw size={17} /></button>}
+    >
+      {notice && <div className="card card-tight mb-3 text-[0.82rem]" style={{ borderColor: 'var(--accent)' }}>{notice}</div>}
+
+      <Section title="Audio Route & YAMNet Laughter Detection" hint="Apache-2.0 yamnet.tflite bundled offline">
+        <div className="card grid gap-2.5">
+          <div className="flex items-center justify-between gap-2 text-[0.86rem]">
+            <span className="flex items-center gap-2 font-semibold"><Volume2 size={15} className="accent" /> Active Output Route</span>
+            <span className="pill">{audioRoute}</span>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <div className="font-semibold text-[0.9rem] flex items-center gap-1.5"><Smile size={15} className="accent" /> Laughter Detection (opt-in)</div>
+              <div className="tiny">Runs only while explicitly turned ON (zero hidden recording).</div>
+            </div>
+            <Toggle on={laughOn} label="YAMNet laughter detection" onChange={(v) => void toggleLaughter(v)} />
+          </div>
+          {laughScore !== null && <div className="tiny font-mono">Latest laughter score: {(laughScore * 100).toFixed(1)}%</div>}
+          {laughOn && (
+            <button type="button" className="btn btn-sm" onClick={() => void toggleLaughter(false)}>
+              <Square size={12} /> Stop Listening
+            </button>
+          )}
+        </div>
+      </Section>
+
+      <Section title="Live Wallpaper, NFC HCE & Biometric Lock">
+        <div className="card grid gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="font-semibold text-[0.9rem] flex items-center gap-1.5"><ImageIcon size={15} className="accent" /> Vani Live Wallpaper</div>
+              <div className="tiny">{hw ? (hw.liveWallpaperSupported ? 'Supported (30 fps visible-only orb)' : 'UNSUPPORTED on this device') : 'Android WallpaperService bundled'}</div>
+            </div>
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => void openWallpaper()}>Set</button>
+          </div>
+
+          <div className="pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="font-semibold text-[0.9rem] flex items-center gap-1.5"><Nfc size={15} className="accent" /> NFC HCE Card (AID F056414E4901)</div>
+                <div className="tiny">
+                  {hw ? (hw.nfcSupported && hw.hceSupported ? (hw.nfcEnabled ? 'Ready' : 'NFC turned off in Android Settings') : 'UNSUPPORTED (no NFC hardware)') : 'Checks real NFC hardware on phone'}
+                </div>
+              </div>
+              <Toggle on={nfcOn} label="Enable NFC HCE card" onChange={(v) => void saveNfc(v, nfcText)} />
+            </div>
+            <div className="flex gap-2 mt-2">
+              <input className="input" placeholder="Contact/note card text…" value={nfcText} onChange={(e) => setNfcText(e.target.value)} />
+              <button type="button" className="btn btn-sm shrink-0" onClick={() => void saveNfc(nfcOn, nfcText)}>Save</button>
+            </div>
+          </div>
+
+          <div className="pt-2 border-t flex items-center justify-between gap-2" style={{ borderColor: 'var(--border)' }}>
+            <div>
+              <div className="font-semibold text-[0.9rem] flex items-center gap-1.5"><Fingerprint size={15} className="accent" /> OS Biometric Lock</div>
+              <div className="tiny">{bioAvail === null ? 'Uses Android BiometricPrompt (FaceNet ML: PENDING)' : bioAvail ? 'Device biometric/PIN ready' : 'Set a screen lock first'}</div>
+            </div>
+            <button type="button" className="btn btn-sm" onClick={() => void testBiometric()}>Test</button>
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Termux IPC (Explicit Confirmation)" hint="Dangerous commands blocked in JS + Java">
+        <div className="card grid gap-2">
+          <div className="tiny flex items-center gap-1.5">
+            <Terminal size={13} className="accent" />
+            {termuxStatus ? `Installed: ${termuxStatus.installed ? 'yes' : 'no'} · RUN_COMMAND: ${termuxStatus.permissionGranted ? 'granted' : 'denied'}` : 'Requires Termux app + explicit authorization on Android'}
+          </div>
+          <div className="flex gap-2">
+            <input className="input font-mono text-[0.8rem]" value={termuxCmd} onChange={(e) => setTermuxCmd(e.target.value)} aria-label="Termux command" />
+            <button type="button" className="btn btn-sm btn-primary shrink-0" onClick={previewTermux}>Preview</button>
+          </div>
+          {termuxPreview && (
+            <div className="card card-tight" style={{ borderColor: 'var(--warn)' }}>
+              <div className="tiny font-bold">Confirm before sending to Termux:</div>
+              <div className="font-mono text-[0.8rem] my-1.5">{termuxPreview}</div>
+              <div className="flex gap-2">
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => void confirmRunTermux()}><Play size={12} /> Run in Termux</button>
+                <button type="button" className="btn btn-sm" onClick={() => setTermuxPreview(null)}><X size={12} /> Cancel</button>
+              </div>
+            </div>
+          )}
+        </div>
+      </Section>
+
+      <Section title="Skill Intent Tester (Local skills/ Library)">
+        <div className="card grid gap-2">
+          <div className="flex gap-2">
+            <input className="input" value={skillTestQuery} onChange={(e) => setSkillTestQuery(e.target.value)} aria-label="Skill test phrase" />
+            <button type="button" className="btn btn-sm btn-primary shrink-0" onClick={testSkillMatch}><Layers size={13} /> Match</button>
+          </div>
+          {skillTestOut && <div className="tiny whitespace-pre-wrap font-mono">{skillTestOut}</div>}
+        </div>
+      </Section>
+
+      <Section title="Extended AI Providers (OpenAI-Compatible)">
+        <div className="card grid gap-1.5 text-[0.82rem]">
+          {Object.values(EXTENDED_PROVIDERS).map((p) => (
+            <div key={p.id} className="flex items-center justify-between gap-2">
+              <span className="font-semibold flex items-center gap-1.5"><Cpu size={13} className="accent" /> {p.label}</span>
+              <span className="tiny font-mono truncate">{p.defaultModel}</span>
+            </div>
+          ))}
+          <div className="tiny mt-1">Core fallback chain (`gemini` → `groq` → `openrouter`) runs automatically when a saved key hits 429/5xx/network error.</div>
+        </div>
+      </Section>
+
+      <Section title="Plugin Execution Logs" hint="Recent local tool invocations">
+        <div className="card grid gap-1.5">
+          {pluginLogs.length === 0 ? (
+            <div className="tiny">No plugin invocations recorded yet.</div>
+          ) : (
+            pluginLogs.slice(0, 8).map((l) => (
+              <div key={l.id} className="tiny font-mono truncate">
+                [{l.ok ? 'OK' : 'ERR'}] {l.pluginId}.{l.toolName}: {l.outputPreview}
+              </div>
+            ))
+          )}
+          {pluginLogs.length > 0 && (
+            <button type="button" className="btn btn-sm mt-1" onClick={() => { clearPluginLogs(); setPluginLogs([]); }}>Clear logs</button>
+          )}
+        </div>
+      </Section>
+
+      <Section title="Self-Upgrade Proposals (Approval Required)" hint="Never modifies source code automatically">
+        <div className="grid gap-2.5">
+          {proposals.map((p) => (
+            <div key={p.id} className="card card-tight">
+              <div className="flex items-start justify-between gap-2">
+                <div className="font-bold text-[0.9rem]">{p.title}</div>
+                <span className={p.status === 'approved' ? 'pill pill-ok' : p.status === 'rejected' ? 'pill pill-warn' : 'pill'}>{p.status}</span>
+              </div>
+              <p className="tiny mt-1">{p.summary}</p>
+              <div className="tiny mt-1"><strong>Rollback tag:</strong> <span className="font-mono">{p.rollbackTag}</span></div>
+              <div className="flex gap-2 mt-2">
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => decideProposal(p.id, 'approved')}><Check size={12} /> Approve</button>
+                <button type="button" className="btn btn-sm" onClick={() => decideProposal(p.id, 'rejected')}><X size={12} /> Reject</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Honest Watchman & Pending Status">
+        <div className="card tiny grid gap-1.5">
+          <div className="flex items-center gap-1.5"><Camera size={13} className="accent" /> <strong>Camera OCR:</strong> Foreground user-triggered only (zero hidden background camera recording).</div>
+          <div className="flex items-center gap-1.5"><ShieldAlert size={13} className="accent" /> <strong>Pending ML models:</strong> Neural &quot;Hey Vani&quot; wake-word <code>.tflite</code>, Speaker-ID voiceprint weights (~26 MB), offline Whisper/Vosk STT, and custom FaceNet recognition.</div>
+        </div>
+      </Section>
+    </SettingsPageShell>
+  );
+}

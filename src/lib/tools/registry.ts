@@ -1,7 +1,10 @@
 import { fetchWeather } from './weather';
 import type { ToolContext, ToolDefinition, ToolOutcome } from './types';
-import { activeSkillEntries, getSkillByName } from '../skills/engine';
+import { activeSkillEntries } from '../skills/engine';
+import { defaultSkillRegistry } from '../skills/SkillRegistry';
+import { evaluateSkillPermissions } from '../skills/SkillPermissions';
 import { activePluginTools, findPluginTool, runPluginTool } from '../plugins';
+import { appendPluginLog } from '../plugins/PluginLoader';
 import type { InstalledPluginState } from '../plugins/types';
 import { formatRagCitations, loadRagStore, addDocument, saveRagStore, searchRag } from '../rag/engine';
 import { BUILTIN_MACROS, executeMacro } from '../macros/engine';
@@ -382,13 +385,13 @@ export const TOOLS: ToolDefinition[] = [
     name: 'use_skill',
     agent: 'core',
     label: 'skill',
-    description: 'Load the full step-by-step playbook for an installed offline Vani skill by exact kebab-case name.',
-    parameters: objectSchema({ name: { type: 'string', description: 'Exact skill name, e.g. daily-briefing or study-focus.' } }, ['name']),
+    description: 'Load and evaluate an installed offline Vani skill by name or alias (e.g. daily-briefing, whatsapp-pro, chatgpt-image-gen, study-focus).',
+    parameters: objectSchema({ name: { type: 'string', description: 'Skill name or alias, e.g. daily-briefing, whatsapp-pro, study-focus.' } }, ['name']),
     async execute(args, ctx) {
       const name = strArg(args, 'name').toLowerCase();
-      if (!name) return { ok: false, summary: 'Skill ka naam batao (jaise daily-briefing, music-dj).' };
-      const skill = getSkillByName(name);
-      if (!skill) return { ok: false, summary: `“${name}” naam ki skill catalog me nahi mili.` };
+      if (!name) return { ok: false, summary: 'Skill ka naam batao (jaise daily-briefing, whatsapp-pro, music-dj).' };
+      const skill = defaultSkillRegistry.resolve(name);
+      if (!skill) return { ok: false, summary: `“${name}” naam ki skill local Skills Library me nahi mili.` };
       if (ctx.installedSkills && ctx.installedSkills[skill.name]?.enabled !== true) {
         return {
           ok: false,
@@ -396,10 +399,14 @@ export const TOOLS: ToolDefinition[] = [
           summary: `“${skill.name}” abhi disabled ya uninstalled hai — Settings → Skills Marketplace me enable karo.`,
         };
       }
+      const perm = evaluateSkillPermissions(skill);
+      const confirmNote = perm.requiresConfirmation
+        ? `\n\n[Permission gate: ${perm.risk} — sensitive actions require explicit user confirmation before executing.]`
+        : '';
       return {
         ok: true,
-        summary: `Skill loaded: ${skill.title} (v${skill.version})\n\n${skill.body}`,
-        data: { name: skill.name, sha256: skill.sha256 },
+        summary: `Skill loaded: ${skill.title} (v${skill.version}, risk: ${perm.risk})\n\n${skill.body}${confirmNote}`,
+        data: { name: skill.name, sha256: skill.sha256, risk: perm.risk, requiresConfirmation: perm.requiresConfirmation },
       };
     },
   },
@@ -774,6 +781,12 @@ export async function runTool(name: string, args: Record<string, unknown>, ctx: 
       }
       const clean = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
       const res = await runPluginTool(name, clean, ctx.transport);
+      appendPluginLog({
+        pluginId: pFound.plugin.id,
+        toolName: name,
+        ok: res.ok,
+        outputPreview: res.output,
+      });
       return { ok: res.ok, summary: res.output };
     }
     return { ok: false, summary: `Tool “${name}” available nahi hai.` };

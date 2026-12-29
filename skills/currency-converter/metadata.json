@@ -1,0 +1,24 @@
+{
+  "name": "currency-converter",
+  "title": "Currency Converter Guide",
+  "description": "Currency conversion query ko live rate check ya transparent manual formula ke saath solve karo.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "productivity",
+  "permissions": [
+    "network"
+  ],
+  "risk": "safe",
+  "requiresConfirmation": false,
+  "aliases": [
+    "currency_converter"
+  ],
+  "linkedTools": [
+    "convert_currency"
+  ],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "c5c2f61129c0c8bb7476da7f15a5564cef9f08869afa3c793d5ce3793c5b8846",
+  "fileSha256": "820ff044782a5c836c15006a5b05b52ba4666eddf68eec7174f70f569f77bb58"
+}

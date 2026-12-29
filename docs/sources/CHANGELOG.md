@@ -1,5 +1,15 @@
 # Vani Changelog
 
+## v2.0.0 — 2026-12-29 (Vani Ultra: Local skills/ Library, Modular Skill/Plugin Engines, YAMNet Laughter, Live Wallpaper, NFC HCE, Termux IPC, Biometric Lock & Self-Upgrade)
+
+- **Complete Local `skills/` Ecosystem:** Added `skills/index.json` + 22 local clean-room `skills/<name>/SKILL.md` + `metadata.json` files (owned MIT by `akashtyagi534-tech`; zero runtime dependency on `HunterisLive-1`). Added modular `SkillRegistry.ts` (cross-ecosystem aliases `whatsapp-pro`, `chatgpt-image-gen`, `excel-dashboard`, `pdf-maker`, etc. + Hinglish/English intent matching), `SkillLoader.ts`, `SkillPermissions.ts`, and `SkillExecutor.ts` wired into `use_skill`.
+- **Modular Plugins Runtime:** Added `PluginPermissions.ts`, `PluginRegistry.ts`, and `PluginLoader.ts` with compatibility checks and persistent execution logs (`vani.plugin.logs.v1`).
+- **Multi-Provider AI Brain & Fallback:** Added `src/lib/ai/customProviders.ts` (`openai`, `deepseek`, `custom` local/Ollama OpenAI-compatible APIs) and `src/lib/ai/fallback.ts` automatic failover chain. Updated `buildSystemPrompt` so Vani accurately knows all live v1.0–v2.0 Android tools.
+- **Bundled Apache-2.0 YAMNet Laughter Detection:** Added official Google MediaPipe `yamnet.tflite` (`4,126,810 B`) + Apache-2.0 license in `android/app/src/main/assets/models/`, wired to Google LiteRT 1.4.0 via `YamnetClassifier.java` (opt-in only, zero hidden recording).
+- **Audio Focus & Bluetooth Routing:** Added API 26+ `AudioFocusRequest` and `getAudioRoute()` (`bluetooth` / `wired_headset` / `speaker`) inside `VaniAudioEnginePlugin.java`.
+- **Native Android Ultra Modules:** Added `VaniWallpaperService.java` (battery-friendly 30 fps visible-only ambient orb live wallpaper), `VaniHceService.java` (opt-in NFC HCE card AID `F056414E4901` with honest hardware detection), `VaniTermuxPlugin.java` (explicit confirmation + native+JS dangerous-command blocklist), `VaniBiometricPlugin.java` (framework `BiometricPrompt` app lock), `src/lib/selfUpgrade.ts` (approval-only self-upgrade proposals), and `Settings → Ultra Features` (`src/screens/UltraPage.tsx`, 31 total settings pages).
+- **Frost Launch Polish:** Updated `MainActivity.java` WebView background (`#E6EEF8`) and light status/navigation bar icons for crisp daylight Frost launch.
+
 ## v1.0.0 — 2026-12-29 (Maya Feature-Parity: Live Continuous Voice, Streaming TTS, Bundled MIT ML Models & Expanded Native Controls)
 
 - **Live Hands-Free Voice Conversation on Home (`Home.tsx`):** Default `Live` mode keeps conversation directly on the Home Orb (no redirect to Chat), streams AI replies with full tools/skills/RAG/memory right inside `home-live-card`, speaks sentence-by-sentence immediately as tokens arrive, supports voice stop commands (`band karo`, `stop listening`, `bye vani`), supports Background Voice Service toggle (`BG` shield button → `VaniForegroundService`), and automatically loops back to listening after TTS finishes.

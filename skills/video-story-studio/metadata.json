@@ -1,0 +1,20 @@
+{
+  "name": "video-story-studio",
+  "title": "Video & Reel Story Studio",
+  "description": "YouTube/Reels scripts ke liye hook, scene breakdown, voiceover pacing aur CTA ready karo.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "media",
+  "permissions": [],
+  "risk": "safe",
+  "requiresConfirmation": false,
+  "aliases": [
+    "video_story_studio"
+  ],
+  "linkedTools": [],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "6b0e41fc79e3e4072bc98e976a7e559e98700d78b6710cfa950289fd8bbcbd23",
+  "fileSha256": "4c2794361b47b9a02f9b416fdef0b4f56988399ef569d1a6e18051d24887ddb8"
+}

@@ -1,8 +1,13 @@
 package com.akashtyagi.vani;
 
 import android.Manifest;
+import android.content.Context;
 import android.content.pm.PackageManager;
+import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
+import android.media.AudioFocusRequest;
 import android.media.AudioFormat;
+import android.media.AudioManager;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
 import android.media.audiofx.AcousticEchoCanceler;
@@ -36,14 +41,18 @@ public class VaniAudioEnginePlugin extends Plugin {
 
     private final SileroVadProcessor sileroVad = new SileroVadProcessor();
     private final DtlnAecProcessor dtlnAec = new DtlnAecProcessor();
+    private final YamnetClassifier yamnet = new YamnetClassifier();
     private final VaniWakeWordEngine wakeEngine = new VaniWakeWordEngine();
 
     private final AtomicBoolean streaming = new AtomicBoolean(false);
     private Thread captureThread;
+    private AudioFocusRequest focusRequest;
     private volatile boolean useDtln = true;
     private volatile boolean useVad = true;
+    private volatile boolean useLaughterDetect = false;
     private volatile boolean bargeInMonitor = false;
     private volatile boolean bundledReady = false;
+    private volatile float lastLaughterScore = 0f;
     private volatile float vadThreshold = 0.5f;
     private volatile boolean hwAecActive = false;
     private volatile boolean hwNsActive = false;
@@ -70,7 +79,52 @@ public class VaniAudioEnginePlugin extends Plugin {
         allOk &= unpackBundledAsset("models/silero_vad.onnx", "silero_vad_onnx", "silero_vad.onnx");
         allOk &= unpackBundledAsset("models/dtln_aec_128_1.tflite", "dtln_aec_stage1", "dtln_aec_128_1.tflite");
         allOk &= unpackBundledAsset("models/dtln_aec_128_2.tflite", "dtln_aec_stage2", "dtln_aec_128_2.tflite");
+        allOk &= unpackBundledAsset("models/yamnet.tflite", "yamnet_laughter", "yamnet.tflite");
         bundledReady = allOk;
+    }
+
+    private String detectAudioRoute() {
+        AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return "unknown";
+        AudioDeviceInfo[] outs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+        for (AudioDeviceInfo d : outs) {
+            int t = d.getType();
+            if (t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+                || t == AudioDeviceInfo.TYPE_BLE_HEADSET || t == AudioDeviceInfo.TYPE_BLE_SPEAKER) {
+                return "bluetooth";
+            }
+        }
+        for (AudioDeviceInfo d : outs) {
+            int t = d.getType();
+            if (t == AudioDeviceInfo.TYPE_WIRED_HEADSET || t == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+                || t == AudioDeviceInfo.TYPE_USB_HEADSET) {
+                return "wired_headset";
+            }
+        }
+        return am.isSpeakerphoneOn() ? "speaker" : "earpiece_or_speaker";
+    }
+
+    private void requestVoiceFocus() {
+        AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            if (focusRequest == null) {
+                focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build())
+                    .build();
+            }
+            am.requestAudioFocus(focusRequest);
+        }
+    }
+
+    private void abandonVoiceFocus() {
+        AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        if (am != null && focusRequest != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            am.abandonAudioFocusRequest(focusRequest);
+        }
     }
 
     private boolean unpackBundledAsset(String assetPath, String id, String fileName) {
@@ -112,6 +166,8 @@ public class VaniAudioEnginePlugin extends Plugin {
             && dtlnAec.load(d1, d2);
         File wake = modelFile("hey_vani_wakeword", "model.tflite");
         boolean wakeOk = isModelVerified("hey_vani_wakeword", "model.tflite") && wakeEngine.load(wake);
+        File yamFile = modelFile("yamnet_laughter", "yamnet.tflite");
+        boolean yamOk = isModelVerified("yamnet_laughter", "yamnet.tflite") && yamnet.load(yamFile);
 
         out.put("vadLoaded", vadOk);
         out.put("vadSignature", sileroVad.getInputSignature());
@@ -119,6 +175,9 @@ public class VaniAudioEnginePlugin extends Plugin {
         out.put("dtlnLoaded", dtlnOk);
         out.put("dtlnShapes", dtlnAec.getShapeSummary());
         out.put("dtlnError", dtlnAec.getLastError());
+        out.put("yamnetLoaded", yamOk);
+        out.put("yamnetShapes", yamnet.getShapeSummary());
+        out.put("yamnetError", yamnet.getLastError());
         out.put("wakeLoaded", wakeOk);
         out.put("wakeStatus", wakeEngine.getStatusMessage());
         return out;
@@ -158,6 +217,18 @@ public class VaniAudioEnginePlugin extends Plugin {
         out.put("avgLatencyMs", avgLatencyMs);
         out.put("lastError", lastError);
         out.put("foregroundActive", VaniForegroundService.isRunning());
+        out.put("yamnetLoaded", yamnet.isLoaded());
+        out.put("yamnetInstalled", isModelVerified("yamnet_laughter", "yamnet.tflite"));
+        out.put("yamnetShapes", yamnet.getShapeSummary());
+        out.put("laughterScore", lastLaughterScore);
+        out.put("audioRoute", detectAudioRoute());
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void getAudioRoute(PluginCall call) {
+        JSObject out = new JSObject();
+        out.put("route", detectAudioRoute());
         call.resolve(out);
     }
 
@@ -185,6 +256,16 @@ public class VaniAudioEnginePlugin extends Plugin {
         dtlnObj.put("error", dr.error);
         out.put("dtlnAec", dtlnObj);
 
+        YamnetClassifier.SelfTestResult yr = yamnet.runSelfTest();
+        JSObject yamObj = new JSObject();
+        yamObj.put("ok", yr.ok);
+        yamObj.put("laughterScore", yr.laughterScore);
+        yamObj.put("latencyMs", yr.latencyMs);
+        yamObj.put("shapes", yr.shapes);
+        yamObj.put("error", yr.error);
+        out.put("yamnet", yamObj);
+        out.put("audioRoute", detectAudioRoute());
+
         out.put("wakeLoaded", wakeEngine.isLoaded());
         out.put("wakeStatus", wakeEngine.getStatusMessage());
         call.resolve(out);
@@ -199,7 +280,9 @@ public class VaniAudioEnginePlugin extends Plugin {
         }
         useDtln = Boolean.TRUE.equals(call.getBoolean("useDtln", true));
         useVad = Boolean.TRUE.equals(call.getBoolean("useVad", true));
+        useLaughterDetect = Boolean.TRUE.equals(call.getBoolean("useLaughterDetect", false));
         bargeInMonitor = Boolean.TRUE.equals(call.getBoolean("bargeInMonitor", false));
+        requestVoiceFocus();
         Double thr = call.getDouble("vadThreshold", 0.5);
         vadThreshold = thr != null ? Math.max(0.1f, Math.min(0.95f, thr.floatValue())) : 0.5f;
 
@@ -289,6 +372,8 @@ public class VaniAudioEnginePlugin extends Plugin {
         float[] hopOut = new float[DTLN_HOP];
         long lastEmit = 0;
         long lastBargeEmit = 0;
+        long lastLaughCheck = 0;
+        long lastLaughEmit = 0;
         int consecutiveSpeech = 0;
         double latAccum = 0;
         long latCount = 0;
@@ -352,6 +437,20 @@ public class VaniAudioEnginePlugin extends Plugin {
                 framesProcessed++;
 
                 long now = System.currentTimeMillis();
+                if (useLaughterDetect && yamnet.isLoaded()) {
+                    boolean full = yamnet.pushSamples(floatBuf);
+                    if (full && now - lastLaughCheck >= 480) {
+                        lastLaughCheck = now;
+                        float lScore = yamnet.classifyLaughter();
+                        lastLaughterScore = lScore;
+                        if (lScore >= 0.35f && now - lastLaughEmit >= 2000) {
+                            lastLaughEmit = now;
+                            JSObject lev = new JSObject();
+                            lev.put("score", lScore);
+                            notifyListeners("laughter", lev);
+                        }
+                    }
+                }
                 if (bargeInMonitor) {
                     if (lastIsSpeech && rms > Math.max(0.035f, noiseFloor * 1.8f)) {
                         consecutiveSpeech++;
@@ -413,6 +512,8 @@ public class VaniAudioEnginePlugin extends Plugin {
     private void stopCapture() {
         streaming.set(false);
         bargeInMonitor = false;
+        useLaughterDetect = false;
+        abandonVoiceFocus();
         Thread t = captureThread;
         captureThread = null;
         if (t != null) {
@@ -437,6 +538,7 @@ public class VaniAudioEnginePlugin extends Plugin {
         stopCapture();
         sileroVad.close();
         dtlnAec.close();
+        yamnet.close();
         wakeEngine.close();
         super.handleOnDestroy();
     }

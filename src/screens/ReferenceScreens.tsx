@@ -23,15 +23,15 @@ import { speakText } from '../lib/voice';
 type LocalNotice = { id: string; title: string; body: string; when: string };
 
 const VANI_ANNOUNCEMENT: LocalNotice = {
-  id: 'vani-v100',
-  title: 'Vani 1.0.0: Live Continuous Voice, Bundled DTLN+VAD & Full Assistant Tools',
+  id: 'vani-v200',
+  title: 'Vani 2.0.0 Ultra: Skills Library, YAMNet, Live Wallpaper, NFC HCE, Termux IPC & Self-Upgrade',
   body: [
-    'Live Hands-Free Voice: Ab Home Orb par hi lagaatar baat hoti hai (Chat par redirect nahi hota). AI ka jawab stream hote hi sentence-by-sentence turant bolna shuru hota hai, aur "band karo" / "stop listening" ya Orb tap se rok sakte ho.',
-    'Bundled Offline Audio ML: Official MIT Silero VAD (ONNX Runtime 1.22.0) aur DTLN-AEC Stage 1+2 (Google LiteRT 1.4.0) ab APK ke andar hi bundled hain — bina download offline echo cancellation + speech detection + TTS barge-in ready hai.',
-    'Messaging & Device Controls: Notification RemoteInput inline Reply (opt-in), Accessibility scroll/recents/shade, dial_phone, compose_sms, compose_email, compose_whatsapp, compose_telegram, open_device_setting aur Find My Phone ring.',
-    'Background Voice Mode: Home header ke shield button se foreground service notification ON/OFF karo — TTS aur session app minimize karne par bhi active rehta hai.',
+    'Local Skills Ecosystem: Ab repo ke andar poori local `skills/` library (`index.json`, 22 `SKILL.md` + `metadata.json`), `SkillRegistry` (aliases `whatsapp-pro`, `chatgpt-image-gen`, etc.), `SkillLoader`, `SkillPermissions` aur `SkillExecutor` ready hain.',
+    'Bundled Apache-2.0 YAMNet: Official `yamnet.tflite` (4.13 MB) Google LiteRT 1.4.0 par opt-in laughter detection ke saath bundled hai + real AudioFocus aur Bluetooth/Headset audio route detection.',
+    'Native Android Ultra: Battery-friendly `VaniWallpaperService`, hardware-checked `VaniHceService` NFC card, `VaniBiometricPlugin` OS BiometricPrompt app lock, aur dangerous-command-blocked explicit-confirm `VaniTermuxPlugin`.',
+    'Multi-Provider Brain & Self-Upgrade: OpenAI / DeepSeek / Local Ollama compatible client, automatic fallback helper, plugin execution logs, aur approval-only self-upgrade proposals.',
   ].join('\n\n'),
-  when: 'Aaj · v1.0.0',
+  when: 'Aaj · v2.0.0',
 };
 
 export function NotificationsScreen() {

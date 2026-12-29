@@ -1,0 +1,27 @@
+{
+  "name": "daily-briefing",
+  "title": "Daily Briefing (Subah ka Update)",
+  "description": "Jab user good morning ya din ka update maange to time, weather, battery aur reminders ek saath sunao.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "daily",
+  "permissions": [
+    "device_status",
+    "weather",
+    "reminders"
+  ],
+  "risk": "safe",
+  "requiresConfirmation": false,
+  "aliases": [],
+  "linkedTools": [
+    "get_time",
+    "device_status",
+    "get_weather",
+    "list_reminders"
+  ],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "56cf7ed375a4148417fcae707d174be6b84d9956d575417ca651852be80d5b30",
+  "fileSha256": "f97279e7431372a02b953202d865419fedaa4d8873615f9a98055ce69c938dc5"
+}

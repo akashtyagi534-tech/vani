@@ -1,0 +1,25 @@
+{
+  "name": "call-secretary",
+  "title": "Call Secretary",
+  "description": "Call scripts, follow-up reminders aur busy-mode reply drafts banane ka clean etiquette playbook.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "communication",
+  "permissions": [
+    "reminders",
+    "open_app"
+  ],
+  "risk": "confirm",
+  "requiresConfirmation": true,
+  "aliases": [],
+  "linkedTools": [
+    "dial_phone",
+    "compose_sms",
+    "read_notifications"
+  ],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "dd01d88f51d91b662c9180039159119a9b0fb605b56a912cf9c9e377278a67d2",
+  "fileSha256": "a5437f96aaf1e38e998e03fb646f71bf0b591386f176433d8b163d64409af76d"
+}

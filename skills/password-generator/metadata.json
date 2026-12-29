@@ -1,0 +1,22 @@
+{
+  "name": "password-generator",
+  "title": "Strong Password Coach",
+  "description": "Cryptographically random passwords/passphrases banao aur safe storage hygiene samjhao.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "security",
+  "permissions": [],
+  "risk": "safe",
+  "requiresConfirmation": false,
+  "aliases": [
+    "password_generator"
+  ],
+  "linkedTools": [
+    "generate_password"
+  ],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "47d5b678769ff997360a19e472fc38cc7705b428366f3905074d4a4c8169b3a4",
+  "fileSha256": "79c531653872eb755c7ea6ec6f21134c6f8d14f98302a4f0768ab8811b279ae0"
+}

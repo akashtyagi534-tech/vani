@@ -1,0 +1,23 @@
+{
+  "name": "photo-share",
+  "title": "Photo Share Workflow",
+  "description": "Photo click/select, caption likhne, size tips aur sharing app open karne ka clean guide.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "media",
+  "permissions": [
+    "open_app"
+  ],
+  "risk": "confirm",
+  "requiresConfirmation": true,
+  "aliases": [],
+  "linkedTools": [
+    "share_text",
+    "open_app"
+  ],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "4ebfedfdd5654960cd49f1af75d8841b201d5755f15951b097a5de9ed06e73bc",
+  "fileSha256": "2789e9de53582b217e88cd6ff9c40f77d0c403fd5002f7f6e92f5ff83851c53f"
+}

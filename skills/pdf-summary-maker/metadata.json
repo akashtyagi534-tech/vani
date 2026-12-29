@@ -1,0 +1,22 @@
+{
+  "name": "pdf-summary-maker",
+  "title": "Document & PDF Digest",
+  "description": "Lambe notes, articles ya RAG documents ko executive summary, glossary aur quiz me tod do.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "productivity",
+  "permissions": [
+    "rag"
+  ],
+  "risk": "safe",
+  "requiresConfirmation": false,
+  "aliases": [
+    "pdf-maker"
+  ],
+  "linkedTools": [],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "fa383743dc2a2335ce2bcd02ed4c3ec85816a8531bf2596d64d8f7f02333c066",
+  "fileSha256": "27a370109c1627b5bd1b97a499ad9031e74acbbc18f2c333d1bd68d30135d39e"
+}

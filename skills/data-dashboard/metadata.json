@@ -1,0 +1,21 @@
+{
+  "name": "data-dashboard",
+  "title": "Data & CSV Summary",
+  "description": "CSV/table data ko summary metrics, trends, outliers aur clean action points me badlo.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "productivity",
+  "permissions": [],
+  "risk": "safe",
+  "requiresConfirmation": false,
+  "aliases": [
+    "excel-dashboard",
+    "excel-live-edit"
+  ],
+  "linkedTools": [],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "d376bade8164060c09dfe3e6363c030b582aa7c4904f21ef643c3f28f0d3c463",
+  "fileSha256": "e7f967ef6fc0c6c8e3b7b11752e36df10c765c11d05367389f004bd945436f0d"
+}

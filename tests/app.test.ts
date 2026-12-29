@@ -508,9 +508,9 @@ describe('backup & restore', () => {
 });
 
 describe('settings registry', () => {
-  it('has 30 unique pages across four groups', () => {
-    expect(PAGES).toHaveLength(30);
-    expect(new Set(PAGES.map((p) => p.id)).size).toBe(30);
+  it('has 31 unique pages across four groups', () => {
+    expect(PAGES).toHaveLength(31);
+    expect(new Set(PAGES.map((p) => p.id)).size).toBe(31);
     expect(GROUPS).toHaveLength(4);
     for (const g of GROUPS) expect(PAGES.some((p) => p.group === g.id)).toBe(true);
   });

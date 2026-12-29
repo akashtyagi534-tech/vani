@@ -1,0 +1,24 @@
+{
+  "name": "system-health-report",
+  "title": "Vani System Health Report",
+  "description": "Battery, connectivity, active tools, skills, plugins, RAG count aur security flags ka full audit report.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "device",
+  "permissions": [
+    "device_status"
+  ],
+  "risk": "safe",
+  "requiresConfirmation": false,
+  "aliases": [
+    "system_health_report"
+  ],
+  "linkedTools": [
+    "device_status"
+  ],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "9a7fb10d24ae5b9cf68eaa0974cb255215ada15052863ed2d994c9c11e0e7923",
+  "fileSha256": "27f51c1fad20d2453e54126c4183eb058538233dfb242bcde5ad26d8378ae9b2"
+}

@@ -1,0 +1,26 @@
+{
+  "name": "music-dj",
+  "title": "Music DJ",
+  "description": "Gaana play/pause/skip karne, volume balance karne aur mood ke hisaab se playlist suggest karne ka flow.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "media",
+  "permissions": [
+    "media",
+    "volume",
+    "open_app"
+  ],
+  "risk": "safe",
+  "requiresConfirmation": false,
+  "aliases": [],
+  "linkedTools": [
+    "media_control",
+    "set_volume",
+    "open_app"
+  ],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "86586f28b86dd1df64e87aa1a0e95f8bab925c3e23634246267aa12ef6de6cf0",
+  "fileSha256": "f9ceeb1e7ee527927a3dd55b4a5f674bffdcf62bae7566d19bf35911b8d2af77"
+}

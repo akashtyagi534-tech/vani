@@ -19,14 +19,16 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(VaniAutomationPlugin.class);
         registerPlugin(VaniModelPlugin.class);
         registerPlugin(VaniAudioEnginePlugin.class);
+        registerPlugin(VaniTermuxPlugin.class);
+        registerPlugin(VaniBiometricPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         if (this.bridge != null && this.bridge.getWebView() != null) {
-            this.bridge.getWebView().setBackgroundColor(Color.parseColor("#070B14"));
+            this.bridge.getWebView().setBackgroundColor(Color.parseColor("#E6EEF8"));
         }
         WindowInsetsControllerCompat controller =
             new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
-        controller.setAppearanceLightStatusBars(false);
-        controller.setAppearanceLightNavigationBars(false);
+        controller.setAppearanceLightStatusBars(true);
+        controller.setAppearanceLightNavigationBars(true);
     }
 }

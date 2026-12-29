@@ -1,0 +1,25 @@
+{
+  "name": "image-gen-guide",
+  "title": "Image Prompt Studio",
+  "description": "AI image generators ke liye crisp, detailed, style-tuned prompts aur aspect-ratio guidance banao.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "media",
+  "permissions": [
+    "open_app"
+  ],
+  "risk": "safe",
+  "requiresConfirmation": false,
+  "aliases": [
+    "chatgpt-image-gen",
+    "image-gen"
+  ],
+  "linkedTools": [
+    "run_macro"
+  ],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "fe881b7d48b8fce7dd68d7201aefeca7ef5e1365d2d72c5096d369737ef7946e",
+  "fileSha256": "8b87398ab265ee458c5401215cff3c862ab3c80211e7d2e357bcaf3d9cf00eed"
+}

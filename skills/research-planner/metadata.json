@@ -1,0 +1,22 @@
+{
+  "name": "research-planner",
+  "title": "Research Planner",
+  "description": "Complex topics ke liye research plan, source evaluation checklist aur structured outline banao.",
+  "version": "1.0.0",
+  "author": "Vani Project (akashtyagi534-tech)",
+  "license": "MIT",
+  "category": "study",
+  "permissions": [
+    "rag"
+  ],
+  "risk": "safe",
+  "requiresConfirmation": false,
+  "aliases": [
+    "research_planner"
+  ],
+  "linkedTools": [],
+  "dependencies": [],
+  "updated": "2026-12-29",
+  "catalogSha256": "32baf5b5d3f6090d8b0fc41c83a472411cf79aaec3095e83ecf485575d3e3260",
+  "fileSha256": "33de912a81168aea34a83780546e9cc37f453c88fe1283146d6effd007c2dad0"
+}

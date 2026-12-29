@@ -1,6 +1,8 @@
 package com.akashtyagi.vani;
 
 import android.Manifest;
+import android.app.WallpaperManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -12,6 +14,7 @@ import android.media.AudioAttributes;
 import android.media.Ringtone;
 import android.media.RingtoneManager;
 import android.net.Uri;
+import android.nfc.NfcAdapter;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.AlarmClock;
@@ -547,5 +550,66 @@ public class VaniAutomationPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("Find my phone ring failed: " + e.getMessage());
         }
+    }
+
+    @PluginMethod
+    public void getHardwareCapabilities(PluginCall call) {
+        Context ctx = getContext();
+        NfcAdapter nfc = NfcAdapter.getDefaultAdapter(ctx);
+        PackageManager pm = ctx.getPackageManager();
+        boolean nfcSupported = nfc != null;
+        boolean nfcEnabled = nfc != null && nfc.isEnabled();
+        boolean hceSupported = pm.hasSystemFeature(PackageManager.FEATURE_NFC_HOST_CARD_EMULATION);
+        boolean liveWallpaperSupported = pm.hasSystemFeature(PackageManager.FEATURE_LIVE_WALLPAPER);
+        boolean termuxInstalled = false;
+        try {
+            pm.getPackageInfo("com.termux", 0);
+            termuxInstalled = true;
+        } catch (PackageManager.NameNotFoundException ignored) {}
+        SharedPreferences sp = ctx.getSharedPreferences(VaniForegroundService.PREFS_NAME, Context.MODE_PRIVATE);
+        JSObject out = new JSObject();
+        out.put("nfcSupported", nfcSupported);
+        out.put("nfcEnabled", nfcEnabled);
+        out.put("hceSupported", hceSupported);
+        out.put("nfcCardEnabled", sp.getBoolean(VaniHceService.KEY_NFC_ENABLED, false));
+        out.put("nfcCardPayload", sp.getString(VaniHceService.KEY_NFC_PAYLOAD, ""));
+        out.put("liveWallpaperSupported", liveWallpaperSupported);
+        out.put("termuxInstalled", termuxInstalled);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void openLiveWallpaperPicker(PluginCall call) {
+        Intent i = new Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER);
+        i.putExtra(
+            WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+            new ComponentName(getContext(), VaniWallpaperService.class)
+        );
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(i);
+            JSObject out = new JSObject();
+            out.put("ok", true);
+            call.resolve(out);
+        } catch (Exception e) {
+            call.reject("Live wallpaper picker unavailable: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void setNfcCardPayload(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        String text = call.getString("text", "");
+        String clean = text == null ? "" : text.trim();
+        if (clean.length() > 180) clean = clean.substring(0, 180);
+        SharedPreferences sp = getContext().getSharedPreferences(VaniForegroundService.PREFS_NAME, Context.MODE_PRIVATE);
+        sp.edit()
+            .putBoolean(VaniHceService.KEY_NFC_ENABLED, enabled)
+            .putString(VaniHceService.KEY_NFC_PAYLOAD, clean)
+            .apply();
+        JSObject out = new JSObject();
+        out.put("enabled", enabled);
+        out.put("text", clean);
+        call.resolve(out);
     }
 }
