@@ -61,6 +61,7 @@ def main() -> int:
     ap.add_argument("--accent", default="hi-IN", help="Accent/locale tag (e.g. hi-IN, en-IN, en-US)")
     ap.add_argument("--dataset-dir", type=pathlib.Path, default=pathlib.Path("data_wakeword"))
     ap.add_argument("--consent-confirmed", action="store_true", help="Confirm speaker gave explicit consent")
+    ap.add_argument("--split", choices=["auto", "train", "val", "test"], default="auto", help="Speaker-disjoint split (default: deterministic hash by speaker)")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
 
@@ -79,6 +80,20 @@ def main() -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     rng = random.Random(args.seed)
 
+    def speaker_split(speaker_id: str) -> str:
+        if args.split != "auto":
+            return args.split
+        # Deterministic speaker-disjoint split so no speaker ever leaks across train/val/test.
+        bucket = int(hashlib.sha256(f"{args.seed}:{speaker_id}".encode("utf-8")).hexdigest()[:8], 16) % 100
+        if bucket < 75:
+            return "train"
+        if bucket < 88:
+            return "val"
+        return "test"
+
+    existing_speakers = {item["speaker"]: item["split"] for item in manifest["items"] if "speaker" in item and "split" in item}
+    assigned_split = existing_speakers.get(args.speaker) or speaker_split(args.speaker)
+
     accepted = rejected = skipped = 0
     for wav in sorted(args.source.rglob("*.wav")):
         info = inspect_wav(wav)
@@ -92,15 +107,13 @@ def main() -> int:
         seen.add(info["sha256"])
         dest_name = f"{args.label}_{args.speaker}_{info['sha256'][:10]}.wav"
         shutil.copy2(wav, out_dir / dest_name)
-        r = rng.random()
-        split = "train" if r < 0.8 else ("val" if r < 0.9 else "test")
         manifest["items"].append({
             "file": f"{args.label}/{dest_name}",
             "label": args.label,
             "speaker": args.speaker,
             "accent": args.accent,
             "consent": True,
-            "split": split,
+            "split": assigned_split,
             **info,
         })
         accepted += 1
@@ -108,9 +121,11 @@ def main() -> int:
     args.dataset_dir.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(json.dumps(manifest, indent=2), "utf-8")
     counts = {lbl: sum(1 for x in manifest["items"] if x["label"] == lbl) for lbl in ("pos", "neg", "noise")}
-    print(f"Accepted={accepted} Rejected={rejected} Duplicates={skipped} Totals={counts}")
-    ready = counts["pos"] >= 200 and counts["neg"] >= 500
-    print(f"READY_FOR_TRAINING={'YES' if ready else 'NO (need >=200 pos, >=500 neg)'}")
+    split_speakers = {sp: {x["speaker"] for x in manifest["items"] if x.get("split") == sp} for sp in ("train", "val", "test")}
+    overlap = (split_speakers["train"] & split_speakers["val"]) | (split_speakers["train"] & split_speakers["test"]) | (split_speakers["val"] & split_speakers["test"])
+    print(f"Accepted={accepted} Rejected={rejected} Duplicates={skipped} SpeakerSplit={assigned_split} Overlap={len(overlap)} Totals={counts}")
+    ready = counts["pos"] >= 200 and counts["neg"] >= 500 and len(overlap) == 0
+    print(f"READY_FOR_TRAINING={'YES' if ready else 'NO (need >=200 pos, >=500 neg, zero speaker overlap)'}")
     return 0
 
 
