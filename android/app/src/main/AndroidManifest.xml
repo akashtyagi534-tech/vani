@@ -11,6 +11,26 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- Apps Vani's open_app tool can launch (Android 11+ package visibility). -->
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.whatsapp" />
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.android.settings" />
+        <package android:name="com.spotify.music" />
+        <package android:name="com.google.android.gm" />
+        <package android:name="com.android.chrome" />
+        <package android:name="com.google.android.dialer" />
+        <package android:name="com.android.dialer" />
+        <package android:name="com.google.android.apps.messaging" />
+        <package android:name="com.android.mms" />
+        <package android:name="com.google.android.deskclock" />
+        <package android:name="com.android.deskclock" />
+        <package android:name="com.google.android.calendar" />
+        <package android:name="com.android.vending" />
+        <package android:name="com.instagram.android" />
+        <package android:name="com.android.camera2" />
+        <package android:name="com.google.android.GoogleCamera" />
+        <package android:name="com.sec.android.app.camera" />
     </queries>
 
     <application
@@ -37,6 +57,10 @@
             </intent-filter>
         </activity>
 
+        <receiver
+            android:name=".VaniReminderReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -46,9 +70,12 @@
         </provider>
     </application>
 
-    <!-- Permissions: network for BYOK API calls, microphone for voice input, haptics for the orb. -->
+    <!-- Permissions: network for BYOK API calls, microphone for voice input, haptics for the orb,
+         ringer/volume control and reminder notifications for the Phase 4 tools. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>

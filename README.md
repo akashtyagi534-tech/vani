@@ -3,7 +3,7 @@
 Clean-room Android app (`com.akashtyagi.vani`) built with **React 19 + TypeScript + Vite + Tailwind CSS v4 + Capacitor 9**.
 Vani is voice-first, works in Hinglish, and is **BYOK** (bring your own key): you add your own Gemini, Groq or OpenRouter key in Settings → Brain. No keys are hardcoded, bundled or shipped.
 
-> Status: **Phase 3 (Real voice) complete** — native Android speech recognition (with live partial transcripts and an RMS-driven waveform), native Android TextToSpeech, foreground wake-word listening, dictation, barge-in, continuous mode and real microphone permission requests. Tool execution arrives in Phase 4+.
+> Status: **Phase 4 (Tools & skills) complete** — native Android tool calling (reminders, weather, device control, study flashcards, decision log), AI system prompt reflects sub-agent state, and real system integrations arriving in Phase 5+.
 
 ## Phase 3 features (new in `0.3.0`)
 
@@ -162,5 +162,5 @@ Vani is an original app. The UI code, design tokens, themes, copy, orb renderers
 - **Phase 1 (done, `v0.1.0`):** full UI shell, design system, themes, orbs, navigation, local state, tests, Android build, CI/CD.
 - **Phase 2 (done, `v0.2.0`):** real BYOK AI in Chat (Gemini, Groq, OpenRouter) through a native Android HTTP bridge; SSE streaming + fallback; provider/model picker with custom IDs; stop/retry/copy/Suno; clear error & rate-limit handling; Android Keystore secret storage + legacy migration; backup defaults; unit/UI tests.
 - **Phase 3 (done, `v0.3.0`):** real voice — native `SpeechRecognizer` STT with partials + RMS waveform, native `TextToSpeech` with voice list, foreground "Hey Vani" wake word, dictation in Home and Chat, barge-in, continuous mode, on-device STT preference, real microphone permission dialog, Voice Engine settings and fallback engines for browser/tests.
-- **Phase 4:** tools & skills — wire agents and tools (reminders, weather, study, code, PC relay), decision log, and real system integrations.
+- **Phase 4 (done, `v0.4.0`):** tools & skills — wire agents and tools (reminders, weather, study, code, PC relay), decision log, AI system prompt reflects sub-agent state, and real system integrations.
 - **Phase 5:** polish, accessibility audit, release hardening (background wake service, app lock, native permission deep-links), Play Store listing.

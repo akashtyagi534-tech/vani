@@ -6,12 +6,15 @@ import {
 import { useApp } from '../store/AppStore';
 import { Sheet } from '../ui/kit';
 import { ModelPickerSheet } from '../ui/ModelPicker';
-import { makeId, type ChatMessage } from '../store/state';
+import { makeId, type ChatMessage, type ChatToolChip } from '../store/state';
 import { PROVIDER_LABELS, resolveModel, type ProviderId } from '../lib/ai/catalog';
-import { streamChat, type ChatTurn } from '../lib/ai/client';
+import type { ChatTurn } from '../lib/ai/client';
+import { runChat } from '../lib/ai/agent';
 import { buildSystemPrompt } from '../lib/ai/providers';
 import { missingKeyError, toAiError } from '../lib/ai/errors';
 import { getMood } from '../lib/moods';
+import { getDeviceBridge, nowPromptBlock, runTool, toolByAgent, type ToolContext } from '../lib/tools';
+import { LoaderCircle } from 'lucide-react';
 import {
   idleTimeoutMs, resolveVoiceLang, speakText, stopSpeaking as stopTtsPlayback, useDictation, useTts,
   type Dictation,
@@ -21,7 +24,7 @@ const SUGGESTIONS = [
   'Aaj ka plan banao',
   'Ek chhoti si kahani sunao',
   'Mujhe ek idea do',
-  'Mausam kaisa hai?',
+  'Delhi ka mausam batao',
 ];
 
 /** History sent to the model: real user turns and completed assistant answers only. */
@@ -225,14 +228,37 @@ export function ChatScreen() {
     abortRef.current = controller;
     streamRef.current = { convId, msgId: assistantId };
     setStreamingConvId(convId);
+    const toolsOn = data.flags['tools.enabled'] !== false;
+    const activeTools = toolsOn ? toolByAgent('', data.agents) : [];
     const system = buildSystemPrompt({
       userName: settings.userName,
       memories: data.memories.map((m) => m.text),
       moodHint: getMood(settings.mood).hint,
+      nowLine: nowPromptBlock(Date.now()),
+      toolsEnabled: toolsOn,
+      toolHints: activeTools.map((t) => `${t.name}: ${t.description}`),
     });
     const autoSpeak = settings.autoSpeak;
+    const agentEnabled = (id: string) => data.flags['tools.enabled'] !== false && data.agents[id] !== false;
+    const toolCtx: ToolContext = {
+      agentEnabled,
+      saveMemory: (text, tag) => {
+        dispatch({ type: 'ADD_MEMORY', note: { id: makeId('mem'), text, tag, createdAt: Date.now() } });
+      },
+      addStudyCard: (question, answer) => {
+        dispatch({
+          type: 'ADD_STUDY_CARD',
+          card: { id: makeId('card'), question, answer, known: false, createdAt: Date.now() },
+        });
+      },
+      device: getDeviceBridge(),
+    };
+    let chips: ChatToolChip[] = [];
+    const pushChips = () => {
+      dispatch({ type: 'SET_REPLY_TOOLS', conversationId: convId, messageId: assistantId, tools: chips.map((c) => ({ ...c })) });
+    };
 
-    void streamChat({
+    void runChat({
       provider,
       key,
       model,
@@ -240,9 +266,33 @@ export function ChatScreen() {
       system,
       temperature: settings.temperature,
       signal: controller.signal,
+      tools: activeTools,
+      runTool: (name, args) => runTool(name, args, toolCtx),
       onDelta: (delta) => {
         if (controller.signal.aborted) return;
         dispatch({ type: 'APPEND_REPLY', conversationId: convId, messageId: assistantId, delta });
+      },
+      onToolStart: (call, label) => {
+        chips = [...chips, { name: call.name, label, ok: true, pending: true }];
+        pushChips();
+      },
+      onToolEnd: (call, label, outcome) => {
+        const idx = chips.findIndex((c) => c.name === call.name && c.pending);
+        const ok = outcome.ok && !outcome.blocked;
+        if (idx >= 0) chips = chips.map((c, i) => (i === idx ? { ...c, ok, pending: false } : c));
+        else chips = [...chips, { name: call.name, label, ok, pending: false }];
+        pushChips();
+        dispatch({
+          type: 'LOG_DECISION',
+          entry: {
+            id: makeId('log'),
+            ts: Date.now(),
+            kind: outcome.blocked ? 'blocked' : outcome.ok ? 'action' : 'info',
+            title: label,
+            why: outcome.summary,
+            tool: call.name,
+          },
+        });
       },
     })
       .then(({ text }) => {
@@ -564,6 +614,30 @@ export function ChatScreen() {
                     </div>
                   ) : (
                     <span className={pending ? 'caret' : undefined} style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{m.text}</span>
+                  )}
+                  {m.tools && m.tools.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mt-2" data-testid="tool-chips">
+                      {m.tools.map((t, i) => (
+                        <span
+                          key={`${t.name}-${i}`}
+                          className="pill"
+                          style={{
+                            padding: '2px 7px',
+                            fontSize: '0.64rem',
+                            color: t.pending ? 'var(--muted)' : t.ok ? 'var(--accent)' : 'var(--danger)',
+                          }}
+                        >
+                          {t.pending ? (
+                            <LoaderCircle size={11} className="spin-slow" />
+                          ) : t.ok ? (
+                            <Check size={11} />
+                          ) : (
+                            <TriangleAlert size={11} />
+                          )}
+                          {t.pending ? `${t.label} chal raha hai…` : t.label}
+                        </span>
+                      ))}
+                    </div>
                   )}
                 </div>
                 {!pending && hasText && (

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BrainCircuit, Check, CheckCircle2, Database, Eye, EyeOff, KeyRound, Layers, Mic, Palette, Plus,
-  RotateCcw, Save, Sparkles, Square, Trash2, Volume2, WandSparkles,
+  RotateCcw, Save, Sparkles, Square, Trash2, Volume2, WandSparkles, Wrench,
 } from 'lucide-react';
 import { useApp } from '../../store/AppStore';
 import { PROVIDERS, keyLooksValid, makeId, maskKey, type ProviderId } from '../../store/state';
@@ -830,7 +830,7 @@ export function MemoryPage() {
 /* ─────────────────────────── Sub-agents ─────────────────────────── */
 
 export function AgentsPage() {
-  const { data, setAgent } = useApp();
+  const { data, setAgent, setFlag } = useApp();
   const total = AGENTS.length;
   const enabled = AGENTS.filter((a) => data.agents[a.id] !== false).length;
 
@@ -877,8 +877,21 @@ export function AgentsPage() {
         );
       })}
 
+      <Section title="Tools">
+        <div className="list">
+          <ToggleRow
+            icon={<Wrench size={17} />}
+            title="AI tool calling"
+            sub="Vani chat me real tools chala sake — phone status, volume, ringer, reminders, weather, memory, flashcards"
+            on={data.flags['tools.enabled'] !== false}
+            onChange={(v) => setFlag('tools.enabled', v)}
+          />
+        </div>
+      </Section>
+
       <p className="tiny mt-4 px-1">
-        Phase 1 me sirf selection save hoti hai. Phase 4 me har agent real tools (search, calendar, music, phone control) se judega.
+        Chat me Vani sirf on kiye hue agents ke tools use karti hai — phone (volume, ringer, media, apps), music, reminder, weather, memory aur study.
+        Calls, SMS aur notification reading abhi nahi hain, isliye Vani unke liye saaf mana karti hai.
       </p>
     </SettingsPageShell>
   );

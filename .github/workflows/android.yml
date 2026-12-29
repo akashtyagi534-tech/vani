@@ -157,19 +157,44 @@ jobs:
           TAG="${RELEASE_TAG:?missing release tag}"
           TITLE="Vani v${VANI_VERSION_NAME}"
           NOTES=$(cat <<EOF
-          ## Vani v${VANI_VERSION_NAME} — Phase 3 (Real voice)
+          ## Vani v${VANI_VERSION_NAME} — Phase 4 (Tools & skills)
 
-          Vani ab bol kar sun sakti hai. Ye clean-room Android voice-first assistant hai (\`com.akashtyagi.vani\`) — BYOK AI ke saath ab asli native speech recognition aur native TextToSpeech.
+          Vani ab tools chala sakti hai. AI agent calling chalu karke phone status dekh sake, reminder set kar sake, weather pucha sake, flashcards bana sake aur baaki control use kar sakti hai. Phase 4 main AI system prompt sub-agent state ko reflect karta hai — jaise tools on/off karna.
 
           ### Is release me kya naya hai
-          - **Native STT (\`VaniSpeech\`):** Android \`SpeechRecognizer\` se live partial transcript, real mic RMS waveform, session-safe events (purane session ke late events ignore), error mapping (no match, timeout, network, busy, permission, audio, language).
-          - **Native TTS (\`VaniTts\`):** Android \`TextToSpeech\` — voice list (Hindi/English first), rate/pitch, "Suno" / Stop aur auto-speak dono shared TTS controller se.
-          - **Home:** orb par tap karke bolo, live transcript + waveform, mic permission error clear message ke saath, opt-in foreground "Hey Vani" wake word (background me jaate hi band, permission/error backoff ke saath), wake beep.
-          - **Chat:** composer mic, floating partial pill, manual stop par text draft me aata hai, continuous mode me auto-send aur jawab ke baad mic khud khulta hai, barge-in on/off respect hota hai.
-          - **Voice Engine settings:** asli voice list, bhasha (Hindi/English India/US/UK/auto), TTS voice select, on-device STT preference (Android 13+), live mic test, wake-word settings, conversation flow aur audio routing preferences.
-          - **Permissions:** onboarding aur Settings → Permissions me "Allow mic" asli Android RECORD_AUDIO dialog kholta hai; deny hone par Android Settings ka raasta batata hai.
-          - **State v3:** naye voice settings + upgrade par wake word opt-in (default off) + voice values ki sanitisation.
-          - **Baaki sab waisa hi:** BYOK chat (Gemini, Groq, OpenRouter) native HTTP bridge + SSE se, Android Keystore me keys, 10 themes, 8 orb styles, Play, 7 tools, 21 settings pages.
+          - **AI tool calling:** sub-agents on/off ke according, Vani chat me real tools chala sakti hai — phone status, volume, ringer, media control, vibrate, apps kholna, local reminders, live weather, memory save aur study flashcards.
+          - **System prompt honesty:** AI prompt automatically adjust karta hai ki tools on hain ya off — jab tools off hon to user se kahata haiki unko Settings → Sub-agents chahiye.
+          - **Decision log:** har tool call, blocked action aur system event trace ho kar saved rahta hai — Dekhne ke liye Settings → Decision log.
+          - **Native device control:** battery status, volume, ringer, media control, vibration, apps kholna, URLs kholna.
+          - **Weather:** kisi bhi jagah current weather aur forecast (Open-Metee, koi API key needed nahi).
+          - **Study flashcards:** sawal/jawab card bana kar study deck me save.
+          - **Baaki sab waisa hi:** native STT/TTS (Phase 3), 10 themes, 8 orb styles, Play (Chess, Snake, Ludo, Carrom), 7 tools, 21 settings pages, BYOK AI chat.
+
+          ### Privacy & safety
+          - Tool calls device ke local resources se hote hain — koi external data nahi bhejti.
+          - API keys Android Keystore (AES-256-GCM) me encrypted, app state / backup me nahi.
+          - \\`allowBackup=false\\` + cleartext HTTP blocked.
+          - AI sirf us features ka use karega jo user ne on kiya hoga.
+
+          ### Install
+          1. APK download karo aur install karo (unknown sources allow karna padega).
+          2. App kholo → Settings → Brain & Providers me apni key daalo (ya baad me).
+          3. Settings → Sub-agents me on karein taaki tools chalu ho.
+          4. Home par orb dabao ya "Hey Vani" bolo. SHA-256 checksum \\\`$APK_NAME.sha256\\\` se verify kar sakte ho.
+
+          **Agla phase:** polish, accessibility audit, release hardening (background wake service, app lock, native permission deep-links), Play Store listing.
+EOF
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "artifacts/$APK_NAME" "artifacts/$APK_NAME.sha256" --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" "artifacts/$APK_NAME" "artifacts/$APK_NAME.sha256" \
+              --target "$GITHUB_SHA" \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --latest
+          fi
 
           ### Privacy & safety
           - Speech recognition device ke Android speech service se hota hai; on-device preference Android 13+ par bina network ka try karta hai.

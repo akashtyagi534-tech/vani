@@ -9,6 +9,8 @@ import { buildBackup, parseBackup } from '../../lib/backup';
 import { Logo, Section, Segmented, Sheet, ToggleRow } from '../../ui/kit';
 import { SettingsPageShell } from './Page';
 import { requestMicAccess } from '../../lib/voice';
+import { makeId } from '../../store/state';
+import type { DecisionKind } from '../../lib/tools/types';
 
 /* ─────────────────────────── Permissions ─────────────────────────── */
 
@@ -134,22 +136,23 @@ export function PermissionsPage() {
 
 /* ─────────────────────────── Decision log ─────────────────────────── */
 
-type LogKind = 'action' | 'blocked' | 'info';
-type LogEntry = { id: string; time: string; kind: LogKind; title: string; why: string };
+type LogKind = DecisionKind;
 
-const SEED_LOG: LogEntry[] = [
-  { id: 'l1', time: '09:42', kind: 'action', title: '“Kal ki meeting ka summary” yaad kiya', why: 'User ne memory poochhi thi; relevant note mila' },
-  { id: 'l2', time: '09:41', kind: 'info', title: 'Wake word detect hua', why: '“Hey Vani” · confidence 0.93 · threshold 0.70' },
-  { id: 'l3', time: '09:17', kind: 'blocked', title: 'Payment app automation pause kiya', why: 'Payment Guard ON tha — safety rule' },
-  { id: 'l4', time: '08:55', kind: 'action', title: 'Reminder set kiya: “Chai”', why: 'Time 10:00 · recurring nahi' },
-  { id: 'l5', time: '08:30', kind: 'info', title: 'Battery unrestricted check fail', why: 'Android ne app ko optimize kiya hua hai' },
-  { id: 'l6', time: 'Kal', kind: 'blocked', title: 'Unknown link par click rok diya', why: 'Scam Shield ne suspicious domain pakda' },
-];
+function logTime(ts: number): string {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return '—';
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  if (sameDay) {
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+}
 
 export function DecisionLogPage() {
-  const { data } = useApp();
+  const { data, dispatch } = useApp();
   const [filter, setFilter] = useState<'all' | LogKind>('all');
-  const [entries, setEntries] = useState<LogEntry[]>(SEED_LOG);
+  const entries = data.decisionLog;
 
   const filtered = useMemo(() => entries.filter((e) => filter === 'all' || e.kind === filter), [entries, filter]);
   const counts = useMemo(() => ({
@@ -159,28 +162,32 @@ export function DecisionLogPage() {
     info: entries.filter((e) => e.kind === 'info').length,
   }), [entries]);
 
-  const clear = () => setEntries([]);
+  const clear = () => dispatch({ type: 'CLEAR_DECISIONS' });
 
-  const refresh = () => {
-    const d = new Date();
-    const stamp = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    setEntries((prev) => [
-      { id: `l-${Date.now()}`, time: stamp, kind: 'info', title: 'Manual snapshot liya', why: `Mood: ${data.settings.mood} · Provider: ${data.settings.provider} · Agents on: ${Object.values(data.agents).filter(Boolean).length}` },
-      ...prev,
-    ]);
+  const snapshot = () => {
+    dispatch({
+      type: 'LOG_DECISION',
+      entry: {
+        id: makeId('log'),
+        ts: Date.now(),
+        kind: 'info',
+        title: 'Manual snapshot',
+        why: `Mood: ${data.settings.mood} · Provider: ${data.settings.provider} · Agents on: ${Object.values(data.agents).filter(Boolean).length} · Study cards: ${data.studyCards.length}`,
+      },
+    });
   };
 
   return (
     <SettingsPageShell
       title="Decision log"
       right={
-        <button type="button" className="icon-btn" onClick={refresh} aria-label="Add snapshot">
+        <button type="button" className="icon-btn" onClick={snapshot} aria-label="Add snapshot">
           <RotateCcw size={16} />
         </button>
       }
     >
       <p className="sub mb-3">
-        Vani ne kya kiya aur kyun — har decision ka short trace. Phase 4 me ye real orchestrator se bhara jayega.
+        Vani ne kya kiya aur kyun — har tool call, blocked action aur snapshot ka real trace. Ye entries is phone par hi save hoti hain.
       </p>
 
       <Segmented<'all' | LogKind>
@@ -196,7 +203,11 @@ export function DecisionLogPage() {
 
       {filtered.length === 0 ? (
         <div className="card text-center py-8 mt-4">
-          <p className="sub">Is filter me koi entry nahi hai.</p>
+          <p className="sub">
+            {entries.length === 0
+              ? 'Abhi koi entry nahi hai. Chat me Vani se koi tool chalwao — jaise “Delhi ka mausam batao” — phir yahan trace dikhega.'
+              : 'Is filter me koi entry nahi hai.'}
+          </p>
         </div>
       ) : (
         <div className="grid gap-2.5 mt-4">
@@ -216,8 +227,11 @@ export function DecisionLogPage() {
                 </span>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[0.88rem] font-semibold leading-snug">{e.title}</span>
-                    <span className="tiny font-mono shrink-0">{e.time}</span>
+                    <span className="text-[0.88rem] font-semibold leading-snug">
+                      {e.title}
+                      {e.tool && <span className="tiny font-mono ml-1.5" style={{ fontWeight: 400 }}>{e.tool}</span>}
+                    </span>
+                    <span className="tiny font-mono shrink-0">{logTime(e.ts)}</span>
                   </div>
                   <p className="tiny mt-1 leading-snug">{e.why}</p>
                 </div>
@@ -259,7 +273,7 @@ export function ConnectorsPage() {
         </span>
         <div className="min-w-0">
           <div className="font-bold text-[1rem]">{connected} connected · {CONNECTORS.length} available</div>
-          <p className="sub mt-1">Connectors se Vani tumhare apps ke andar kaam kar sakti hai. Real OAuth login Phase 4 me aayega.</p>
+          <p className="sub mt-1">Connectors se Vani tumhare apps ke andar kaam kar sakti hai. Real OAuth login abhi bhi future phase me hai — yahan sirf preference save hoti hai.</p>
         </div>
       </div>
 
@@ -291,7 +305,7 @@ export function ConnectorsPage() {
               </div>
               <div className="mt-2 pt-2 flex items-center justify-between" style={{ borderTop: '1px solid var(--border)' }}>
                 <span className="tiny font-mono" style={{ fontSize: '0.64rem' }}>{c.scopes}</span>
-                <span className="tiny">Phase 4 me OAuth</span>
+                <span className="tiny">OAuth — Phase 5</span>
               </div>
             </div>
           );
@@ -524,6 +538,15 @@ const DONE_PHASE_3 = [
   'Onboarding & Permissions: asli Android mic permission; browser preview me speechSynthesis fallback',
 ];
 
+const DONE_PHASE_4 = [
+  'AI tool calling: Gemini, Groq aur OpenRouter ke native function calling se real tools chalte hain',
+  'Phone tools (VaniTools): battery/network status, media volume, ringer mode, media keys, vibrate, open app, open link',
+  'Local reminders: AlarmManager + notification receiver, permission flow, chat se add/list/cancel',
+  'Live weather: Open-Meteo (bina API key) current temperature, feels-like, wind, rain chance',
+  'Memory aur Study: chat se “yaad rakho” aur naye flashcards seedha save hote hain',
+  'Decision log: har tool call, blocked action aur snapshot persisted trace ke saath',
+];
+
 export function AboutPage() {
   return (
     <SettingsPageShell title="About & Licences">
@@ -540,19 +563,20 @@ export function AboutPage() {
 
       <Section title="Details">
         <div className="list">
-          <InfoRow label="Phase" value="Phase 3 · Real voice" />
+          <InfoRow label="Phase" value="Phase 4 · Tools & skills" />
           <InfoRow label="AI providers" value="Gemini · Groq · OpenRouter" />
           <InfoRow label="Voice" value="Native STT + TTS · foreground wake word" />
+          <InfoRow label="Tools" value="Function calling · Android bridge · Open-Meteo · reminders" />
           <InfoRow label="Keys" value="BYOK · Android Keystore encrypted" />
           <InfoRow label="Data" value="Local + direct provider calls" />
           <InfoRow label="Platform" value="Android 8.0+ (min SDK 26)" />
         </div>
       </Section>
 
-      <Section title="Phase 3 me kya taiyaar hai">
+      <Section title="Phase 4 me kya taiyaar hai">
         <div className="card">
           <ul className="grid gap-2.5">
-            {DONE_PHASE_3.map((item) => (
+            {DONE_PHASE_4.map((item) => (
               <li key={item} className="flex items-start gap-2.5 text-[0.86rem] leading-snug">
                 <Check size={15} className="ok shrink-0 mt-0.5" />
                 <span>{item}</span>
@@ -564,8 +588,8 @@ export function AboutPage() {
 
       <Section title="Aage kya aayega">
         <div className="list">
-          <InfoRow label="Phase 4" value="Tool calling: search, phone control, reminders, games voice" />
-          <InfoRow label="Phase 5" value="Background wake service, connectors, deeper Android permissions" />
+          <InfoRow label="Phase 5" value="Connectors (OAuth), background wake service, deeper Android permissions" />
+          <InfoRow label="Tools scope" value="Phone control, weather, reminders, memory, study cards — calls, SMS aur notifications abhi nahi" />
         </div>
       </Section>
 

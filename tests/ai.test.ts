@@ -181,7 +181,7 @@ describe('provider request builders', () => {
     expect(prompt).toContain('Calm');
     expect(prompt).toContain('- Likes chai');
     expect(prompt).not.toContain('- \n');
-    expect(prompt).toContain('cannot yet hear voice');
+    expect(prompt).toContain('Tool calling is switched off right now');
     expect(buildSystemPrompt({})).not.toContain("user's name");
   });
 });

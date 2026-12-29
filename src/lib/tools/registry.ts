@@ -1,0 +1,386 @@
+import { fetchWeather } from './weather';
+import type { ToolContext, ToolDefinition, ToolOutcome } from './types';
+
+function objectSchema(properties: Record<string, unknown>, required: string[] = []): Record<string, unknown> {
+  return { type: 'object', properties, ...(required.length ? { required } : {}) };
+}
+
+function strArg(args: Record<string, unknown>, key: string): string {
+  const v = args[key];
+  if (typeof v === 'string') return v.trim();
+  if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+  return '';
+}
+
+function numArg(args: Record<string, unknown>, key: string): number | null {
+  const v = args[key];
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v))) return Number(v);
+  return null;
+}
+
+export function formatLocalDateTime(ms: number): string {
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return '—';
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    }).format(d);
+  } catch {
+    return d.toLocaleString();
+  }
+}
+
+/** Local "now" block included in the system prompt so the model can compute reminder times. */
+export function nowPromptBlock(nowMs: number): string {
+  const d = new Date(nowMs);
+  const local = formatLocalDateTime(nowMs);
+  const offsetMin = -d.getTimezoneOffset();
+  const sign = offsetMin >= 0 ? '+' : '-';
+  const abs = Math.abs(offsetMin);
+  const off = `${sign}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`;
+  return `Current local date and time: ${local} (${d.toISOString().slice(0, 19)}${off}).`;
+}
+
+const RINGER_LABEL: Record<string, string> = {
+  normal: 'normal (ring)',
+  silent: 'silent',
+  vibrate: 'vibrate',
+};
+
+const MEDIA_LABEL: Record<string, string> = {
+  play: 'play',
+  pause: 'pause',
+  toggle: 'play/pause',
+  next: 'next track',
+  previous: 'previous track',
+};
+
+const MEMORY_TAGS = ['preference', 'date', 'person', 'note'];
+
+export const TOOLS: ToolDefinition[] = [
+  {
+    name: 'get_time',
+    agent: 'core',
+    label: 'time',
+    description: "Get the phone's current local date and time.",
+    parameters: objectSchema({}),
+    async execute(_args, ctx) {
+      const ms = (ctx.now ?? Date.now)();
+      const d = new Date(ms);
+      const dateStr = d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      const timeStr = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+      return {
+        ok: true,
+        summary: `Aaj ${dateStr} hai aur abhi ${timeStr} hain.`,
+        data: { iso: d.toISOString(), local: formatLocalDateTime(ms) },
+      };
+    },
+  },
+  {
+    name: 'device_status',
+    agent: 'phone',
+    label: 'device',
+    description:
+      'Read phone status: battery level, charging, internet connectivity, media volume, ringer mode and device model.',
+    parameters: objectSchema({}),
+    async execute(_args, ctx) {
+      const s = await ctx.device.status();
+      const bits: string[] = [];
+      if (s.battery >= 0) bits.push(`Battery ${s.battery}%${s.charging ? ' (charging)' : ''}`);
+      else bits.push('Battery info available nahi');
+      bits.push(s.online ? `Internet on${s.network && s.network !== 'unknown' ? ` (${s.network})` : ''}` : 'Internet offline');
+      if (typeof s.volumePercent === 'number') bits.push(`Volume ${s.volumePercent}%`);
+      if (s.ringer) bits.push(`Ringer ${RINGER_LABEL[s.ringer] ?? s.ringer}`);
+      bits.push(s.model);
+      return { ok: true, summary: bits.join(' · ') + '.', data: s };
+    },
+  },
+  {
+    name: 'set_volume',
+    agent: 'phone',
+    label: 'volume',
+    description:
+      'Change the media volume. Use "level" (0-100) or "action" (up, down, mute, max).',
+    parameters: objectSchema(
+      {
+        level: { type: 'integer', minimum: 0, maximum: 100, description: 'Target media volume percentage (0-100).' },
+        action: { type: 'string', enum: ['up', 'down', 'mute', 'max'], description: 'Relative volume action.' },
+      },
+      [],
+    ),
+    async execute(args, ctx) {
+      const action = strArg(args, 'action').toLowerCase();
+      const levelRaw = numArg(args, 'level');
+      if (!action && levelRaw === null) {
+        return { ok: false, summary: 'Volume ke liye level (0-100) ya action (up/down/mute/max) batao.' };
+      }
+      if (action && !['up', 'down', 'mute', 'max'].includes(action)) {
+        return { ok: false, summary: `“${action}” volume action nahi hai — up, down, mute ya max use karo.` };
+      }
+      const level = levelRaw === null ? undefined : Math.max(0, Math.min(100, Math.round(levelRaw)));
+      const res = await ctx.device.setVolume({ ...(level !== undefined ? { level } : {}), ...(action ? { action } : {}) });
+      return { ok: true, summary: `Media volume ab ${res.percent}% hai.`, data: res };
+    },
+  },
+  {
+    name: 'set_ringer',
+    agent: 'phone',
+    label: 'ringer',
+    description: 'Switch the phone ringer mode between normal, silent and vibrate.',
+    parameters: objectSchema(
+      { mode: { type: 'string', enum: ['normal', 'silent', 'vibrate'], description: 'Desired ringer mode.' } },
+      ['mode'],
+    ),
+    async execute(args, ctx) {
+      const mode = strArg(args, 'mode').toLowerCase();
+      if (!['normal', 'silent', 'vibrate'].includes(mode)) {
+        return { ok: false, summary: 'Ringer mode normal, silent ya vibrate me se ek hona chahiye.' };
+      }
+      const res = await ctx.device.setRinger(mode);
+      return { ok: true, summary: `Ringer ab ${RINGER_LABEL[res.ringer] ?? res.ringer} mode me hai.`, data: res };
+    },
+  },
+  {
+    name: 'media_control',
+    agent: 'music',
+    label: 'media',
+    description: 'Control whatever music or media is playing: play, pause, toggle, next or previous.',
+    parameters: objectSchema(
+      { action: { type: 'string', enum: ['play', 'pause', 'toggle', 'next', 'previous'], description: 'Playback action.' } },
+      ['action'],
+    ),
+    async execute(args, ctx) {
+      const action = strArg(args, 'action').toLowerCase();
+      if (!['play', 'pause', 'toggle', 'next', 'previous'].includes(action)) {
+        return { ok: false, summary: 'Media action play, pause, toggle, next ya previous hona chahiye.' };
+      }
+      const res = await ctx.device.mediaControl(action);
+      return {
+        ok: true,
+        summary: `Media command bhej diya: ${MEDIA_LABEL[res.action] ?? res.action}.`,
+        data: res,
+      };
+    },
+  },
+  {
+    name: 'vibrate',
+    agent: 'phone',
+    label: 'vibrate',
+    description: 'Vibrate the phone briefly (10-2000 ms).',
+    parameters: objectSchema({ ms: { type: 'integer', minimum: 10, maximum: 2000, description: 'Pulse length in milliseconds.' } }, []),
+    async execute(args, ctx) {
+      const raw = numArg(args, 'ms');
+      const ms = Math.max(10, Math.min(2000, Math.round(raw ?? 150)));
+      const res = await ctx.device.vibrate(ms);
+      return { ok: true, summary: `Phone ko ${res.ms} ms vibrate kiya.`, data: res };
+    },
+  },
+  {
+    name: 'open_app',
+    agent: 'phone',
+    label: 'app',
+    description:
+      'Open an installed app by name. Known names: youtube, whatsapp, maps, settings, spotify, gmail, chrome, phone, messages, clock, calendar, playstore, instagram, camera.',
+    parameters: objectSchema({ name: { type: 'string', description: 'App name or alias, e.g. youtube.' } }, ['name']),
+    async execute(args, ctx) {
+      const name = strArg(args, 'name').toLowerCase();
+      if (!name) return { ok: false, summary: 'App ka naam batao (jaise youtube, whatsapp, settings).' };
+      const res = await ctx.device.openApp(name);
+      return { ok: true, summary: `“${res.opened}” app khol diya.`, data: res };
+    },
+  },
+  {
+    name: 'open_url',
+    agent: 'phone',
+    label: 'link',
+    description: 'Open an http(s) link in the phone browser.',
+    parameters: objectSchema({ url: { type: 'string', description: 'Full http(s) URL to open.' } }, ['url']),
+    async execute(args, ctx) {
+      let url = strArg(args, 'url');
+      if (!url) return { ok: false, summary: 'Link ka URL do.' };
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = `https://${url}`;
+      let parsed: URL;
+      try {
+        parsed = new URL(url);
+      } catch {
+        return { ok: false, summary: `“${url}” sahi URL nahi hai.` };
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return { ok: false, summary: 'Sirf http ya https link khol sakti hoon.' };
+      }
+      const res = await ctx.device.openUrl(parsed.toString());
+      return { ok: true, summary: `Link browser me khol diya: ${res.url}`, data: res };
+    },
+  },
+  {
+    name: 'reminder_add',
+    agent: 'reminder',
+    label: 'reminder',
+    description:
+      'Set a local reminder that fires a notification at a future time. Give either "in_minutes" (relative delay) or "when_iso" (ISO 8601 datetime with timezone, e.g. 2026-12-28T18:30:00+05:30).',
+    parameters: objectSchema(
+      {
+        title: { type: 'string', description: 'Short reminder title (max 80 chars).' },
+        body: { type: 'string', description: 'Optional extra detail (max 160 chars).' },
+        in_minutes: { type: 'integer', minimum: 1, maximum: 43200, description: 'Delay from now in minutes.' },
+        when_iso: { type: 'string', description: 'Future ISO 8601 datetime with timezone.' },
+      },
+      ['title'],
+    ),
+    async execute(args, ctx) {
+      const title = strArg(args, 'title').slice(0, 80);
+      if (!title) return { ok: false, summary: 'Reminder ka title batao.' };
+      const body = strArg(args, 'body').slice(0, 160);
+      const now = (ctx.now ?? Date.now)();
+      const inMin = numArg(args, 'in_minutes');
+      const whenIso = strArg(args, 'when_iso');
+      let triggerAt: number | null = null;
+      if (inMin !== null) {
+        if (inMin < 1 || inMin > 43_200) return { ok: false, summary: 'in_minutes 1 se 43200 (30 din) ke beech hona chahiye.' };
+        triggerAt = Math.ceil((now + inMin * 60_000) / 1000) * 1000;
+      } else if (whenIso) {
+        const parsed = Date.parse(whenIso);
+        if (!Number.isFinite(parsed)) {
+          return { ok: false, summary: 'when_iso sahi ISO time nahi hai — jaise 2026-12-28T18:30:00+05:30.' };
+        }
+        triggerAt = parsed;
+      } else {
+        return { ok: false, summary: 'Reminder ka time do — in_minutes ya when_iso.' };
+      }
+      if (triggerAt <= now + 1500) return { ok: false, summary: 'Ye time beet chuka hai ya abhi hi hai — aage ka time do.' };
+      if (triggerAt > now + 30 * 24 * 60 * 60 * 1000) {
+        return { ok: false, summary: 'Reminder 30 din se zyada aage nahi rakh sakti.' };
+      }
+      const notifyState = await ctx.device.ensureNotifications();
+      const saved = await ctx.device.addReminder({ title, body: body || undefined, triggerAt });
+      let note = '';
+      if (notifyState === 'denied') {
+        note = ' Lekin notification permission band hai — phone ki Settings me Vani ko notifications allow karo, tabhi alert dikhega.';
+      } else if (notifyState === 'unsupported' && ctx.device.kind === 'web') {
+        note = ' (Browser preview me reminder save hua hai; notification sirf Android app me aata hai.)';
+      }
+      return {
+        ok: true,
+        summary: `Reminder set: “${title}” — ${formatLocalDateTime(saved.triggerAt)}.${note}`,
+        data: saved,
+      };
+    },
+  },
+  {
+    name: 'reminder_list',
+    agent: 'reminder',
+    label: 'reminders',
+    description: 'List upcoming local reminders with their ids and times.',
+    parameters: objectSchema({}),
+    async execute(_args, ctx) {
+      const list = await ctx.device.listReminders();
+      if (list.length === 0) return { ok: true, summary: 'Koi reminder set nahi hai.', data: { reminders: [] } };
+      const text = list
+        .slice(0, 20)
+        .map((r) => `${r.id}: “${r.title}” — ${formatLocalDateTime(r.triggerAt)}${r.body ? ` (${r.body})` : ''}`)
+        .join('; ');
+      return { ok: true, summary: `Upcoming reminders (${list.length}): ${text}`, data: { reminders: list } };
+    },
+  },
+  {
+    name: 'reminder_cancel',
+    agent: 'reminder',
+    label: 'reminder',
+    description: 'Cancel a reminder by its id (get ids from reminder_list).',
+    parameters: objectSchema({ id: { type: 'string', description: 'Reminder id to cancel.' } }, ['id']),
+    async execute(args, ctx) {
+      const id = strArg(args, 'id');
+      if (!id) return { ok: false, summary: 'Reminder id do (reminder_list se milti hai).' };
+      const cancelled = await ctx.device.cancelReminder(id);
+      if (!cancelled) return { ok: false, summary: `“${id}” naam ka koi reminder nahi mila.` };
+      return { ok: true, summary: `Reminder cancel kar diya (${id}).`, data: { id } };
+    },
+  },
+  {
+    name: 'weather',
+    agent: 'weather',
+    label: 'weather',
+    description: 'Get the current weather and today\'s forecast for a city or place. Uses Open-Meteo, no API key needed.',
+    parameters: objectSchema({ place: { type: 'string', description: 'City or place name, e.g. Delhi, Mumbai, London.' } }, ['place']),
+    async execute(args, ctx) {
+      const place = strArg(args, 'place');
+      if (!place) return { ok: false, summary: 'Jagah ka naam batao (jaise Delhi, Mumbai).' };
+      const report = await fetchWeather(place, { transport: ctx.transport });
+      return { ok: true, summary: report.summary, data: report };
+    },
+  },
+  {
+    name: 'save_memory',
+    agent: 'memory',
+    label: 'memory',
+    description: 'Save a durable fact about the user (preference, date, person or note) to Vani\'s memory when they ask you to remember something.',
+    parameters: objectSchema(
+      {
+        text: { type: 'string', description: 'The fact to remember, short and clear (max 140 chars).' },
+        tag: { type: 'string', enum: MEMORY_TAGS, description: 'Memory category (default note).' },
+      },
+      ['text'],
+    ),
+    async execute(args, ctx) {
+      const text = strArg(args, 'text').slice(0, 140);
+      if (!text) return { ok: false, summary: 'Kya yaad rakhna hai wo text do.' };
+      const rawTag = strArg(args, 'tag').toLowerCase();
+      const tag = MEMORY_TAGS.includes(rawTag) ? rawTag : 'note';
+      ctx.saveMemory(text, tag);
+      return { ok: true, summary: `Yaad rakh liya: “${text}”.`, data: { text, tag } };
+    },
+  },
+  {
+    name: 'add_flashcard',
+    agent: 'study',
+    label: 'flashcard',
+    description: 'Add a question/answer flashcard to the Study deck so the user can revise it later.',
+    parameters: objectSchema(
+      {
+        question: { type: 'string', description: 'Question or prompt (max 200 chars).' },
+        answer: { type: 'string', description: 'Answer or explanation (max 400 chars).' },
+      },
+      ['question', 'answer'],
+    ),
+    async execute(args, ctx) {
+      const question = strArg(args, 'question').slice(0, 200);
+      const answer = strArg(args, 'answer').slice(0, 400);
+      if (!question || !answer) return { ok: false, summary: 'Flashcard ke liye question aur answer dono do.' };
+      ctx.addStudyCard(question, answer);
+      return { ok: true, summary: `Study deck me naya card add ho gaya: “${question}”.`, data: { question } };
+    },
+  },
+];
+
+export function toolByAgent(agent: string, enabled: Record<string, boolean>): ToolDefinition[] {
+  return TOOLS.filter((t) => t.agent === 'core' || enabled[t.agent] !== false);
+}
+
+/** AI-facing tool declarations, only for tools whose sub-agent is switched on. */
+export function getToolSpecs(enabled: Record<string, boolean>): { name: string; description: string; parameters: Record<string, unknown> }[] {
+  return toolByAgent('', enabled).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }));
+}
+
+export async function runTool(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutcome> {
+  const def = TOOLS.find((t) => t.name === name);
+  if (!def) return { ok: false, summary: `Tool “${name}” available nahi hai.` };
+  if (def.agent !== 'core' && !ctx.agentEnabled(def.agent)) {
+    return {
+      ok: false,
+      blocked: true,
+      summary: `“${def.name}” ke liye ${def.agent} agent off hai — Settings → Sub-agents me on karo.`,
+    };
+  }
+  try {
+    const clean = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
+    return await def.execute(clean, ctx);
+  } catch (err) {
+    return { ok: false, summary: err instanceof Error && err.message ? err.message : `${def.label} nahi ho paya.` };
+  }
+}

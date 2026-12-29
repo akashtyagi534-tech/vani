@@ -3,6 +3,7 @@ import { ORB_STYLE_IDS, type OrbStyleId, isOrbStyleId } from '../lib/orbs';
 import { MOODS, type MoodId } from '../lib/moods';
 import { PROVIDER_IDS, cleanModelId, isProviderId, type ProviderId } from '../lib/ai/catalog';
 import { DEFAULT_VOICE_LANG, cleanVoiceLangPref } from '../lib/voice/language';
+import type { DecisionEntry, DecisionKind, StudyCard } from '../lib/tools/types';
 
 export type { ProviderId };
 
@@ -21,9 +22,13 @@ export type ChatMessage = {
   /** User-facing failure text when the reply could not be completed. */
   error?: string;
   errorCode?: string;
+  /** Tools Vani used while producing this reply (shown as small chips under the bubble). */
+  tools?: ChatToolChip[];
 };
 
-export type ReplyPatch = Partial<Pick<ChatMessage, 'pending' | 'stopped' | 'error' | 'errorCode'>>;
+export type ChatToolChip = { name: string; label: string; ok: boolean; pending?: boolean };
+
+export type ReplyPatch = Partial<Pick<ChatMessage, 'pending' | 'stopped' | 'error' | 'errorCode' | 'tools'>>;
 
 export type Conversation = {
   id: string;
@@ -83,6 +88,10 @@ export type AppData = {
   memories: MemoryNote[];
   permissions: Record<string, boolean>;
   secretUnlocked: boolean;
+  /** Real trace of tools Vani ran, blocked or reported (Settings → Decision log). */
+  decisionLog: DecisionEntry[];
+  /** Study deck; starter cards + cards added by Vani via the add_flashcard tool. */
+  studyCards: StudyCard[];
 };
 
 export type AppAction =
@@ -99,6 +108,7 @@ export type AppAction =
   | { type: 'ADD_MESSAGE'; conversationId: string; message: ChatMessage; title?: string }
   | { type: 'BEGIN_REPLY'; conversationId: string; message: ChatMessage }
   | { type: 'APPEND_REPLY'; conversationId: string; messageId: string; delta: string }
+  | { type: 'SET_REPLY_TOOLS'; conversationId: string; messageId: string; tools: ChatToolChip[] }
   | { type: 'END_REPLY'; conversationId: string; messageId: string; patch?: ReplyPatch }
   | { type: 'TRUNCATE_AFTER_LAST_USER'; conversationId: string }
   | { type: 'CLEAR_CONVERSATION'; id: string }
@@ -107,6 +117,11 @@ export type AppAction =
   | { type: 'ADD_MEMORY'; note: MemoryNote }
   | { type: 'DELETE_MEMORY'; id: string }
   | { type: 'CLEAR_MEMORY' }
+  | { type: 'LOG_DECISION'; entry: DecisionEntry }
+  | { type: 'CLEAR_DECISIONS' }
+  | { type: 'ADD_STUDY_CARD'; card: StudyCard }
+  | { type: 'DELETE_STUDY_CARD'; id: string }
+  | { type: 'SET_STUDY_KNOWN'; id: string; known: boolean }
   | { type: 'UNLOCK_SECRET' }
   | { type: 'LOCK_SECRET' }
   | { type: 'RESET_ALL' }
@@ -181,6 +196,7 @@ export const DEFAULT_FLAGS: Record<string, boolean> = {
   'perm.camera': false,
   'perm.location': false,
   'perm.files': false,
+  'tools.enabled': true,
 };
 
 export const DEFAULT_VALUES: Record<string, string | number> = {
@@ -259,6 +275,18 @@ export const DEFAULT_PERMISSIONS: Record<string, boolean> = {
 const SEED_CONV_ID = 'conv-seed-1';
 const SEED_NOW = 1798400000000;
 
+/** Starter Study deck — upgraded to real persisted cards in Phase 4. */
+export function defaultStudyCards(now = SEED_NOW): StudyCard[] {
+  return [
+    { id: 'card-1', question: 'What does “BYOK” stand for?', answer: 'Bring Your Own Key — you plug in your own AI provider key instead of the app shipping one.', known: false, createdAt: now },
+    { id: 'card-2', question: 'React me state update kaise karte hain?', answer: 'useState hook se; functional components me useState [value, setValue] deta hai.', known: false, createdAt: now },
+    { id: 'card-3', question: 'Duniya ka sabse bada mahadeep kaunsa hai?', answer: 'Asia — area aur population dono me sabse bada.', known: false, createdAt: now },
+    { id: 'card-4', question: 'What is the time complexity of binary search?', answer: 'O(log n) — har step me search space aadha ho jaata hai.', known: false, createdAt: now },
+    { id: 'card-5', question: 'Capacitor kya karta hai?', answer: 'Web app ko native Android/iOS shell me chalata hai aur JS se native APIs bridge karta hai.', known: false, createdAt: now },
+    { id: 'card-6', question: 'Photosynthesis me kaunsi gas use hoti hai?', answer: 'Carbon dioxide (CO₂) — paani aur sunlight ke saath glucose banta hai.', known: false, createdAt: now },
+  ];
+}
+
 export function createInitialData(now = Date.now()): AppData {
   return {
     version: STATE_VERSION,
@@ -288,6 +316,8 @@ export function createInitialData(now = Date.now()): AppData {
     ],
     permissions: { ...DEFAULT_PERMISSIONS },
     secretUnlocked: false,
+    decisionLog: [],
+    studyCards: defaultStudyCards(),
   };
 }
 
@@ -403,6 +433,32 @@ export function sanitizeHydrated(parsed: Partial<AppData>): AppData {
     ? (parsed.activeConversationId as string)
     : conversations[0]?.id ?? null;
   const memories = Array.isArray(parsed.memories) ? parsed.memories : base.memories;
+  const rawLog = Array.isArray(parsed.decisionLog) ? parsed.decisionLog : [];
+  const decisionLog: DecisionEntry[] = rawLog
+    .filter((e): e is DecisionEntry => Boolean(e) && typeof e === 'object')
+    .map((e) => ({
+      id: typeof e.id === 'string' && e.id ? e.id : makeId('log'),
+      ts: typeof e.ts === 'number' && Number.isFinite(e.ts) ? e.ts : Date.now(),
+      kind: (e.kind === 'action' || e.kind === 'blocked' || e.kind === 'info' ? e.kind : 'info') as DecisionKind,
+      title: typeof e.title === 'string' ? e.title.slice(0, 120) : 'Decision',
+      why: typeof e.why === 'string' ? e.why.slice(0, 400) : '',
+      ...(typeof e.tool === 'string' && e.tool ? { tool: e.tool.slice(0, 40) } : {}),
+    }))
+    .slice(0, 100);
+  const rawCards = Array.isArray(parsed.studyCards) ? parsed.studyCards : null;
+  const studyCards: StudyCard[] = rawCards
+    ? rawCards
+        .filter((c): c is StudyCard => Boolean(c) && typeof c === 'object' && typeof c.id === 'string')
+        .filter((c) => typeof c.question === 'string' && typeof c.answer === 'string' && c.question.trim() !== '' && c.answer.trim() !== '')
+        .map((c) => ({
+          id: c.id,
+          question: c.question.slice(0, 200),
+          answer: c.answer.slice(0, 400),
+          known: Boolean(c.known),
+          createdAt: typeof c.createdAt === 'number' && Number.isFinite(c.createdAt) ? c.createdAt : Date.now(),
+        }))
+        .slice(0, 100)
+    : base.studyCards;
   return {
     ...base,
     ...parsed,
@@ -416,6 +472,8 @@ export function sanitizeHydrated(parsed: Partial<AppData>): AppData {
     conversations,
     activeConversationId,
     memories,
+    decisionLog,
+    studyCards,
     onboardingDone: Boolean(parsed.onboardingDone),
     secretUnlocked: Boolean(parsed.secretUnlocked),
   };
@@ -504,6 +562,18 @@ export function reducer(state: AppData, action: AppAction): AppData {
           return changed ? { ...c, messages } : c;
         }),
       };
+    case 'SET_REPLY_TOOLS':
+      return {
+        ...state,
+        conversations: state.conversations.map((c) =>
+          c.id === action.conversationId
+            ? {
+                ...c,
+                messages: c.messages.map((m) => (m.id === action.messageId ? { ...m, tools: action.tools } : m)),
+              }
+            : c,
+        ),
+      };
     case 'END_REPLY':
       return {
         ...state,
@@ -551,6 +621,19 @@ export function reducer(state: AppData, action: AppAction): AppData {
       return { ...state, memories: state.memories.filter((m) => m.id !== action.id) };
     case 'CLEAR_MEMORY':
       return { ...state, memories: [] };
+    case 'LOG_DECISION':
+      return { ...state, decisionLog: [action.entry, ...state.decisionLog].slice(0, 100) };
+    case 'CLEAR_DECISIONS':
+      return { ...state, decisionLog: [] };
+    case 'ADD_STUDY_CARD':
+      return { ...state, studyCards: [action.card, ...state.studyCards].slice(0, 100) };
+    case 'DELETE_STUDY_CARD':
+      return { ...state, studyCards: state.studyCards.filter((c) => c.id !== action.id) };
+    case 'SET_STUDY_KNOWN':
+      return {
+        ...state,
+        studyCards: state.studyCards.map((c) => (c.id === action.id ? { ...c, known: action.known } : c)),
+      };
     case 'UNLOCK_SECRET':
       return { ...state, secretUnlocked: true };
     case 'LOCK_SECRET':

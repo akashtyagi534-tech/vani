@@ -92,6 +92,44 @@ export interface VaniTtsPlugin {
   ): Promise<{ remove: () => Promise<void> }>;
 }
 
+export type NativeToolPermissionMap = { notifications?: NativeSpeechPermissionState };
+
+export type NativeDeviceStatus = {
+  battery: number;
+  charging: boolean;
+  online: boolean;
+  network: string;
+  volume?: number;
+  maxVolume?: number;
+  volumePercent?: number;
+  ringer?: string;
+  sdk: number;
+  model: string;
+};
+
+export type NativeReminder = {
+  id: string;
+  title: string;
+  body: string;
+  triggerAt: number;
+};
+
+export interface VaniToolsPlugin {
+  deviceStatus(): Promise<NativeDeviceStatus>;
+  setVolume(options: { level?: number; action?: string }): Promise<{ level: number; max: number; percent: number }>;
+  setRinger(options: { mode: string }): Promise<{ ringer: string }>;
+  mediaControl(options: { action: string }): Promise<{ action: string; ok: boolean }>;
+  vibrate(options: { ms?: number }): Promise<{ ms: number }>;
+  openApp(options: { name: string }): Promise<{ opened: string }>;
+  openUrl(options: { url: string }): Promise<{ url: string }>;
+  reminderAdd(options: { id?: string; title: string; body?: string; triggerAt: number }): Promise<NativeReminder>;
+  reminderList(): Promise<{ reminders: NativeReminder[] }>;
+  reminderCancel(options: { id: string }): Promise<{ cancelled: boolean }>;
+  reminderCancelAll(): Promise<{ cancelled: number }>;
+  checkPermissions(): Promise<NativeToolPermissionMap>;
+  requestPermissions(options?: { permissions?: string[] }): Promise<NativeToolPermissionMap>;
+}
+
 /**
  * Local Capacitor plugins implemented in android/app/src/main/java/com/akashtyagi/vani/.
  * On the web / jsdom build they are inert proxies; callers check isNativeAndroid() first
@@ -101,6 +139,7 @@ export const VaniHttp = registerPlugin<VaniHttpPlugin>('VaniHttp');
 export const VaniSecure = registerPlugin<VaniSecurePlugin>('VaniSecure');
 export const VaniSpeech = registerPlugin<VaniSpeechPlugin>('VaniSpeech');
 export const VaniTts = registerPlugin<VaniTtsPlugin>('VaniTts');
+export const VaniTools = registerPlugin<VaniToolsPlugin>('VaniTools');
 
 export function isNativeAndroid(): boolean {
   try {
