@@ -731,6 +731,15 @@ export function VoicePage() {
             on={flags['voice.wakeBeep'] !== false}
             onChange={(v) => setFlag('voice.wakeBeep', v)}
           />
+          <div className="px-4 py-3 flex items-center justify-between gap-2">
+            <div>
+              <div className="text-[0.9rem] font-semibold">Hey Vani Recording Studio</div>
+              <p className="text-[0.74rem] muted leading-snug">Phone par WAV record karo, Colab ZIP export karo, ya trained <code>model.tflite</code> import karo.</p>
+            </div>
+            <button type="button" className="btn btn-sm btn-primary shrink-0" onClick={() => { window.location.hash = '#/wakeword-studio'; }}>
+              Open Studio
+            </button>
+          </div>
         </div>
         <p className="tiny mt-2 px-1 leading-snug">
           Foreground wake listening uses SpeechRecognizer while Home is open. Background mode uses VaniForegroundService with live Silero VAD + DTLN-AEC; a dedicated trained “Hey Vani” neural wake-word .tflite model is still pending.

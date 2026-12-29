@@ -20,6 +20,12 @@ public class VaniWakeWordEngine {
     public static final int DEFAULT_REQUIRED_HITS = 2;
     public static final long DEFAULT_COOLDOWN_MS = 1500L;
 
+    private static final VaniWakeWordEngine SHARED = new VaniWakeWordEngine();
+
+    public static VaniWakeWordEngine getShared() {
+        return SHARED;
+    }
+
     private Interpreter interpreter;
     private int[] inputShape = new int[0];
     private DataType inputType = DataType.FLOAT32;
@@ -98,6 +104,22 @@ public class VaniWakeWordEngine {
         return interpreter != null;
     }
 
+    public synchronized String getInputTypeName() {
+        return inputType != null ? inputType.name() : "UNKNOWN";
+    }
+
+    public synchronized String getOutputTypeName() {
+        return outputType != null ? outputType.name() : "UNKNOWN";
+    }
+
+    public synchronized String getInputShapeSummary() {
+        return Arrays.toString(inputShape);
+    }
+
+    public synchronized int getInputElementCount() {
+        return inputElementCount;
+    }
+
     public synchronized String getStatusMessage() {
         if (isLoaded()) {
             return "custom-tflite (" + inputType + ") " + Arrays.toString(inputShape)
@@ -108,22 +130,40 @@ public class VaniWakeWordEngine {
             : lastError;
     }
 
-    /** Pure quantization helper (unit-testable on desktop JVM). */
+    /**
+     * Pure signed INT8 quantization helper (double intermediate precision + NaN/Inf guard).
+     * Non-finite inputs map safely to clamped zeroPoint (representing real 0.0).
+     */
     public static int quantizeInt8(float value, float scale, int zeroPoint) {
-        float s = scale > 0f ? scale : 1.0f;
-        return Math.max(-128, Math.min(127, Math.round(value / s) + zeroPoint));
+        if (!Float.isFinite(value)) return Math.max(-128, Math.min(127, zeroPoint));
+        double s = (Float.isFinite(scale) && scale > 0f) ? (double) scale : 1.0d;
+        double scaled = ((double) value / s) + (double) zeroPoint;
+        if (!Double.isFinite(scaled)) {
+            return scaled > 0d ? 127 : (scaled < 0d ? -128 : Math.max(-128, Math.min(127, zeroPoint)));
+        }
+        long rounded = Math.round(scaled);
+        return (int) Math.max(-128L, Math.min(127L, rounded));
     }
 
-    /** Pure unsigned quantization helper (unit-testable on desktop JVM). */
+    /**
+     * Pure unsigned UINT8 quantization helper (double intermediate precision + NaN/Inf guard).
+     */
     public static int quantizeUInt8(float value, float scale, int zeroPoint) {
-        float s = scale > 0f ? scale : 1.0f;
-        return Math.max(0, Math.min(255, Math.round(value / s) + zeroPoint));
+        if (!Float.isFinite(value)) return Math.max(0, Math.min(255, zeroPoint));
+        double s = (Float.isFinite(scale) && scale > 0f) ? (double) scale : 1.0d;
+        double scaled = ((double) value / s) + (double) zeroPoint;
+        if (!Double.isFinite(scaled)) {
+            return scaled > 0d ? 255 : (scaled < 0d ? 0 : Math.max(0, Math.min(255, zeroPoint)));
+        }
+        long rounded = Math.round(scaled);
+        return (int) Math.max(0L, Math.min(255L, rounded));
     }
 
-    /** Pure dequantization helper (unit-testable on desktop JVM). */
+    /** Pure dequantization helper (double intermediate precision + safe scale guard). */
     public static float dequantize(int qVal, float scale, int zeroPoint) {
-        float s = scale > 0f ? scale : 1.0f;
-        return (qVal - zeroPoint) * s;
+        double s = (Float.isFinite(scale) && scale > 0f) ? (double) scale : 1.0d;
+        double out = ((double) qVal - (double) zeroPoint) * s;
+        return Double.isFinite(out) ? (float) out : 0f;
     }
 
     public synchronized float score(float[] features) {

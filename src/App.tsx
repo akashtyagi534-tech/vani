@@ -11,6 +11,7 @@ import { BrowserTool, CodeTool, ImagesTool, MarketTool, RelayTool, StudyTool, Te
 import { FilesTool, OcrTool, TranslateTool } from './screens/tools/ExtraTools';
 import { RagKnowledgePage } from './screens/settings/EcosystemPages';
 import { NotificationsScreen, ScanScreen, YaadeinScreen } from './screens/ReferenceScreens';
+import { WakeWordStudioScreen } from './screens/WakeWordStudioScreen';
 import { SettingsHub } from './screens/settings/SettingsHub';
 import { SettingsPage } from './screens/settings/SettingsPage';
 import { BottomNav } from './ui/BottomNav';
@@ -87,6 +88,10 @@ function Router() {
         break;
       case 'notifications':
         page = <NotificationsScreen />;
+        showNav = false;
+        break;
+      case 'wakeword-studio':
+        page = <WakeWordStudioScreen />;
         showNav = false;
         break;
       case 'chat':

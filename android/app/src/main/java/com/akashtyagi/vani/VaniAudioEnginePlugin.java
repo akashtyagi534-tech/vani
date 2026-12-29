@@ -42,7 +42,7 @@ public class VaniAudioEnginePlugin extends Plugin {
     private final SileroVadProcessor sileroVad = new SileroVadProcessor();
     private final DtlnAecProcessor dtlnAec = new DtlnAecProcessor();
     private final YamnetClassifier yamnet = new YamnetClassifier();
-    private final VaniWakeWordEngine wakeEngine = new VaniWakeWordEngine();
+    private final VaniWakeWordEngine wakeEngine = VaniWakeWordEngine.getShared();
 
     private final AtomicBoolean streaming = new AtomicBoolean(false);
     private Thread captureThread;
