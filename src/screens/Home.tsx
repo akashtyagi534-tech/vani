@@ -14,6 +14,7 @@ import { MOODS, getMood, type MoodId } from '../lib/moods';
 import { makeId, type ChatToolChip } from '../store/state';
 import { PROVIDER_LABELS, resolveModel } from '../lib/ai/catalog';
 import { runChat } from '../lib/ai/agent';
+import { buildFallbackChain } from '../lib/ai/fallback';
 import { buildSystemPrompt } from '../lib/ai/providers';
 import { missingKeyError, toAiError } from '../lib/ai/errors';
 import { getDeviceBridge, getActiveToolsWithPlugins, nowPromptBlock, runTool, type ToolContext } from '../lib/tools';
@@ -27,6 +28,7 @@ import {
   isVoiceStopCommand,
   playWakeBeep,
   resolveVoiceLang,
+  runOfflineCommand,
   stopSpeaking,
   subscribeTts,
   useDictation,
@@ -203,18 +205,79 @@ export function HomeScreen() {
     setLiveChips([]);
     setLiveError(null);
 
-    if (!key) {
-      const err = missingKeyError(PROVIDER_LABELS[provider]);
-      dispatch({
-        type: 'END_REPLY',
-        conversationId: convId,
-        messageId: assistantId,
-        patch: { pending: false, errorCode: err.code, error: err.message },
+    const toolCtx: ToolContext = {
+      agentEnabled: (id: string) => cur.flags['tools.enabled'] !== false && cur.agents[id] !== false,
+      saveMemory: (text, tag) => {
+        dispatch({ type: 'ADD_MEMORY', note: { id: makeId('mem'), text, tag, createdAt: Date.now() } });
+      },
+      addStudyCard: (question, answer) => {
+        dispatch({
+          type: 'ADD_STUDY_CARD',
+          card: { id: makeId('card'), question, answer, known: false, createdAt: Date.now() },
+        });
+      },
+      device: getDeviceBridge(),
+      installedSkills: cur.installedSkills,
+      installedPlugins: cur.installedPlugins,
+    };
+
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    if (!key || isOffline) {
+      setLiveThinking(true);
+      void runOfflineCommand(trimmed, toolCtx).then((off) => {
+        setLiveThinking(false);
+        if (off.handled && off.intent && off.outcome) {
+          const reply = off.outcome.summary;
+          setLiveReplyText(reply);
+          setLiveChips([{ name: off.intent.tool, label: off.intent.label, ok: off.outcome.ok && !off.outcome.blocked }]);
+          dispatch({
+            type: 'APPEND_REPLY',
+            conversationId: convId,
+            messageId: assistantId,
+            delta: reply,
+          });
+          dispatch({
+            type: 'END_REPLY',
+            conversationId: convId,
+            messageId: assistantId,
+            patch: { pending: false },
+          });
+          dispatch({
+            type: 'LOG_DECISION',
+            entry: {
+              id: makeId('log'),
+              ts: Date.now(),
+              kind: off.outcome.blocked ? 'blocked' : off.outcome.ok ? 'action' : 'info',
+              title: `${off.intent.label} (offline)`,
+              why: reply,
+              tool: off.intent.tool,
+            },
+          });
+          if (liveActiveRef.current) awaitingLiveTtsRef.current = true;
+          void enqueueSpeechChunk({
+            sessionId: assistantId,
+            text: reply,
+            lang: voiceLang,
+            rate: cur.settings.ttsRate,
+            pitch: cur.settings.pitch,
+            voice: savedVoice || undefined,
+          }).catch(() => { awaitingLiveTtsRef.current = false; });
+          finishSpeechQueue(assistantId);
+          return;
+        }
+        const err = !key
+          ? missingKeyError(PROVIDER_LABELS[provider])
+          : { code: 'offline', message: 'Internet offline hai — offline commands (time, battery, torch, volume, open app, reminder) bina key ke chalte hain.' };
+        dispatch({
+          type: 'END_REPLY',
+          conversationId: convId,
+          messageId: assistantId,
+          patch: { pending: false, errorCode: err.code, error: err.message },
+        });
+        setLiveError({ code: err.code, message: err.message });
+        liveActiveRef.current = false;
+        setLiveActive(false);
       });
-      setLiveError({ code: err.code, message: err.message });
-      setLiveThinking(false);
-      liveActiveRef.current = false;
-      setLiveActive(false);
       return;
     }
 
@@ -241,22 +304,6 @@ export function HomeScreen() {
       toolHints: activeTools.map((t) => `${t.name}: ${t.description}`),
       skillsPrompt: buildSkillIndexPrompt(cur.installedSkills),
     });
-
-    const toolCtx: ToolContext = {
-      agentEnabled: (id: string) => cur.flags['tools.enabled'] !== false && cur.agents[id] !== false,
-      saveMemory: (text, tag) => {
-        dispatch({ type: 'ADD_MEMORY', note: { id: makeId('mem'), text, tag, createdAt: Date.now() } });
-      },
-      addStudyCard: (question, answer) => {
-        dispatch({
-          type: 'ADD_STUDY_CARD',
-          card: { id: makeId('card'), question, answer, known: false, createdAt: Date.now() },
-        });
-      },
-      device: getDeviceBridge(),
-      installedSkills: cur.installedSkills,
-      installedPlugins: cur.installedPlugins,
-    };
 
     const speechBuf = new SentenceStreamBuffer();
     let queuedAnySpeech = false;
@@ -291,6 +338,8 @@ export function HomeScreen() {
       temperature: cur.settings.temperature,
       signal: controller.signal,
       tools: activeTools,
+      maxRetries: 1,
+      fallbackCandidates: buildFallbackChain(provider, cur.secrets).slice(1),
       runTool: (name, args) => runTool(name, args, toolCtx),
       onDelta: (delta) => {
         if (controller.signal.aborted) return;

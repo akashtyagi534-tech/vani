@@ -1,5 +1,6 @@
 import { PROVIDER_LABELS, type ProviderId } from './catalog';
 import { AiError, missingKeyError, statusToAiError, toAiError } from './errors';
+import { isFallbackEligibleError, type FallbackCandidate } from './fallback';
 import { estimateTokens, recordAiUsage } from './usage';
 import {
   buildModelRequest,
@@ -43,10 +44,23 @@ export type AgentOptions = {
   runTool?: (name: string, args: Record<string, unknown>) => Promise<ToolOutcome>;
   /** Maximum model round-trips when tools are active (default 5). */
   maxSteps?: number;
+  /** Optional transient retries for rate_limit/server/timeout errors (default 0 for deterministic callers). */
+  maxRetries?: number;
+  /** Optional failover providers tried automatically if the primary fails with an eligible error. */
+  fallbackCandidates?: FallbackCandidate[];
   onDelta?: (delta: string) => void;
   onToolStart?: (call: ToolCall, label: string) => void;
   onToolEnd?: (call: ToolCall, label: string, outcome: ToolOutcome) => void;
 };
+
+function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(new AiError('aborted', 'Reply rok diya.')); return; }
+    const t = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+    const onAbort = () => { clearTimeout(t); reject(new AiError('aborted', 'Reply rok diya.')); };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 export type AgentResult = {
   text: string;
@@ -268,22 +282,45 @@ export async function runChat(opts: AgentOptions): Promise<AgentResult> {
       opts.onDelta?.(delta);
     };
     const promptEst = estimateTokens((opts.system ?? '') + ' ' + turns.map((t) => (t.role === 'tool' ? t.content : t.text)).join(' '));
-    let result: StepResult;
-    try {
-      result = useStream
-        ? await runStreamStep(transport, req, opts.provider, providerName, isWeb, opts.signal, emit)
-        : await runNonStream(transport, req, opts.provider, providerName, isWeb, opts.signal);
-    } catch (err) {
-      const mapped = err instanceof AiError ? err : toAiError(err, providerName);
-      recordAiUsage({
-        provider: opts.provider,
-        ok: false,
-        offline: mapped.code === 'offline',
-        promptTokens: promptEst,
-        error: mapped.message,
-      });
-      throw err;
+    const maxRetries = Math.max(0, Math.min(2, opts.maxRetries ?? 0));
+    let result: StepResult | undefined;
+    let lastStepErr: unknown;
+    for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+      try {
+        result = useStream
+          ? await runStreamStep(transport, req, opts.provider, providerName, isWeb, opts.signal, emit)
+          : await runNonStream(transport, req, opts.provider, providerName, isWeb, opts.signal);
+        break;
+      } catch (err) {
+        lastStepErr = err;
+        const mapped = err instanceof AiError ? err : toAiError(err, providerName);
+        if (attempt < maxRetries && isFallbackEligibleError(mapped.code) && mapped.code !== 'offline' && !opts.signal?.aborted) {
+          await sleepAbortable(Math.min(2500, 350 * (attempt + 1)), opts.signal);
+          continue;
+        }
+        recordAiUsage({
+          provider: opts.provider,
+          ok: false,
+          offline: mapped.code === 'offline',
+          promptTokens: promptEst,
+          error: mapped.message,
+        });
+        // Try alternate configured provider once if primary has not streamed partial text yet.
+        if (!fullText && opts.fallbackCandidates?.length && isFallbackEligibleError(mapped.code) && !opts.signal?.aborted) {
+          const next = opts.fallbackCandidates.find((c) => c.provider !== opts.provider && c.key.trim());
+          if (next) {
+            return runChat({
+              ...opts,
+              provider: next.provider,
+              key: next.key,
+              fallbackCandidates: opts.fallbackCandidates.filter((c) => c.provider !== opts.provider && c.provider !== next.provider),
+            });
+          }
+        }
+        throw err;
+      }
     }
+    if (!result) throw lastStepErr ?? new AiError('server', 'No reply received.');
     recordAiUsage({
       provider: opts.provider,
       ok: true,

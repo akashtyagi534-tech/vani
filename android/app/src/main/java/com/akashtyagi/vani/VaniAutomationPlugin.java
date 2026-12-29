@@ -485,12 +485,27 @@ public class VaniAutomationPlugin extends Plugin {
         String action;
         switch (target == null ? "" : target.toLowerCase()) {
             case "wifi": action = Settings.ACTION_WIFI_SETTINGS; break;
+            case "wifi_panel":
+                action = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
+                    ? Settings.Panel.ACTION_WIFI
+                    : Settings.ACTION_WIFI_SETTINGS;
+                break;
+            case "volume_panel":
+                action = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
+                    ? Settings.Panel.ACTION_VOLUME
+                    : Settings.ACTION_SOUND_SETTINGS;
+                break;
             case "bluetooth": action = Settings.ACTION_BLUETOOTH_SETTINGS; break;
+            case "nfc": action = Settings.ACTION_NFC_SETTINGS; break;
             case "dnd": action = Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS; break;
             case "sound": action = Settings.ACTION_SOUND_SETTINGS; break;
-            case "display": action = Settings.ACTION_DISPLAY_SETTINGS; break;
+            case "display":
+            case "brightness": action = Settings.ACTION_DISPLAY_SETTINGS; break;
             case "date": action = Settings.ACTION_DATE_SETTINGS; break;
             case "battery": action = Settings.ACTION_BATTERY_SAVER_SETTINGS; break;
+            case "apps": action = Settings.ACTION_APPLICATION_SETTINGS; break;
+            case "location": action = Settings.ACTION_LOCATION_SOURCE_SETTINGS; break;
+            case "privacy": action = Settings.ACTION_PRIVACY_SETTINGS; break;
             case "accessibility": action = Settings.ACTION_ACCESSIBILITY_SETTINGS; break;
             case "notifications": action = Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS; break;
             default: action = Settings.ACTION_SETTINGS; break;
