@@ -24,15 +24,15 @@ import { speakText } from '../lib/voice';
 type LocalNotice = { id: string; title: string; body: string; when: string };
 
 const VANI_ANNOUNCEMENT: LocalNotice = {
-  id: 'vani-v270',
-  title: 'Vani Ultra 2.7.0: Offline Vosk STT, Piper Pause/Resume & AudioFocus, HTTPS Bridge, Web Research & AAB',
+  id: 'vani-v280',
+  title: 'Vani Ultra 2.8.0: INT8 Wake-Word Engine, Offline Jarvis Commands, Human Bust Avatar & Failover',
   body: [
-    'Offline Vosk STT Wiring: Settings → Voice Engine me ab "Offline Vosk (HI / EN-IN)" seedha Home aur Chat dictation ke liye select ho sakta hai (automatic fallback to Android SpeechRecognizer if pack missing).',
-    'Offline Piper Upgrades: Auto Hindi/English voice switching (detectSpeechLanguage), real Pause/Resume, API 26+ AudioFocus ducking/loss pause, aur remote PC bridge fail hone par local Piper fallback cascade.',
-    'Hunter HTTPS Bridge Hardened: TLS (--tls-cert/--tls-key), constant-time /api/pair handshake, /api/jobs/cancel forwarding, 64 KB body cap, aur live loopback HTTPS verification.',
-    'AI Usage Monitor, Web Research & AAB: Persistent token/request counter across all 6 providers, Wikipedia/DuckDuckGo citations tool (web_search), wake-word --manifest/--quantize-int8, aur signed APK + AAB release builds.',
+    'Offline Jarvis Commands (Zero Key / Zero Internet): Home Live Voice ab bina API key ya internet ke bhi time, battery, torch, volume, ringer, Wi-Fi/Bluetooth/Brightness/NFC settings, open app, reminders aur RAG notes execute karke bolta hai.',
+    'INT8 + FP32 Wake-Word Engine: VaniWakeWordEngine.java ab FLOAT32 + INT8/UINT8 quantized TFLite models (quantizationParams scale/zeroPoint), sensitivity threshold, 2-hit debounce aur 1.5s cooldown support karta hai — plus speaker-disjoint collect_dataset.py, validate_model.py aur Colab GPU notebook.',
+    'Human-Like 3D Bust Avatar & GLB Validator: Avatar3D upgraded with head/neck/shoulders/hair, blinking eyelids, gaze tracking, expressive brows, aur multi-viseme lip-sync (+ src/lib/avatar/glbAsset.ts glTF 2.0 validator). Native Filament GLB asset abhi PENDING hai.',
+    'AI Retry & Failover + Phone Shortcuts: runChat me transient retry aur multi-provider failover wired; Wi-Fi/Volume panels, NFC, Brightness, Apps, Location & Privacy shortcuts added.',
   ].join('\n\n'),
-  when: 'Aaj · v2.7.0',
+  when: 'Aaj · v2.8.0',
 };
 
 export function NotificationsScreen() {

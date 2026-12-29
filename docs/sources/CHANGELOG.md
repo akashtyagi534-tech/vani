@@ -1,5 +1,15 @@
 # Vani Changelog
 
+## v2.8.0 — 2026-12-29 (INT8 Wake-Word Engine & Colab Pipeline, Zero-Key Offline Jarvis Commands, Human Bust Avatar + GLB Validator, AI Retry/Failover & Phone Shortcuts)
+
+- **Offline Jarvis Voice Command Router (`src/lib/voice/offlineCommands.ts`, `Home.tsx`):** Home Live Voice now executes deterministic Hindi, Hinglish, and English local commands (time/date, battery/status, flashlight, volume, ringer, find my phone, Wi-Fi/Bluetooth/Brightness/NFC/Accessibility shortcuts, open app, quick reminders, local RAG search) even with **zero internet and zero API keys**, speaking results aloud via Piper/Android TTS and logging to decision history.
+- **Quantized INT8/UINT8/FP32 Wake-Word Engine (`VaniWakeWordEngine.java`):** Fixed the previous FLOAT32-only buffer bug by supporting `DataType.INT8`, `DataType.UINT8`, and `DataType.FLOAT32` tensors with `Tensor.quantizationParams()` scaling/zero-point, configurable sensitivity (`0.50`–`0.98`), 2-hit false-positive debounce, and `1500 ms` trigger cooldown.
+- **Speaker-Disjoint Wake-Word Dataset & Colab Pipeline (`scripts/wakeword/`):** Fixed per-clip random split leakage in `collect_dataset.py` using deterministic SHA-256 speaker hashing (with explicit `--split` override and overlap check), added `validate_model.py` (`TFL3` flatbuffer + SHA-256 + optional TF runtime check), and added `train_hey_vani_colab.ipynb` for GPU training. Trained `hey_vani.tflite` remains honestly `NOT IMPLEMENTED` until real consented recordings and GPU compute are supplied.
+- **Human-Like 3D Bust Avatar & GLB Validator (`src/ui/Avatar3D.tsx`, `src/lib/avatar/glbAsset.ts`):** Upgraded procedural Canvas avatar from a floating sphere to a 3D-shaded stylized human bust (head, hair, neck, shoulders, voice-reactive suit collar, blinking eyelids, gaze-tracking pupils, expressive eyebrows, multi-viseme lip-sync, gentle head sway/nod) with automatic 2D Orb fallback. Added binary glTF 2.0 `.glb` validator (`validateGlbBuffer`) checking magic/version/chunk bounds/25 MB cap/morph targets/copyright for future CC0/CC-BY Filament models.
+- **AI Retry & Multi-Provider Failover (`src/lib/ai/agent.ts`, `Home.tsx`):** Wired optional `maxRetries` (abortable transient backoff) and automatic `fallbackCandidates` provider failover using `buildFallbackChain()`.
+- **Expanded Android Settings Shortcuts (`VaniAutomationPlugin.java`):** Added `wifi_panel` (`Settings.Panel.ACTION_WIFI`), `volume_panel` (`Settings.Panel.ACTION_VOLUME`), `brightness`, `nfc`, `apps`, `location`, and `privacy`.
+- **Device QA Checklist (`docs/qa/DEVICE_QA_CHECKLIST_V28.md`):** Added 16-item physical Android 14–16 QA checklist.
+
 ## v2.7.0 — 2026-12-29 (Offline Vosk Dictation, Piper Pause/Resume & AudioFocus, Auto HI/EN Voice Switching, HTTPS Bridge Hardening, AI Usage Monitor, Web Research Tool & AAB Releases)
 
 - **Offline Vosk STT Wiring (`src/lib/voice/speech.ts`, `VoicePage`):** Added `createVoskSpeechEngine()` with persistent `android-speech` / `vosk-offline` engine selector so downloaded Hindi and Indian English Vosk models drive Home/Chat dictation offline (transparent fallback to Android `SpeechRecognizer` if pack missing).

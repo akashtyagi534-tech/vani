@@ -3,9 +3,17 @@
 Clean-room Android app (`com.akashtyagi.vani`) built with **React 19 + TypeScript + Vite + Tailwind CSS v4 + Capacitor 9**.
 Vani is voice-first, works in Hinglish, and is **BYOK** (bring your own key): you add your own Gemini, Groq or OpenRouter key in Settings → Brain. No keys are hardcoded, bundled or shipped.
 
-> Status: **Vani Ultra (`v2.7.0`) complete** — wires **offline Vosk STT** into main dictation, adds **Piper Pause/Resume + API 26+ AudioFocus + auto Hindi/English switching + Remote→Piper→System fallback**, hardens the **HTTPS Hunter PC Bridge** (TLS 1.2+, pairing, cancel, DoS caps), adds **AI token/usage monitoring** (6 providers) + key-free **`web_search` citations tool**, adds wake-word `--manifest`/`--quantize-int8`, and ships **signed APK + AAB** releases. See [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
+> Status: **Vani Ultra (`v2.8.0`) complete** — adds **zero-key offline Jarvis voice commands** in Home Live Voice, fixes **INT8/UINT8 TFLite quantization + debounce/cooldown** in `VaniWakeWordEngine.java` (with speaker-disjoint dataset splits, `validate_model.py`, and Colab GPU notebook), upgrades `Avatar3D.tsx` to a **human-like 3D-shaded bust with multi-viseme lip-sync** (+ binary **glTF 2.0 `.glb` validator**), wires **AI retry & multi-provider failover**, and adds Android 10+ **Wi-Fi/Volume panels, Brightness, NFC, Apps, Location & Privacy shortcuts**. See [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
 
-## Vani Ultra features (new in `2.7.0`)
+## Vani Ultra features (new in `2.8.0`)
+
+- **Zero-Key Offline Jarvis Commands (`src/lib/voice/offlineCommands.ts`, `Home.tsx`)**: Time/date, battery, torch, volume, ringer, Wi-Fi/BT/Brightness/NFC shortcuts, open app, quick reminders, and local RAG search execute offline with zero API keys.
+- **INT8/UINT8/FP32 Wake-Word Engine & Colab Pipeline (`VaniWakeWordEngine.java`, `scripts/wakeword/`)**: Real `quantizationParams()` support, sensitivity threshold, 2-hit debounce, 1.5s cooldown, speaker-disjoint `collect_dataset.py`, `validate_model.py`, and `train_hey_vani_colab.ipynb`.
+- **Human Bust 3D Avatar & GLB Validator (`src/ui/Avatar3D.tsx`, `src/lib/avatar/glbAsset.ts`)**: Stylized head/neck/shoulders bust with blinking, gaze, mood brows, multi-viseme lip-sync, 2D Orb fallback, and binary `.glb` validator (native Filament `.glb` remains pending an approved CC0/CC-BY model).
+- **AI Retry & Failover (`src/lib/ai/agent.ts`)**: Transient retry + automatic failover across configured provider keys.
+- **Android System Shortcuts (`VaniAutomationPlugin.java`)**: `wifi_panel`, `volume_panel`, `brightness`, `nfc`, `apps`, `location`, and `privacy`.
+
+## Vani Ultra features (in `2.7.0`)
 
 - **Offline Vosk STT Wiring (`speech.ts`, `VoicePage`)**: Select `Offline Vosk (HI / EN-IN)` directly for Home/Chat dictation with transparent fallback to Android `SpeechRecognizer`.
 - **Piper Pause/Resume, AudioFocus & Auto-Language (`VaniNeuralTtsPlugin.java`, `language.ts`, `ttsAdapter.ts`)**: Real sample-offset `pause()`/`resume()`, `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`, automatic Hindi/Hinglish vs English voice pack switching, and Remote → Local Piper → Android System fallback cascade.
