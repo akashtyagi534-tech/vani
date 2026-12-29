@@ -692,7 +692,7 @@ describe('Real voice UI (jsdom + fake engines)', () => {
     expect(el.querySelector('[data-testid="home-partial"]')).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(tts.spoken).toHaveLength(1);
-    expect(tts.spoken[0]).toMatchObject({ text: 'Theek hai, plan bana diya.', lang: 'hi-IN', rate: 1, pitch: 1, queue: 'flush' });
+    expect(tts.spoken[0]).toMatchObject({ text: 'Theek hai, plan bana diya.', lang: 'hi-IN', rate: 0.96, pitch: 1.14, queue: 'flush' });
     // After TTS finishes in Live Mode, the mic automatically re-opens for the next turn.
     expect(speech.startCalls.length).toBeGreaterThanOrEqual(2);
   });
@@ -821,7 +821,7 @@ describe('Real voice UI (jsdom + fake engines)', () => {
       buttonByText(el, /Suno/).click();
     });
     expect(tts.spoken).toHaveLength(1);
-    expect(tts.spoken[0]).toMatchObject({ id: 'm-seed-2', text: expect.stringContaining('Yaad hai'), lang: 'hi-IN', rate: 1, pitch: 1 });
+    expect(tts.spoken[0]).toMatchObject({ id: 'm-seed-2', text: expect.stringContaining('Yaad hai'), lang: 'hi-IN', rate: 0.96, pitch: 1.14 });
     expect(buttonByText(el, /Stop/)).not.toBeNull();
 
     await act(async () => {
@@ -859,7 +859,7 @@ describe('Real voice UI (jsdom + fake engines)', () => {
     await flush(500);
     expect(el.textContent).toContain('Namaste, Aakash!');
     expect(tts.spoken).toHaveLength(1);
-    expect(tts.spoken[0]).toMatchObject({ text: 'Namaste, Aakash!', lang: 'hi-IN', rate: 1, pitch: 1 });
+    expect(tts.spoken[0]).toMatchObject({ text: 'Namaste, Aakash!', lang: 'hi-IN', rate: 0.96, pitch: 1.14 });
   });
 
   it('honours the barge-in setting when starting dictation during playback', async () => {
@@ -1025,8 +1025,8 @@ describe('Real voice UI (jsdom + fake engines)', () => {
     });
     expect(tts.spoken).toHaveLength(1);
     expect(tts.spoken[0]).toMatchObject({
-      id: 'voice-preview', lang: 'en-IN', voice: 'en-in-x-ene-network', rate: 1, pitch: 1,
-      text: expect.stringContaining('Namaste'),
+      id: 'voice-preview', lang: 'en-IN', voice: 'en-in-x-ene-network', rate: 0.96, pitch: 1.14,
+      text: expect.stringContaining('Haan babu'),
     });
     expect(el.textContent).toContain('Bol rahi hoon');
     expect(buttonByText(el, /Dobara sun ke dekho/)).not.toBeNull();

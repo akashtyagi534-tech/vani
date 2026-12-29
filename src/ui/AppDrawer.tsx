@@ -126,7 +126,7 @@ export function AppDrawer({ open, onClose }: { open: boolean; onClose: () => voi
           );
         })}
 
-        <div className="drawer-foot tiny text-center pt-2">v3.4.0 · Independent AI</div>
+        <div className="drawer-foot tiny text-center pt-2">v3.4.1 · Independent AI</div>
       </aside>
     </div>
   );

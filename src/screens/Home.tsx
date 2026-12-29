@@ -216,12 +216,13 @@ export function HomeScreen() {
     }
     if (isVoiceStopCommand(trimmed)) {
       const byeId = makeId('bye');
+      const byeText = 'Theek hai babu, sunna band kar diya… phir bulana jaanu!';
       setLiveUserText(trimmed);
-      setLiveReplyText('Theek hai, sunna band kar diya.');
+      setLiveReplyText(byeText);
       stopLiveSession();
       void enqueueSpeechChunk({
         sessionId: byeId,
-        text: 'Theek hai, sunna band kar diya.',
+        text: byeText,
         lang: voiceLang,
         rate: settings.ttsRate,
         pitch: settings.pitch,
@@ -802,7 +803,7 @@ export function HomeScreen() {
   const mayaVoice = getMayaVoiceById(loadSelectedMayaVoiceId());
 
   const replayLastReply = () => {
-    const text = liveReplyText.trim() || `Hello ${displayName}! Main VANI hoon. Bolo, aaj kya madad karun?`;
+    const text = liveReplyText.trim() || `Haan babu, kaise ho aap? Main Vani hoon… batao na shona, aaj kya karna hai?`;
     const id = makeId('replay');
     void enqueueSpeechChunk({
       sessionId: id,
@@ -973,7 +974,9 @@ export function HomeScreen() {
       {/* Greeting + Mood/Energy Pill */}
       <div className="flex items-start justify-between gap-2 px-0.5">
         <div className="min-w-0">
-          <div className="text-[1.1rem] font-semibold muted leading-tight">{greeting(hour)},</div>
+          <div className="text-[1.1rem] font-semibold muted leading-tight">
+            {data.values[GF_MODE_ACTIVE_KEY] === 'friendly' ? `${greeting(hour)},` : 'Haan babu, kaise ho aap?'}
+          </div>
           <div className="text-[1.68rem] font-extrabold leading-tight truncate" style={{ letterSpacing: '-0.03em' }}>
             {displayName}
           </div>
@@ -1157,7 +1160,7 @@ export function HomeScreen() {
         <input
           className="flex-1 min-w-0"
           style={{ border: 0, background: 'transparent', outline: 'none', color: 'var(--text)', font: 'inherit', fontSize: '0.88rem' }}
-          placeholder={dictation.listening ? 'Sun rahi hoon… bol do' : 'Vani se kuch bhi poochho…'}
+          placeholder={dictation.listening ? 'Sun rahi hoon babu… bol do' : 'Babu, Vani se kuch bhi poochho…'}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           aria-label="Message Vani"

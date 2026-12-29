@@ -1,5 +1,11 @@
 # Vani Changelog
 
+## v3.4.1 (2026-12-29) — Default Girl Voice (Auto-Female TTS) & Babu-Shona-Jaanu Companion Style
+- **Auto Female Voice Selection (`VaniTtsPlugin.java` + `src/lib/voice/tts.ts`):** When no explicit voice is selected and pitch ≥ `0.92`, Vani automatically picks the highest-scoring installed female Hindi/English voice (deprioritizing male voice IDs). Deep male presets (`Venom`/`Asur`/`Kaal`) remain unaffected.
+- **Warmer Sweet Default Prosody:** `DEFAULT_SETTINGS` updated to `mood: 'loving'`, `pitch: 1.14`, `ttsRate: 0.96`; `DEFAULT_MAYA_VOICE_ID` set to `maya_Despina` (`Mulaayam`).
+- **Default Girlfriend Companion Style:** `DEFAULT_RELATIONSHIP_MODE` set to `'romantic'` with warm affectionate Hinglish phrasing (`"babu"`, `"shona"`, `"jaanu"`, `"aap kaise ho babu?"`, natural feminine grammar) while preserving strict non-explicit safety boundaries, session-level minor-safety auto-lock to `Friendly`, and hard voice-change block.
+- **One-Tap Preset:** Added `"Cute Girl Voice (Babu · Shona · Jaanu)"` button inside `VoiceEnginePicker.tsx`.
+
 ## v3.4.0 (2026-12-29) — Frost UI Parity, Girlfriend Mode, Voice Engine Picker & Optional APIs
 - **Soft Ice-Blue Frost Theme Restored as Default:** `DEFAULT_THEME` switched back to `frost` (11 themes total; `cyber` preserved in Appearance).
 - **Home Screen Frost Parity:** Menu button, bold `Vani` + Live pill, background toggle + Bell + overlapping avatar bubble, tinted BYOK/Gemini 2.5 Flash banner (zero fake minute limit), greeting + mood pill, glowing stage (`vani-hero.webp` / `Orb` / `Avatar3D`), 3 quick pills (`Gaane`, `Padhai`, `Journal`), 3 mini cards (`Mausam` live Open-Meteo, `Aaj`, `Mood`), capsule composer, and `BottomNav`.

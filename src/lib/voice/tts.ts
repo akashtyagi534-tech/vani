@@ -186,6 +186,35 @@ function mapWebVoices(voices: WebVoiceLike[]): TtsVoice[] {
   return out;
 }
 
+function pickPreferredWebFemaleVoice(voices: WebVoiceLike[], lang: string): WebVoiceLike | null {
+  const targetLang = (lang || 'hi-IN').toLowerCase().split('-')[0];
+  let best: WebVoiceLike | null = null;
+  let bestScore = -400;
+  for (const v of voices) {
+    const vl = (v.lang || '').toLowerCase();
+    const vLang = vl.split('-')[0];
+    const name = `${v.name} ${v.voiceURI ?? ''}`.toLowerCase();
+    let score = 0;
+    if (vLang === targetLang) score += 60;
+    else if (vLang === 'hi') score += 50;
+    else if (vl.startsWith('en-in')) score += 35;
+    else if (vLang === 'en') score += 15;
+    else continue;
+
+    if (/(female|woman|girl|swara|heera|kalpana|priya|neerja|lekha|aditi|samantha|zira|aria|jenny|sonia|karen|susan|hia|hie|hic|ena|enc|ene)/.test(name)) {
+      score += 80;
+    }
+    if (/(male|man|boy|rishi|madhav|prabhat|david|mark|george|daniel|ryan|hid|hig|enb|end)/.test(name) && !name.includes('female')) {
+      score -= 100;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = v;
+    }
+  }
+  return best;
+}
+
 /** Browser SpeechSynthesis engine — used by `pnpm dev` and as a fallback on non-Android targets. */
 export function createWebTtsEngine(): TtsEngine {
   const listeners = new Set<(event: TtsEvent) => void>();
@@ -261,6 +290,12 @@ export function createWebTtsEngine(): TtsEngine {
         if (match) {
           utterance.voice = match;
           if (match.lang) utterance.lang = match.lang;
+        }
+      } else if (utterance.pitch >= 0.92) {
+        const fem = pickPreferredWebFemaleVoice(safeVoices(synth), utterance.lang);
+        if (fem) {
+          utterance.voice = fem;
+          if (fem.lang) utterance.lang = fem.lang;
         }
       }
       utterance.onstart = () => {

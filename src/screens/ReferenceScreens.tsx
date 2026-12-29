@@ -30,15 +30,14 @@ import { speakText } from '../lib/voice';
 type LocalNotice = { id: string; title: string; body: string; when: string };
 
 const VANI_ANNOUNCEMENT: LocalNotice = {
-  id: 'vani-v340',
-  title: 'Vani Ultra 3.4.0: Frost UI Parity, Girlfriend Mode, Voice Engine & Optional APIs',
+  id: 'vani-v341',
+  title: 'Vani Ultra 3.4.1: Sweet Girl Voice (Auto-Female) & Babu-Shona-Jaanu Mode',
   body: [
-    'Soft Ice-Blue Frost UI (default): Poora Home, Settings Hub, Voice Engine, Secret Settings, Battery Saver, Behaviour aur Event Triggers naye neumorphic Frost design me (Cyber neon bhi Appearance me available hai).',
-    'Secret Settings → Girlfriend Mode: Friendly, Romantic aur Intense (18+ double confirmation + strict non-explicit safety + minor-safety auto-lock + voice-change block).',
-    'Voice Engine (Normal / Advanced Agentic): Vani Swift, Vani Soul (Thoda dheema), Vani Mind + Awaaz tabs (Maya 13, Friday 13, Venom 17 real .ogg previews + Jarvis/Asur/Kaal TTS profiles).',
-    'Optional Integrations & Battery Saver: Keystore-backed Google Places, Tavily & Brave Search API keys (Wikipedia + DuckDuckGo free fallback ke saath) aur Battery Saver controls.',
+    'Auto Female Voice (Android + Web TTS): Jab koi specific male voice select nahi hogi, Vani automatically installed female Hindi/English voice chunegi (pitch 1.14, rate 0.96, default Mulaayam / Despina).',
+    'Default Romantic Companion Style: "Babu, shona, jaanu, aap kaise ho babu?" pyaara feminine Hinglish tone default active hai — saare safety rules (zero explicit content, minor-safety auto-lock to Friendly, voice-change block) 100% active rehte hain.',
+    'One-Tap Preset: Settings → Voice Engine me "Cute Girl Voice (Babu · Shona · Jaanu)" button se purane install par bhi turant switch + preview suno.',
   ].join('\n\n'),
-  when: 'Aaj · v3.4.0',
+  when: 'Aaj · v3.4.1',
 };
 
 export function NotificationsScreen() {

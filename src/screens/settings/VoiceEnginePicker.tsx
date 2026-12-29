@@ -147,8 +147,52 @@ export function VoiceEnginePicker() {
     ? EXTRA_PERSONA_PROFILES.filter((v) => v.group === charTab)
     : [];
 
+  const applyCuteGirlVoice = () => {
+    const preset = saveSelectedMayaVoiceId('maya_Despina');
+    setSelectedId(preset.id);
+    setCharTab('maya');
+    setValue('voice.personaId', preset.id);
+    setValue('voice.geminiVoice', preset.voiceName);
+    setValue('voice.ttsVoice', '');
+    setValue('secret.gfMode', 'romantic');
+    setValue('secret.gfModePending', 'romantic');
+    setSetting('mood', 'loving');
+    setSetting('pitch', 1.14);
+    setSetting('ttsRate', 0.96);
+    setSetting('autoSpeak', true);
+    setPlayErr('');
+    stopPreview();
+    setPlayingId(preset.id);
+    void speakText({
+      text: 'Haan babu, kaise ho aap? Main Vani hoon… batao na shona, aaj kya baat karni hai?',
+      id: 'preview-girl-gf',
+      lang: 'hi-IN',
+      pitch: 1.14,
+      rate: 0.96,
+    }).finally(() => setPlayingId((cur) => (cur === preset.id ? null : cur)));
+  };
+
   return (
     <div className="grid gap-3.5 mb-4">
+      {/* One-Tap Cute Girl Voice + Babu-Shona-Jaanu Mode */}
+      <button
+        type="button"
+        className="gf-radio gf-radio-active"
+        style={{ alignItems: 'center', padding: '14px 16px' }}
+        onClick={applyCuteGirlVoice}
+        data-testid="cute-girl-preset"
+      >
+        <div className="min-w-0 flex-1">
+          <div className="font-extrabold text-[0.98rem] flex items-center gap-1.5">
+            <Heart size={16} fill="currentColor" /> Cute Girl Voice (Babu · Shona · Jaanu)
+          </div>
+          <p className="tiny mt-0.5" style={{ color: 'rgba(255,255,255,0.92)' }}>
+            Ek tap me soft female voice (pitch 1.14, rate 0.96, Mulaayam) + Romantic girlfriend style set karo & preview suno.
+          </p>
+        </div>
+        <Play size={16} className="shrink-0" />
+      </button>
+
       {/* Mode Switcher: Normal vs Advanced Agentic */}
       <div className="card" style={{ borderRadius: 24, padding: 14 }}>
         <div className="grid grid-cols-2 gap-2.5">

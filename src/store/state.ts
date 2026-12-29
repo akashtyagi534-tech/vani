@@ -202,14 +202,14 @@ export const DEFAULT_SETTINGS: Settings = {
   reduceMotion: false,
   orbTint: null,
   userName: '',
-  mood: 'chill',
+  mood: 'loving',
   // Phase 3: wake-word listening runs a foreground SpeechRecognizer loop, so it is opt-in.
   wakeEnabled: false,
   wakeWord: 'Hey Vani',
   continuous: false,
   bargeIn: true,
-  ttsRate: 1,
-  pitch: 1,
+  ttsRate: 0.96,
+  pitch: 1.14,
   provider: 'gemini',
   models: { gemini: '', groq: '', openrouter: '' },
   temperature: 0.7,
@@ -287,6 +287,8 @@ export const DEFAULT_VALUES: Record<string, string | number> = {
   'trg.cooldownMin': 15,
   'appearance.glowIntensity': 65,
   'vibes.current': 'chill',
+  'secret.gfMode': 'romantic',
+  'secret.gfModePending': 'romantic',
 };
 
 export const DEFAULT_SECRETS: Secrets = { gemini: '', groq: '', openrouter: '' };

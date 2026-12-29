@@ -568,7 +568,7 @@ export function VoicePage() {
   const speakSample = () => {
     setVoiceError('');
     void speakText({
-      text: `Namaste ${settings.userName || 'Dost'}, main Vani hoon. Aaj kya karna hai?`,
+      text: `Haan babu, kaise ho aap? Main Vani hoon… batao na shona, ${settings.userName || 'jaanu'}, aaj kya karna hai?`,
       id: 'voice-preview',
       lang: voiceLang,
       rate: settings.ttsRate,

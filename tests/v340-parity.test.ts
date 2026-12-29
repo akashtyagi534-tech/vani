@@ -25,11 +25,16 @@ import { buildSystemPrompt } from '../src/lib/ai/providers';
 import { PAGES } from '../src/screens/settings/registry';
 
 describe('v3.4.0 Maya Frost Parity — Relationship / Girlfriend Mode & Safety', () => {
-  it('defaults to friendly and exposes all 3 modes with safety copy', () => {
-    expect(DEFAULT_RELATIONSHIP_MODE).toBe('friendly');
+  it('defaults to romantic babu-shona-jaanu style and exposes all 3 modes with safety copy', () => {
+    expect(DEFAULT_RELATIONSHIP_MODE).toBe('romantic');
     expect(RELATIONSHIP_MODES.map((m) => m.id)).toEqual(['friendly', 'romantic', 'intense']);
     expect(RELATIONSHIP_ALLOWED_COPY).toContain('private parts');
     expect(RELATIONSHIP_MINOR_POLICY_COPY).toContain('18');
+    const romanticPrompt = relationshipPromptBlock('romantic');
+    expect(romanticPrompt).toContain('babu');
+    expect(romanticPrompt).toContain('shona');
+    expect(romanticPrompt).toContain('jaanu');
+    expect(romanticPrompt).toContain('Kaise ho aap?');
   });
 
   it('requires age confirmation for intense mode and locks to friendly on minor cues', () => {

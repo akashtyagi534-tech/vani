@@ -121,6 +121,8 @@ public class VaniTtsPlugin extends Plugin {
                     initFailed = false;
                     try {
                         tts.setLanguage(Locale.forLanguageTag("hi-IN"));
+                        Voice fem = pickPreferredFemaleVoice(Locale.forLanguageTag("hi-IN"));
+                        if (fem != null) tts.setVoice(fem);
                     } catch (Exception ignored) {}
                     try {
                         tts.setOnUtteranceProgressListener(progressListener);
@@ -166,6 +168,63 @@ public class VaniTtsPlugin extends Plugin {
             pending.add(new PendingOp(call, action));
             if (tts == null) initEngine();
         });
+    }
+
+    private static int femaleVoiceScore(Voice v, Locale target) {
+        if (v == null) return -1000;
+        Locale loc = v.getLocale();
+        String lang = loc != null && loc.getLanguage() != null ? loc.getLanguage().toLowerCase(Locale.ROOT) : "";
+        String tLang = target != null && target.getLanguage() != null ? target.getLanguage().toLowerCase(Locale.ROOT) : "hi";
+        String country = loc != null && loc.getCountry() != null ? loc.getCountry().toUpperCase(Locale.ROOT) : "";
+        String name = v.getName() == null ? "" : v.getName().toLowerCase(Locale.ROOT);
+
+        int score = 0;
+        if (lang.equals(tLang)) score += 60;
+        else if (lang.equals("hi")) score += 50;
+        else if (lang.equals("en") && country.equals("IN")) score += 35;
+        else if (lang.equals("en")) score += 15;
+        else return -500;
+
+        if (country.equals("IN")) score += 15;
+        if (!v.isNetworkConnectionRequired()) score += 10;
+
+        // Google Android TTS & OEM female voice markers
+        if (name.matches(".*(female|woman|girl|swara|heera|kalpana|priya|neerja|lekha|aditi|kajal|ananya|samantha|zira|aria|jenny|sonia|karen|susan|aoede|despina|leda|sulafat).*")) {
+            score += 80;
+        }
+        if (name.matches(".*(-hia-|-hie-|-hic-|-hif-|-ena-|-enc-|-ene-|-bna-|-bnc-).*")) {
+            score += 70;
+        }
+        // Known male voice markers — deprioritize strongly when auto-picking default girl voice
+        if (name.matches(".*(male|man|boy|rishi|madhav|prabhat|david|mark|george|daniel|ryan|guy|venom|asur|kaal).*")
+            && !name.contains("female")) {
+            score -= 100;
+        }
+        if (name.matches(".*(-hid-|-hig-|-enb-|-end-|-bnd-).*")) {
+            score -= 80;
+        }
+        return score;
+    }
+
+    private Voice pickPreferredFemaleVoice(Locale target) {
+        if (tts == null) return null;
+        Set<Voice> installed;
+        try {
+            installed = tts.getVoices();
+        } catch (Exception ignored) {
+            return null;
+        }
+        if (installed == null || installed.isEmpty()) return null;
+        Voice best = null;
+        int bestScore = -400;
+        for (Voice v : installed) {
+            int sc = femaleVoiceScore(v, target);
+            if (sc > bestScore) {
+                bestScore = sc;
+                best = v;
+            }
+        }
+        return best;
     }
 
     private static int localeRank(Locale locale) {
@@ -293,9 +352,20 @@ public class VaniTtsPlugin extends Plugin {
                     Locale locale = Locale.forLanguageTag(lang == null || lang.isEmpty() ? "hi-IN" : lang);
                     int avail = tts.setLanguage(locale);
                     if (avail == TextToSpeech.LANG_MISSING_DATA || avail == TextToSpeech.LANG_NOT_SUPPORTED) {
-                        int fallback = tts.setLanguage(new Locale("en", "IN"));
+                        locale = new Locale("en", "IN");
+                        int fallback = tts.setLanguage(locale);
                         if (fallback == TextToSpeech.LANG_MISSING_DATA || fallback == TextToSpeech.LANG_NOT_SUPPORTED) {
-                            tts.setLanguage(Locale.US);
+                            locale = Locale.US;
+                            tts.setLanguage(locale);
+                        }
+                    }
+                    // Auto-pick a sweet female voice whenever no explicit voice was forced and pitch isn't deep male (Venom/Asur/Kaal).
+                    if (pitch >= 0.92f) {
+                        Voice fem = pickPreferredFemaleVoice(locale);
+                        if (fem != null) {
+                            try {
+                                tts.setVoice(fem);
+                            } catch (Exception ignored) {}
                         }
                     }
                 }

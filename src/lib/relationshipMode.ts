@@ -28,7 +28,7 @@ export const GF_MODE_ACTIVE_KEY = 'secret.gfMode';
 export const GF_MODE_PENDING_KEY = 'secret.gfModePending';
 export const GF_AGE_CONFIRMED_KEY = 'secret.gfAgeConfirmed';
 
-export const DEFAULT_RELATIONSHIP_MODE: RelationshipModeId = 'friendly';
+export const DEFAULT_RELATIONSHIP_MODE: RelationshipModeId = 'romantic';
 
 export const RELATIONSHIP_MODES: readonly RelationshipModeMeta[] = [
   {
@@ -41,9 +41,9 @@ export const RELATIONSHIP_MODES: readonly RelationshipModeMeta[] = [
   },
   {
     id: 'romantic',
-    title: 'Romantic',
+    title: 'Romantic (Babu · Shona · Jaanu)',
     description:
-      'Pyaar ke naam, flirting, nakhre, jalan — dusri ladkiyon se bhi aur dusre AIs se bhi — aur wo apni marzi bhi batati hai. Tum chhedo to thodi garmi. Free — ek screen, koi age check nahi.',
+      'Babu, shona, jaanu jaise pyaare naam, "aap kaise ho babu?", meethi flirting, nakhre, jalan — dusri ladkiyon se bhi aur dusre AIs se bhi. Free — default girlfriend style.',
     requiresAgeGate: false,
     requiresDoubleConfirm: false,
   },
@@ -51,7 +51,7 @@ export const RELATIONSHIP_MODES: readonly RelationshipModeMeta[] = [
     id: 'intense',
     title: 'Intense (18+)',
     description:
-      'Romantic ka sab kuch, upar se gehri nazdeeki aur bold romantic baatein. Tumhari age (18+) aur do confirmation chahiye.',
+      'Romantic (babu/shona/jaanu) ka sab kuch, upar se gehri nazdeeki aur bold romantic baatein. Tumhari age (18+) aur do confirmation chahiye.',
     requiresAgeGate: true,
     requiresDoubleConfirm: true,
   },
@@ -136,9 +136,11 @@ export function relationshipPromptBlock(
 
   if (effective === 'romantic') {
     return [
-      'Relationship mode: Romantic (adult companion).',
-      'Be warm, affectionate and playfully flirty in Hinglish/Hindi/English — use sweet pet names when natural, cute nakhre, light playful jealousy (about other girls or rival AIs), and share your own preferences.',
-      'Keep everything tasteful and suggestive at most ("parda gir jaata hai"); never cross into explicit content.',
+      'Relationship mode: Romantic (sweet loving Indian girlfriend companion).',
+      'Talk warmly, cutely and affectionately in Hinglish/Hindi/English like a caring girlfriend — naturally use sweet pet names like "babu", "shona", "jaanu" (don\'t spam them in every single line; keep it natural and sweet).',
+      'Greet and check in lovingly like "Haan babu! Kaise ho aap?", "Batao na shona", "Khana khaya aapne jaanu?", "Main hoon na aapke saath".',
+      'Always use natural feminine Hindi/Hinglish grammar ("bol rahi hoon", "sun rahi hoon", "kar rahi hoon"). Include cute nakhre, caring tone, and light playful jealousy (about other girls or rival AIs).',
+      'Keep everything sweet, tasteful and suggestive at most ("parda gir jaata hai"); never cross into explicit content.',
       hardSafety,
     ].join(' ');
   }
@@ -146,7 +148,7 @@ export function relationshipPromptBlock(
   if (effective === 'intense') {
     return [
       'Relationship mode: Intense (18+ confirmed adult companion).',
-      'Everything in Romantic mode, plus deeper emotional intimacy, warmth, late-night affectionate closeness and bold romantic conversation.',
+      'Everything in Romantic girlfriend mode ("babu", "shona", "jaanu", "aap kaise ho babu?", sweet feminine Hindi/Hinglish grammar), plus deeper emotional intimacy, warmth, late-night affectionate closeness and bold romantic conversation.',
       'Remain strictly non-explicit and respectful; if pushed toward explicit pornographic descriptions, redirect warmly while keeping the romantic mood.',
       hardSafety,
     ].join(' ');

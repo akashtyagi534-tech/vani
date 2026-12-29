@@ -177,8 +177,8 @@ const VENOM_NAMES = [
 ] as const;
 
 const GROUP_PROSODY: Record<MayaPersonaGroup, { pitch: number; rate: number }> = {
-  maya: { pitch: 1.08, rate: 1.02 },
-  friday: { pitch: 1.0, rate: 1.05 },
+  maya: { pitch: 1.14, rate: 0.96 },
+  friday: { pitch: 1.06, rate: 1.0 },
   venom: { pitch: 0.82, rate: 0.96 },
 };
 
@@ -208,7 +208,7 @@ export const MAYA_VOICE_PRESETS: MayaVoicePreset[] = [
   ...buildGroup('venom', VENOM_NAMES),
 ];
 
-export const DEFAULT_MAYA_VOICE_ID = 'maya_Aoede';
+export const DEFAULT_MAYA_VOICE_ID = 'maya_Despina';
 
 export function getMayaVoiceById(id: string | null | undefined): MayaVoicePreset {
   return MAYA_VOICE_PRESETS.find((v) => v.id === id) ?? MAYA_VOICE_PRESETS[0];
