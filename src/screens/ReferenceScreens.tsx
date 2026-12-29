@@ -8,6 +8,7 @@ import { Orb } from '../ui/Orb';
 import { Avatar3D } from '../ui/Avatar3D';
 import { Section, Toggle, TopBar } from '../ui/kit';
 import { SettingsPageShell } from './settings/Page';
+import { StylePresetSection } from './settings/StylePresetSection';
 import { ORB_STYLES } from '../lib/orbs';
 import { MOODS } from '../lib/moods';
 import { BUILTIN_MACROS, executeMacro, type MacroRunResult } from '../lib/macros/engine';
@@ -538,6 +539,8 @@ export function PersonaPage() {
         </div>
         <div className="tiny mt-2 text-center">Stylized 3D Human Bust (low-memory fallback to 2D Orb). Native Filament 1.82.0 viewer ready for user-supplied CC0/CC-BY .glb.</div>
       </div>
+
+      <StylePresetSection />
 
       <Section title="Custom 3D .glb Avatar (Optional)" hint="≤25 MB · glTF 2.0 · CC0/CC-BY">
         <div className="card grid gap-2.5">

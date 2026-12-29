@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  Bell, Bluetooth, Calendar, Camera, Check, Copy, Download, FileText, HardDrive,
+  Bell, Bluetooth, Calendar, Camera, Check, ChevronRight, Copy, Download, FileText, HardDrive,
   Image as ImageIcon, Info, KeyRound, Link2, Lock, Mail, MapPin, MessageCircle, MessageSquare, Mic, Music,
   Phone, RotateCcw, ShieldCheck, Smartphone, Trash2, TriangleAlert, Unlock, Upload, Users,
 } from 'lucide-react';
@@ -518,11 +518,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 /* ─────────────────────────── About & Licences ─────────────────────────── */
 
-const LICENCES: { name: string; licence: string; note: string }[] = [
-  { name: 'React & React DOM', licence: 'MIT', note: 'UI runtime' },
-  { name: 'Capacitor', licence: 'MIT', note: 'Android native shell' },
-  { name: 'Vite', licence: 'MIT', note: 'Build tool' },
-  { name: 'Tailwind CSS', licence: 'MIT', note: 'Utility styling' },
+const OTHER_LICENCES: { name: string; licence: string; note: string }[] = [
   { name: 'Lucide', licence: 'ISC', note: 'Line icons' },
   { name: 'Space Grotesk', licence: 'OFL 1.1', note: 'Display typeface' },
   { name: 'JetBrains Mono', licence: 'OFL 1.1', note: 'Monospace typeface' },
@@ -548,6 +544,7 @@ const DONE_PHASE_4 = [
 ];
 
 export function AboutPage() {
+  const { navigate } = useApp();
   return (
     <SettingsPageShell title="About & Licences">
       <div className="card text-center" style={{ background: 'linear-gradient(165deg, var(--accent-soft), transparent 70%)' }}>
@@ -593,9 +590,20 @@ export function AboutPage() {
         </div>
       </Section>
 
-      <Section title="Open-source licences">
+      <Section title="MIT Licences" hint="Alag page par">
+        <button type="button" className="list-row w-full text-left" onClick={() => navigate('settings/mit-licences')}>
+          <span className="row-icon"><Check size={16} /></span>
+          <span className="row-body">
+            <span className="row-title" style={{ display: 'block' }}>MIT Licences</span>
+            <span className="row-sub" style={{ display: 'block' }}>MIT components, models, mirrors aur full licence text</span>
+          </span>
+          <ChevronRight size={17} className="muted" />
+        </button>
+      </Section>
+
+      <Section title="Other open-source licences">
         <div className="list">
-          {LICENCES.map((l) => (
+          {OTHER_LICENCES.map((l) => (
             <div key={l.name} className="list-row" style={{ cursor: 'default' }}>
               <span className="row-body">
                 <span className="row-title" style={{ display: 'block' }}>{l.name}</span>

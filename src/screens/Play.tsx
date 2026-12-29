@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   BookOpen, Bot, Braces, BrainCircuit, Camera, ChessKnight, CircleDot, Code2, Dices, ExternalLink, FileText, Gamepad2, Globe,
-  GraduationCap, Grid3x3, Image as ImageIcon, Languages, LineChart, MonitorSmartphone, Search, Target, Terminal, TrendingUp, Worm,
+  GraduationCap, Grid3x3, Image as ImageIcon, Languages, LineChart, MonitorSmartphone, Paintbrush, Search, Target, Terminal, TrendingUp, Worm,
 } from 'lucide-react';
 import { useApp } from '../store/AppStore';
 import { Section, Segmented, TopBar } from '../ui/kit';
@@ -27,6 +27,8 @@ const TOOLS = [
   { id: 'translate', name: 'Translate', blurb: 'Hindi, Hinglish aur English translator + phrasebook', icon: Languages },
   { id: 'ocr', name: 'Camera & OCR', blurb: 'Photo se text extract (BYOK vision) → RAG save', icon: Camera },
   { id: 'files', name: 'Files & Notes', blurb: 'Offline markdown notes + one-tap RAG index', icon: FileText },
+  { id: 'whiteboard', name: 'Whiteboard', blurb: 'Draw, erase, notes me SVG save ya RAG me index karo', icon: Paintbrush },
+  { id: 'reports', name: 'Group Reports', blurb: 'WhatsApp group templates — placeholders, live preview, confirm before send', icon: FileText },
 ];
 
 export function PlayHub() {

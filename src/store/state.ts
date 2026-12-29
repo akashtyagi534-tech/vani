@@ -8,6 +8,20 @@ import { defaultInstalledSkills } from '../lib/skills/engine';
 import type { InstalledSkillState } from '../lib/skills/types';
 import { defaultInstalledPlugins } from '../lib/plugins';
 import type { InstalledPluginState } from '../lib/plugins/types';
+import { isVibeId } from '../lib/vibes';
+import { DEFAULT_STYLE_PRESET, STYLE_PRESET_KEY, cleanStylePreset } from '../lib/stylePresets';
+import {
+  MAX_REPORT_TEMPLATES,
+  defaultReportTemplates,
+  sanitiseReportTemplates,
+  type ReportTemplate,
+} from '../lib/reports';
+import {
+  SESSION_KEY as STUDY_SESSION_KEY,
+  parseStudySessionValue,
+  sanitiseStudyLog,
+  type StudyLogEntry,
+} from '../lib/study';
 
 export type UpgradeProposal = {
   id: string;
@@ -120,6 +134,10 @@ export type AppData = {
   upgradeProposals: UpgradeProposal[];
   /** Local markdown/text files created in Tools → Files & Notes. */
   localFiles: LocalFileNote[];
+  /** Saved WhatsApp group report templates (built-in + user-created). */
+  reportTemplates: ReportTemplate[];
+  /** Completed / early-ended Study Mode sessions, newest first. */
+  studyLog: StudyLogEntry[];
 };
 
 export type AppAction =
@@ -164,6 +182,11 @@ export type AppAction =
   | { type: 'DELETE_PROPOSAL'; id: string }
   | { type: 'SAVE_LOCAL_FILE'; file: LocalFileNote }
   | { type: 'DELETE_LOCAL_FILE'; id: string }
+  | { type: 'SAVE_REPORT_TEMPLATE'; template: ReportTemplate }
+  | { type: 'DELETE_REPORT_TEMPLATE'; id: string }
+  | { type: 'RESET_REPORT_TEMPLATES' }
+  | { type: 'ADD_STUDY_LOG'; entry: StudyLogEntry }
+  | { type: 'CLEAR_STUDY_LOG' }
   | { type: 'RESET_ALL' }
   | { type: 'HYDRATE'; data: AppData };
 
@@ -220,6 +243,8 @@ export const DEFAULT_FLAGS: Record<string, boolean> = {
   'trg.lowBattery': true,
   'trg.locationExit': false,
   'safety.appLock': false,
+  'applock.lockOnBackground': true,
+  'applock.biometric': true,
   'safety.faceLock': false,
   'safety.touchGuard': true,
   'safety.sos': false,
@@ -248,8 +273,20 @@ export const DEFAULT_VALUES: Record<string, string | number> = {
   'aware.wakeSensitivity': 70,
   'battery.idleSleepMin': 5,
   'safety.autoLockDelay': 30,
+  'applock.pinSalt': '',
+  'applock.pinHash': '',
+  'applock.pinLength': 0,
+  'applock.patternSalt': '',
+  'applock.patternHash': '',
+  'applock.failedAttempts': 0,
+  'applock.lockUntil': 0,
+  [STYLE_PRESET_KEY]: DEFAULT_STYLE_PRESET,
+  'study.session': '',
+  'study.sessionMin': 25,
+  'study.breakMin': 5,
   'trg.cooldownMin': 15,
   'appearance.glowIntensity': 65,
+  'vibes.current': 'chill',
 };
 
 export const DEFAULT_SECRETS: Secrets = { gemini: '', groq: '', openrouter: '' };
@@ -378,6 +415,8 @@ export function createInitialData(now = Date.now()): AppData {
         updatedAt: SEED_NOW,
       },
     ],
+    reportTemplates: defaultReportTemplates(now),
+    studyLog: [],
   };
 }
 
@@ -464,6 +503,49 @@ export function sanitizeHydrated(parsed: Partial<AppData>): AppData {
   values['voice.lang'] = cleanVoiceLangPref(values['voice.lang']);
   values['voice.ttsVoice'] = typeof values['voice.ttsVoice'] === 'string' ? values['voice.ttsVoice'].trim() : '';
   values['beh.voiceIdle'] = clampNum(toNumber(values['beh.voiceIdle']), 4, 40, 12);
+  values['vibes.current'] = isVibeId(values['vibes.current']) ? values['vibes.current'] : 'chill';
+  values[STYLE_PRESET_KEY] = cleanStylePreset(values[STYLE_PRESET_KEY]);
+  // App Lock: only a well-formed salt + 64-hex digest count as a real credential. The legacy
+  // plaintext `applock.pin` value from the demo build is dropped, and arm state without any valid
+  // PIN or 3×3 pattern is disarmed. PIN and pattern hashes live under separate keys.
+  const rawSalt = values['applock.pinSalt'];
+  values['applock.pinSalt'] = typeof rawSalt === 'string' && /^[0-9a-f]{8,64}$/i.test(rawSalt) ? rawSalt.toLowerCase() : '';
+  const rawHash = values['applock.pinHash'];
+  values['applock.pinHash'] = typeof rawHash === 'string' && /^[0-9a-f]{64}$/i.test(rawHash) ? rawHash.toLowerCase() : '';
+  const rawPinLength = toNumber(values['applock.pinLength']);
+  values['applock.pinLength'] = Number.isInteger(rawPinLength) && rawPinLength >= 4 && rawPinLength <= 6 ? rawPinLength : 0;
+  const rawPatternSalt = values['applock.patternSalt'];
+  values['applock.patternSalt'] = typeof rawPatternSalt === 'string' && /^[0-9a-f]{8,64}$/i.test(rawPatternSalt) ? rawPatternSalt.toLowerCase() : '';
+  const rawPatternHash = values['applock.patternHash'];
+  values['applock.patternHash'] = typeof rawPatternHash === 'string' && /^[0-9a-f]{64}$/i.test(rawPatternHash) ? rawPatternHash.toLowerCase() : '';
+  const rawFailedAttempts = toNumber(values['applock.failedAttempts']);
+  values['applock.failedAttempts'] = Number.isFinite(rawFailedAttempts) && rawFailedAttempts > 0 ? Math.min(5, Math.floor(rawFailedAttempts)) : 0;
+  const rawLockUntil = toNumber(values['applock.lockUntil']);
+  values['applock.lockUntil'] = Number.isFinite(rawLockUntil) && rawLockUntil > 0 ? rawLockUntil : 0;
+  delete values['applock.pin'];
+  delete values['applock.pattern'];
+  const hasValidPin = Boolean(values['applock.pinSalt'] && values['applock.pinHash']);
+  if (!hasValidPin) {
+    values['applock.pinSalt'] = '';
+    values['applock.pinHash'] = '';
+    values['applock.pinLength'] = 0;
+  }
+  const hasValidPattern = Boolean(values['applock.patternSalt'] && values['applock.patternHash']);
+  if (!hasValidPattern) {
+    values['applock.patternSalt'] = '';
+    values['applock.patternHash'] = '';
+  }
+  if (!hasValidPin && !hasValidPattern) {
+    values['applock.failedAttempts'] = 0;
+    values['applock.lockUntil'] = 0;
+    flags['safety.appLock'] = false;
+  }
+  // Study Mode: active countdown session (JSON) and numeric preferences.
+  values[STUDY_SESSION_KEY] = parseStudySessionValue(values[STUDY_SESSION_KEY])
+    ? String(values[STUDY_SESSION_KEY])
+    : '';
+  values['study.sessionMin'] = Math.round(clampNum(toNumber(values['study.sessionMin']), 1, 180, 25));
+  values['study.breakMin'] = Math.round(clampNum(toNumber(values['study.breakMin']), 1, 60, 5));
   const agents = { ...base.agents, ...(parsed.agents && typeof parsed.agents === 'object' ? parsed.agents : {}) };
   const permissions = { ...base.permissions, ...(parsed.permissions && typeof parsed.permissions === 'object' ? parsed.permissions : {}) };
   // An explicit empty array is a real state (the user cleared every chat), so only
@@ -566,6 +648,8 @@ export function sanitizeHydrated(parsed: Partial<AppData>): AppData {
         }))
         .slice(0, 100)
     : base.localFiles;
+  const reportTemplates = sanitiseReportTemplates(parsed.reportTemplates, base.reportTemplates);
+  const studyLog = sanitiseStudyLog(parsed.studyLog) ?? base.studyLog;
   return {
     ...base,
     ...parsed,
@@ -585,6 +669,8 @@ export function sanitizeHydrated(parsed: Partial<AppData>): AppData {
     installedPlugins,
     upgradeProposals,
     localFiles,
+    reportTemplates,
+    studyLog,
     onboardingDone: Boolean(parsed.onboardingDone),
     secretUnlocked: Boolean(parsed.secretUnlocked),
   };
@@ -807,6 +893,23 @@ export function reducer(state: AppData, action: AppAction): AppData {
       return { ...state, localFiles: state.localFiles.filter((f) => f.id !== action.id) };
     case 'RESET_ALL':
       return createInitialData();
+    case 'SAVE_REPORT_TEMPLATE': {
+      const clean = sanitiseReportTemplates([action.template], [])[0];
+      if (!clean) return state;
+      const exists = state.reportTemplates.some((t) => t.id === clean.id);
+      const next = exists
+        ? state.reportTemplates.map((t) => (t.id === clean.id ? clean : t))
+        : [clean, ...state.reportTemplates];
+      return { ...state, reportTemplates: next.slice(0, MAX_REPORT_TEMPLATES) };
+    }
+    case 'DELETE_REPORT_TEMPLATE':
+      return { ...state, reportTemplates: state.reportTemplates.filter((t) => t.id !== action.id) };
+    case 'RESET_REPORT_TEMPLATES':
+      return { ...state, reportTemplates: defaultReportTemplates() };
+    case 'ADD_STUDY_LOG':
+      return { ...state, studyLog: [action.entry, ...state.studyLog].slice(0, 100) };
+    case 'CLEAR_STUDY_LOG':
+      return { ...state, studyLog: [] };
     case 'HYDRATE':
       return sanitizeHydrated(action.data);
     default:

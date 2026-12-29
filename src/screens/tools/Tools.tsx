@@ -319,6 +319,7 @@ const CARDS = [
 ];
 
 export function StudyTool() {
+  const { navigate } = useApp();
   const [idx, setIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [known, setKnown] = useState(0);
@@ -361,6 +362,9 @@ export function StudyTool() {
         </div>
         <button type="button" className="icon-btn" onClick={() => go(1)} aria-label="Next card"><ChevronRight size={18} /></button>
       </div>
+      <button type="button" className="btn btn-block mt-4" onClick={() => navigate('settings/study')}>
+        <GraduationCap size={15} /> Study Mode timer kholo
+      </button>
       <p className="tiny mt-4 text-center">Phase 1 local deck hai — Phase 4 me Vani tumhare notes se cards banayegi.</p>
     </ToolScaffold>
   );

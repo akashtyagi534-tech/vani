@@ -1,7 +1,7 @@
 import {
   Accessibility, AlarmClock, AppWindow, BatteryCharging, Bell, BookOpen, BrainCircuit, CloudDownload, Database, Eye,
   FileLock2, Fingerprint, History, KeyRound, Layers, LifeBuoy, ListChecks, Lock, MessageSquare, Mic, Package, Palette, Phone, Plug, PlugZap,
-  ScrollText, ShieldAlert, ShieldCheck, Smartphone, Sparkles, Timer, User, Volume2, Wand2, Workflow, Zap, Cpu, Activity,
+  ScrollText, Scale, ShieldAlert, ShieldCheck, Smartphone, Sparkles, Timer, User, Volume2, Wand2, Workflow, Zap, Cpu, Activity,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -48,16 +48,17 @@ export const PAGES: PageMeta[] = [
   { id: 'decision-log', title: 'Decision log', sub: 'Vani ne kya kyun kiya — trace', icon: ScrollText, group: 'phone', custom: true, keywords: 'log decisions audit trace' },
   { id: 'connectors', title: 'Connectors', sub: 'Google, WhatsApp, email aur calendar', icon: Plug, group: 'phone', custom: true, keywords: 'connect google whatsapp email calendar gmail' },
   // Safety
-  { id: 'applock', title: 'App Lock', sub: 'Vani app ko PIN ya face se kholo', icon: Lock, group: 'safety', keywords: 'app lock pin face fingerprint lock' },
+  { id: 'applock', title: 'App Lock', sub: 'Real PIN lock, biometric aur auto-lock', icon: Lock, group: 'safety', custom: true, keywords: 'app lock pin face fingerprint biometric auto lock privacy' },
   { id: 'screenlock', title: 'Screen Lock & Touch Guard', sub: 'Doosron se phone bachao', icon: Fingerprint, group: 'safety', keywords: 'screen lock touch guard face lock' },
   { id: 'sos', title: 'Emergency SOS', sub: 'Mushkil me contacts ko alert karo', icon: LifeBuoy, group: 'safety', keywords: 'sos emergency contact alert' },
-  { id: 'study', title: 'Study Mode', sub: 'Distraction-free padhai sessions', icon: Timer, group: 'safety', keywords: 'study focus timer pomodoro' },
+  { id: 'study', title: 'Study Mode', sub: 'Countdown timer, pause/resume, summary aur notes', icon: Timer, group: 'safety', custom: true, keywords: 'study focus timer pomodoro countdown session notes rag' },
   // System
   { id: 'status', title: 'System Status', sub: 'Working, partial, permissions & untested report', icon: Activity, group: 'system', custom: true, keywords: 'status dashboard diagnostic health onnx litert vad dtln wake word untested permissions' },
   { id: 'security', title: 'Security & Ownership', sub: 'Mirrors, SHAs, independence audit & proposals', icon: ShieldAlert, group: 'system', custom: true, keywords: 'security ownership mirrors sha license independence upgrade proposal' },
   { id: 'backup', title: 'Backup & Restore', sub: 'Poora data export/import karo', icon: CloudDownload, group: 'system', custom: true, keywords: 'backup restore export import data' },
   { id: 'privacy', title: 'Privacy & Data', sub: 'Kya save hota hai, kya nahi', icon: FileLock2, group: 'system', keywords: 'privacy data clear delete telemetry' },
   { id: 'about', title: 'About & Licences', sub: 'Version, credits aur open-source', icon: Sparkles, group: 'system', custom: true, keywords: 'about version licence license credits' },
+  { id: 'mit-licences', title: 'MIT Licences', sub: 'MIT components, models aur full licence text', icon: Scale, group: 'system', custom: true, keywords: 'mit licence license open source copyright permission legal' },
   { id: 'secret', title: 'Secret Settings', sub: 'Sirf janne walon ke liye', icon: KeyRound, group: 'system', custom: true, keywords: 'secret hidden easter egg' },
   { id: 'shortcuts', title: 'Volume key shortcut', sub: 'Donon volume keys 3 sec dabao', icon: Smartphone, group: 'phone', keywords: 'shortcut volume button key' },
 ];
@@ -66,10 +67,8 @@ export const GENERIC_PAGES: Record<string, string> = {
   accessibility: 'Accessibility service ON hone par Vani screen ka text padh sakti hai aur taps kar sakti hai. Phase 2 me ye seedha Android system settings se judega — tab tak toggle demo hai.',
   battery: 'Android background apps ko daba deta hai. Yahan set karo ki Vani kab soti hai aur kab jagti hai.',
   triggers: 'Har trigger ka ek cooldown hota hai taaki Vani baar-baar pareshan na kare.',
-  applock: 'App kholne se pehle PIN ya biometric maango. (Demo UI)',
   screenlock: 'Agar koi galat chehra ya pattern try kare to Vani photo le sakti hai. (Demo UI)',
   sos: 'Emergency me Vani tumhare trusted contacts ko location ke saath message kar sakti hai. (Demo UI)',
-  study: 'Study mode me notifications chhup jaate hain aur Vani sirf padhai me madad karti hai.',
   privacy: 'Vani ka phase 1 poora offline-local hai. Yahan batao kaun sa data save karna hai.',
   shortcuts: 'Volume key shortcut Android ki accessibility settings se set hota hai. Demo:',
 };
@@ -106,13 +105,6 @@ export const PAGE_ROWS: Record<string, SimpleRowSpec[]> = {
     { kind: 'toggle', id: 'trg.locationExit', title: 'Kisi jagah se nikalne par', sub: '“Ghar chhoda” jaisi reminders', def: false },
     { kind: 'slider', id: 'trg.cooldownMin', title: 'Trigger cooldown', sub: 'Do triggers ke beech kam se kam gap', min: 5, max: 120, step: 5, unit: 'min', def: 15 },
   ],
-  applock: [
-    { kind: 'toggle', id: 'safety.appLock', title: 'App lock ON', sub: 'Vani kholne par PIN maango', def: false },
-    { kind: 'text', id: 'applock.pin', title: '4-digit PIN', sub: 'Local demo me hi save hota hai', placeholder: '••••' },
-    { kind: 'select', id: 'applock.method', title: 'Unlock method', options: [{ value: 'pin', label: 'PIN' }, { value: 'pattern', label: 'Pattern' }, { value: 'biometric', label: 'Biometric' }], def: 'pin' },
-    { kind: 'toggle', id: 'safety.autoLockDelay', title: 'Turant lock karo', sub: 'App background jaate hi', def: true },
-    { kind: 'toggle', id: 'applock.panicWipe', title: 'Galat PIN log', sub: '5 galat tries par photo', def: false },
-  ],
   screenlock: [
     { kind: 'toggle', id: 'safety.faceLock', title: 'Face Lock', sub: 'Sirf tumhara chehra dekh kar khule', def: false },
     { kind: 'toggle', id: 'safety.touchGuard', title: 'Touch Guard', sub: 'Doosre ke haath me phone jaye to lock', def: true },
@@ -128,13 +120,6 @@ export const PAGE_ROWS: Record<string, SimpleRowSpec[]> = {
     { kind: 'text', id: 'sos.message', title: 'SOS message', placeholder: 'Mujhe turant madad chahiye, main …' },
     { kind: 'toggle', id: 'sos.shareLocation', title: 'Location bhejo', sub: 'Message ke saath live location', def: true },
     { kind: 'toggle', id: 'sos.siren', title: 'Siren bajao', sub: '3 second loud alarm', def: false },
-  ],
-  study: [
-    { kind: 'toggle', id: 'safety.studyMode', title: 'Study Mode ON', sub: 'Distracting apps block karo', def: false },
-    { kind: 'slider', id: 'study.sessionMin', title: 'Session length', min: 15, max: 90, step: 5, unit: 'min', def: 25 },
-    { kind: 'slider', id: 'study.breakMin', title: 'Break length', min: 5, max: 20, step: 1, unit: 'min', def: 5 },
-    { kind: 'toggle', id: 'study.blockSocial', title: 'Social apps block', sub: 'Session ke dauran notifications band', def: true },
-    { kind: 'toggle', id: 'study.quizMe', title: 'Quiz me', sub: 'Session ke end me 3 sawaal', def: true },
   ],
   privacy: [
     { kind: 'info', title: 'Local-first + BYOK', body: 'Chats, yaadein aur settings sirf is phone par rehte hain. Jab tum message bhejte ho, wahi text tumhari API key ke saath chune hue provider (Gemini, Groq ya OpenRouter) ko jaata hai. Keys Android Keystore me AES-256-GCM se encrypted rehti hain, backup me by default nahi jaati, aur app me koi hardcoded key nahi hai. Koi analytics ya crash-report server nahi hai.' },

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
-  Accessibility, Activity, Bell, BookOpen, Box, Camera, Clapperboard, Code2, Cpu, FileLock2, Gamepad2, Globe,
-  GraduationCap, Home, Info, Layers, LineChart, MessageCircle, MessageSquare, MonitorSmartphone, Package, Search,
+  Accessibility, Activity, Bell, BookOpen, Box, Camera, Clapperboard, Code2, Cpu, FileLock2, FileText, Gamepad2, Globe,
+  GraduationCap, Home, Info, Layers, LineChart, MessageCircle, MessageSquare, MonitorSmartphone, Music2, Package, Paintbrush, Search,
   Settings2, ShieldAlert, Sparkles, Terminal, Volume2, Workflow, X,
 } from 'lucide-react';
 import { useApp } from '../store/AppStore';
@@ -31,7 +31,10 @@ const ITEMS: DrawerItem[] = [
   { label: 'Ultra Features', route: 'settings/ultra', icon: Cpu, group: 'work' },
   { label: 'Markets', route: 'tools/market', icon: LineChart, group: 'work' },
   { label: 'Meri photos (OCR)', route: 'scan', icon: Camera, group: 'work' },
-  { label: 'Study Mode', route: 'tools/study', icon: GraduationCap, group: 'work' },
+  { label: 'Vibes — music mood', route: 'vibes', icon: Music2, group: 'work' },
+  { label: 'Whiteboard', route: 'tools/whiteboard', icon: Paintbrush, group: 'work' },
+  { label: 'Group Reports', route: 'tools/reports', icon: FileText, group: 'work' },
+  { label: 'Study Mode', route: 'settings/study', icon: GraduationCap, group: 'work' },
   { label: 'Website / Coding', route: 'tools/code', icon: Code2, group: 'work' },
   { label: 'Terminal', route: 'tools/terminal', icon: Terminal, group: 'work' },
   { label: 'Games with Vani', route: 'play', icon: Gamepad2, group: 'work' },
@@ -81,7 +84,7 @@ export function AppDrawer({ open, onClose }: { open: boolean; onClose: () => voi
             <Logo size={34} />
             <div>
               <div className="font-bold text-[1rem] leading-tight">Vani</div>
-              <div className="tiny">Independent AI · v3.0.0</div>
+              <div className="tiny">Independent AI · v3.2.0</div>
             </div>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close menu" style={{ width: 34, height: 34 }}>
@@ -123,7 +126,7 @@ export function AppDrawer({ open, onClose }: { open: boolean; onClose: () => voi
           );
         })}
 
-        <div className="tiny px-2 pt-2">v3.0.0 · akashtyagi534-tech</div>
+        <div className="tiny px-2 pt-2">v3.2.0 · akashtyagi534-tech</div>
       </aside>
     </div>
   );

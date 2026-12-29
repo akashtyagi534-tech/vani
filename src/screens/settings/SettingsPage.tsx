@@ -9,9 +9,14 @@ import { AutomationMacrosPage, ModelManagerPage, SystemStatusPage } from './Reco
 import { MessagesSettingsPage, PersonaPage } from '../ReferenceScreens';
 import { UltraFeaturesPage } from '../UltraPage';
 import { GenericSettingsPage } from './GenericPage';
+import { MitLicencesPage } from './MitLicences';
+import { AppLockPage } from './AppLockPage';
+import { StudyModePage } from './StudyModePage';
 
 const CUSTOM: Record<string, () => React.ReactNode> = {
   personal: PersonalPage,
+  applock: AppLockPage,
+  study: StudyModePage,
   persona: PersonaPage,
   ultra: UltraFeaturesPage,
   messages: MessagesSettingsPage,
@@ -32,6 +37,7 @@ const CUSTOM: Record<string, () => React.ReactNode> = {
   security: SecurityOwnershipPage,
   backup: BackupPage,
   about: AboutPage,
+  'mit-licences': MitLicencesPage,
   secret: SecretPage,
 };
 

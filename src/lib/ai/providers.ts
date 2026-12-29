@@ -22,6 +22,8 @@ export function buildSystemPrompt(input: {
   userName?: string;
   memories?: string[];
   moodHint?: string;
+  /** Optional companion reply-tone instruction from a clean-room style preset. */
+  styleHint?: string;
   nowLine?: string;
   toolsEnabled?: boolean;
   toolHints?: string[];
@@ -38,6 +40,7 @@ export function buildSystemPrompt(input: {
   ];
   if (input.userName?.trim()) lines.push(`The user's name is ${input.userName.trim()}.`);
   if (input.moodHint?.trim()) lines.push(`Preferred tone for replies: ${input.moodHint.trim()}.`);
+  if (input.styleHint?.trim()) lines.push(`Companion style: ${input.styleHint.trim()}`);
   if (toolsOn && input.nowLine?.trim()) lines.push(input.nowLine.trim());
   if (toolsOn && input.toolHints?.length) {
     lines.push('Available tools:\n' + input.toolHints.map((t) => `- ${t}`).join('\n'));

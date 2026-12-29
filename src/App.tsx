@@ -9,11 +9,15 @@ import { PlayHub } from './screens/Play';
 import { ChessGame, LudoGame, SnakeGame, CarromGame } from './screens/play/Games';
 import { BrowserTool, CodeTool, ImagesTool, MarketTool, RelayTool, StudyTool, TerminalTool } from './screens/tools/Tools';
 import { FilesTool, OcrTool, TranslateTool } from './screens/tools/ExtraTools';
+import { WhiteboardTool } from './screens/tools/WhiteboardTool';
+import { ReportsTool } from './screens/tools/ReportsTool';
+import { VibesScreen } from './screens/VibesScreen';
 import { RagKnowledgePage } from './screens/settings/EcosystemPages';
 import { NotificationsScreen, ScanScreen, YaadeinScreen } from './screens/ReferenceScreens';
 import { SettingsHub } from './screens/settings/SettingsHub';
 import { SettingsPage } from './screens/settings/SettingsPage';
 import { BottomNav } from './ui/BottomNav';
+import { AppLockGate } from './ui/AppLockGate';
 
 // Lazy-load heavy Vani Ultra modules on demand so cold startup stays lightweight.
 const VoiceLabScreen = lazy(() =>
@@ -114,6 +118,10 @@ function Router() {
         page = <NotificationsScreen />;
         showNav = false;
         break;
+      case 'vibes':
+        page = <VibesScreen />;
+        showNav = false;
+        break;
       case 'wakeword-studio':
         page = (
           <Suspense fallback={<RouteLoading />}>
@@ -180,6 +188,8 @@ function Router() {
         else if (sub === 'translate') page = <TranslateTool />;
         else if (sub === 'ocr') page = <OcrTool />;
         else if (sub === 'files') page = <FilesTool />;
+        else if (sub === 'whiteboard') page = <WhiteboardTool />;
+        else if (sub === 'reports') page = <ReportsTool />;
         else page = <NotFound route={route} />;
         break;
       case 'settings':
@@ -195,8 +205,10 @@ function Router() {
     <>
       <div className="app-bg" />
       <div className="app-frame">
-        {page}
-        {showNav && data.onboardingDone && <BottomNav />}
+        <AppLockGate>
+          {page}
+          {showNav && data.onboardingDone && <BottomNav />}
+        </AppLockGate>
       </div>
     </>
   );

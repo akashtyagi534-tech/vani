@@ -13,6 +13,7 @@ import { runChat } from '../lib/ai/agent';
 import { buildSystemPrompt } from '../lib/ai/providers';
 import { missingKeyError, toAiError } from '../lib/ai/errors';
 import { getMood } from '../lib/moods';
+import { styleToneHint } from '../lib/stylePresets';
 import { getDeviceBridge, getActiveToolsWithPlugins, nowPromptBlock, runTool, type ToolContext } from '../lib/tools';
 import { buildSkillIndexPrompt } from '../lib/skills/engine';
 import { LoaderCircle } from 'lucide-react';
@@ -236,6 +237,7 @@ export function ChatScreen() {
       userName: settings.userName,
       memories: data.memories.map((m) => m.text),
       moodHint: getMood(settings.mood).hint,
+      styleHint: styleToneHint(data.values['style.preset']),
       nowLine: nowPromptBlock(Date.now()),
       toolsEnabled: toolsOn,
       toolHints: activeTools.map((t) => `${t.name}: ${t.description}`),

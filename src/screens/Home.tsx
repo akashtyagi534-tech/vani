@@ -11,6 +11,7 @@ import { consumePendingMicToggle, emitMicListening } from '../ui/BottomNav';
 import { Sheet } from '../ui/kit';
 import { ORB_STATE_LABEL, type OrbState } from '../lib/orbs';
 import { MOODS, getMood, type MoodId } from '../lib/moods';
+import { styleToneHint } from '../lib/stylePresets';
 import { makeId, type ChatToolChip } from '../store/state';
 import { PROVIDER_LABELS, resolveModel } from '../lib/ai/catalog';
 import { runChat } from '../lib/ai/agent';
@@ -299,6 +300,7 @@ export function HomeScreen() {
       userName: cur.settings.userName,
       memories: cur.memories.map((m) => m.text),
       moodHint: getMood(cur.settings.mood).hint,
+      styleHint: styleToneHint(cur.values['style.preset']),
       nowLine: nowPromptBlock(Date.now()),
       toolsEnabled: toolsOn,
       toolHints: activeTools.map((t) => `${t.name}: ${t.description}`),

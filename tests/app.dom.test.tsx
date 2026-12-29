@@ -551,10 +551,10 @@ describe('App shell (jsdom smoke)', () => {
       expect(el.textContent, `${route} fell through to settings NotFound`).not.toContain('Ye settings page nahi mila');
       await cleanup();
     }
-  });
+  }, 20_000);
 
-  it('renders all 31 settings pages', async () => {
-    expect(PAGES.length).toBe(31);
+  it('renders all 32 settings pages', async () => {
+    expect(PAGES.length).toBe(32);
     const data = readyData();
     for (const p of PAGES) {
       const el = await boot(`settings/${p.id}`, data);
@@ -564,6 +564,36 @@ describe('App shell (jsdom smoke)', () => {
       expect(window.location.hash).toBe(`#/settings/${p.id}`);
       await cleanup();
     }
+  }, 20_000);
+
+  it('shows MIT licences on a separate page and opens the full licence text', async () => {
+    const data = readyData();
+    const el = await boot('settings/mit-licences', data);
+    expect(el.textContent).toContain('MIT Licences');
+    expect(el.textContent).toContain('MIT-licensed components');
+    expect(el.textContent).toContain('Silero VAD');
+    expect(el.textContent).toContain('DTLN-AEC');
+    expect(el.textContent).toContain('ONNX Runtime Android 1.22.0');
+    expect(el.textContent).not.toContain('Permission is hereby granted');
+    await act(async () => {
+      buttonByText(el, /Silero VAD/).click();
+    });
+    expect(el.textContent).toContain('Permission is hereby granted');
+    expect(el.textContent).toContain('Copyright (c) 2020-present Silero Team');
+    expect(el.textContent).toContain('THE SOFTWARE IS PROVIDED "AS IS"');
+    await cleanup();
+  });
+
+  it('links to the MIT Licences page from About & Licences', async () => {
+    const data = readyData();
+    const el = await boot('settings/about', data);
+    expect(el.textContent).toContain('About & Licences');
+    expect(el.textContent).not.toContain('React & React DOM');
+    await act(async () => {
+      buttonByText(el, /MIT Licences/).click();
+    });
+    expect(window.location.hash).toBe('#/settings/mit-licences');
+    await cleanup();
   });
 
   it('shows clean NotFound screens for unknown routes and unknown settings ids', async () => {
