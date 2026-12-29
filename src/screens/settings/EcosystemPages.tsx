@@ -12,6 +12,7 @@ import { checkCatalogUpdates, filterSkills } from '../../lib/skills/engine';
 import { SKILL_CATEGORIES, type SkillCategory, type SkillEntry, type SkillUpdateCheckResult } from '../../lib/skills/types';
 import { BUILTIN_PLUGINS, runPluginTool } from '../../lib/plugins';
 import type { PluginManifest } from '../../lib/plugins/types';
+import { extractTextFromDocxBytes } from '../../lib/rag/docx';
 import {
   addDocument, createEmptyRagStore, extractTextFromPdfBytes, loadRagStore, removeDocument, saveRagStore, searchRag,
   type RagStore,
@@ -353,6 +354,17 @@ export function RagKnowledgePage() {
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
+    if (/\.docx$/i.test(file.name)) {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      const parsed = await extractTextFromDocxBytes(buf);
+      if (!parsed.ok) {
+        setNotice(parsed.note);
+        return;
+      }
+      persist(addDocument(store, { name: file.name, text: parsed.text, sourceType: 'file' }));
+      setNotice(`DOCX indexed (${parsed.paragraphs} paragraphs): ${file.name}`);
+      return;
+    }
     if (/\.pdf$/i.test(file.name)) {
       const buf = new Uint8Array(await file.arrayBuffer());
       const parsed = extractTextFromPdfBytes(buf);
@@ -390,7 +402,7 @@ export function RagKnowledgePage() {
       <input
         ref={fileRef}
         type="file"
-        accept=".txt,.md,.csv,.json,.pdf"
+        accept=".txt,.md,.csv,.json,.pdf,.docx"
         className="hidden"
         onChange={(e) => {
           void onFile(e.target.files?.[0]);

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
 import { Info } from 'lucide-react';
 import { AppProvider, useApp } from './store/AppStore';
 import { Splash } from './screens/Splash';
@@ -11,10 +11,34 @@ import { BrowserTool, CodeTool, ImagesTool, MarketTool, RelayTool, StudyTool, Te
 import { FilesTool, OcrTool, TranslateTool } from './screens/tools/ExtraTools';
 import { RagKnowledgePage } from './screens/settings/EcosystemPages';
 import { NotificationsScreen, ScanScreen, YaadeinScreen } from './screens/ReferenceScreens';
-import { WakeWordStudioScreen } from './screens/WakeWordStudioScreen';
 import { SettingsHub } from './screens/settings/SettingsHub';
 import { SettingsPage } from './screens/settings/SettingsPage';
 import { BottomNav } from './ui/BottomNav';
+
+// Lazy-load heavy Vani Ultra modules on demand so cold startup stays lightweight.
+const VoiceLabScreen = lazy(() =>
+  import('./screens/VoiceLabScreen').then((m) => ({ default: m.VoiceLabScreen })),
+);
+const WakeWordStudioScreen = lazy(() =>
+  import('./screens/WakeWordStudioScreen').then((m) => ({ default: m.WakeWordStudioScreen })),
+);
+const MarketingStudioScreen = lazy(() =>
+  import('./screens/MarketingStudioScreen').then((m) => ({ default: m.MarketingStudioScreen })),
+);
+const AutomationCenterScreen = lazy(() =>
+  import('./screens/AutomationCenterScreen').then((m) => ({ default: m.AutomationCenterScreen })),
+);
+const AvatarHudScreen = lazy(() =>
+  import('./screens/AvatarHudScreen').then((m) => ({ default: m.AvatarHudScreen })),
+);
+
+function RouteLoading() {
+  return (
+    <div className="screen flex items-center justify-center tiny muted" role="status">
+      Loading module…
+    </div>
+  );
+}
 
 const BOOT_MS = 1150;
 
@@ -91,7 +115,43 @@ function Router() {
         showNav = false;
         break;
       case 'wakeword-studio':
-        page = <WakeWordStudioScreen />;
+        page = (
+          <Suspense fallback={<RouteLoading />}>
+            <WakeWordStudioScreen />
+          </Suspense>
+        );
+        showNav = false;
+        break;
+      case 'voice-studio':
+        page = (
+          <Suspense fallback={<RouteLoading />}>
+            <VoiceLabScreen />
+          </Suspense>
+        );
+        showNav = false;
+        break;
+      case 'marketing':
+        page = (
+          <Suspense fallback={<RouteLoading />}>
+            <MarketingStudioScreen />
+          </Suspense>
+        );
+        showNav = false;
+        break;
+      case 'automation':
+        page = (
+          <Suspense fallback={<RouteLoading />}>
+            <AutomationCenterScreen />
+          </Suspense>
+        );
+        showNav = false;
+        break;
+      case 'avatar':
+        page = (
+          <Suspense fallback={<RouteLoading />}>
+            <AvatarHudScreen />
+          </Suspense>
+        );
         showNav = false;
         break;
       case 'chat':

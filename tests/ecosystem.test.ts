@@ -216,7 +216,7 @@ describe('Local Offline RAG Engine', () => {
 
 describe('Ownership Independence & State Migration', () => {
   it('has 5 owned MIT GitHub repos and zero runtime HunterisLive-1 URLs in src/', () => {
-    expect(OWNED_SOURCES).toHaveLength(5);
+    expect(OWNED_SOURCES).toHaveLength(6);
     expect(checkRuntimeIndependence().independent).toBe(true);
     const srcFiles = walk(resolve(here, '../src')).filter((f) => /\.(ts|tsx|css)$/.test(f));
     const runtimeHits: string[] = [];

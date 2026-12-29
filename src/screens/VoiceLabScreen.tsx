@@ -12,6 +12,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { Section, TopBar } from '../ui/kit';
+import { vaniCore } from '../lib/core';
 import {
   MAX_SCRIPT_CHARS,
   VOICE_LAB_MODEL_LIST,
@@ -20,7 +21,6 @@ import {
   deleteVoiceReference,
   detectScriptPreference,
   formatBytesGb,
-  generateWithVoiceLab,
   languageName,
   loadVoiceLibrary,
   pieceCharsFor,
@@ -59,6 +59,7 @@ export function VoiceLabScreen() {
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      void vaniCore.voice.release();
       if (audioUrlRef.current && typeof URL.revokeObjectURL === 'function') {
         URL.revokeObjectURL(audioUrlRef.current);
       }
@@ -124,7 +125,7 @@ export function VoiceLabScreen() {
     setBusy(true);
     setProgressText('Starting…');
     try {
-      const result = await generateWithVoiceLab({
+      const result = await vaniCore.voice.generateClonedOrFallback({
         text: script,
         modelId,
         language,
@@ -364,6 +365,16 @@ export function VoiceLabScreen() {
           <div className="flex gap-2 flex-wrap">
             <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void handleGenerate()}>
               <Volume2 size={15} /> {busy ? progressText || 'Generating…' : 'Generate Speech'}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                void vaniCore.voice.release();
+                setNotice('Released active voice engine memory.');
+              }}
+            >
+              Release Engine
             </button>
             {busy && (
               <button type="button" className="btn" onClick={() => abortRef.current?.abort()}>
