@@ -1,4 +1,5 @@
 import { fetchWeather } from './weather';
+import { runWebResearch } from './webSearch';
 import type { ToolContext, ToolDefinition, ToolOutcome } from './types';
 import { activeSkillEntries } from '../skills/engine';
 import { defaultSkillRegistry } from '../skills/SkillRegistry';
@@ -734,6 +735,19 @@ export const TOOLS: ToolDefinition[] = [
         : `https://t.me/share/url?url=&text=${encodeURIComponent(text)}`;
       await ctx.device.openUrl(url);
       return { ok: true, summary: 'Telegram draft khol diya — Send dabakar confirm karo.' };
+    },
+  },
+  {
+    name: 'web_search',
+    agent: 'core',
+    label: 'web research',
+    description: 'Search public Wikipedia and DuckDuckGo Instant Answer for factual summaries with exact source URL citations (no API key needed; returns offline error if unreachable).',
+    parameters: objectSchema({ query: { type: 'string' }, maxResults: { type: 'number' } }, ['query']),
+    async execute(args) {
+      const query = strArg(args, 'query');
+      const maxResults = numArg(args, 'maxResults') ?? 4;
+      const res = await runWebResearch(query, { maxResults });
+      return { ok: res.ok, summary: res.summary };
     },
   },
 ];

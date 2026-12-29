@@ -13,7 +13,8 @@ import {
 import { BUILTIN_MACROS, executeMacro, type MacroDef, type MacroRunResult } from '../../lib/macros/engine';
 import { EXCLUDED_PROPRIETARY_ASSETS, OPEN_SOURCE_MODELS, formatBytes } from '../../lib/models/manager';
 import { VOICE_GUIDE_COPY, evaluateVoiceSample, resolveGuideLang } from '../../lib/voice/guardian';
-import { getHybridTtsStatus, loadTtsAdapterConfig } from '../../lib/voice';
+import { getHybridTtsStatus, loadSttMode, loadTtsAdapterConfig } from '../../lib/voice';
+import { loadUsageLedger, summarizeUsage } from '../../lib/ai/usage';
 import { useApp } from '../../store/AppStore';
 
 /* ─────────────────────────── Automation, Native Services & Macros ─────────────────────────── */
@@ -587,7 +588,22 @@ export function SystemStatusPage() {
   const hasKey = Boolean(data.secrets.gemini || data.secrets.groq || data.secrets.openrouter);
   const ttsCfg = loadTtsAdapterConfig();
   const ttsHybrid = getHybridTtsStatus();
+  const sttMode = loadSttMode();
+  const usageLedger = loadUsageLedger();
+  const usageSummary = summarizeUsage(usageLedger);
   const items: StatusItem[] = [
+    {
+      name: 'STT Engine (Android Speech / Offline Vosk)',
+      tone: sttMode === 'vosk-offline' ? 'partial' : 'working',
+      detail: sttMode === 'vosk-offline'
+        ? 'Mode: Offline Vosk (HI/EN-IN). Uses extracted local pack; falls back to Android SpeechRecognizer if pack missing.'
+        : 'Mode: Android SpeechRecognizer (default). Switch to Offline Vosk in Settings → Voice Engine.',
+    },
+    {
+      name: 'AI Token & Usage Monitor (6 Providers)',
+      tone: 'working',
+      detail: `Requests: ${usageSummary.totalRequests} · Errors: ${usageSummary.totalErrors} · Est. Tokens: ${usageSummary.totalTokens} (zero secrets stored).`,
+    },
     {
       name: 'Modular TTS Adapter (System / OpenAI / Hunter Native)',
       tone: (ttsCfg.mode === 'openai-compat-server' || ttsCfg.mode === 'hunter-tts-lab') && !ttsCfg.serverUrl ? 'partial' : 'working',

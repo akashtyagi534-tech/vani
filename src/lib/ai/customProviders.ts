@@ -6,6 +6,7 @@
 import type { HttpTransport } from './transport';
 import { getTransport } from './transport';
 import type { ChatTurn } from './providers';
+import { estimateTokens, recordAiUsage } from './usage';
 
 export type ExtendedProviderId = 'openai' | 'deepseek' | 'custom';
 
@@ -69,6 +70,7 @@ export async function callExtendedProvider(opts: {
     if (!m.text.trim()) continue;
     msgs.push({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text.trim() });
   }
+  const promptEst = estimateTokens((opts.system ?? '') + ' ' + msgs.map((m) => m.content).join(' '));
   try {
     const res = await (opts.transport ?? getTransport()).request({
       url,
@@ -83,12 +85,26 @@ export async function callExtendedProvider(opts: {
       timeoutMs: 45_000,
     });
     if (res.status < 200 || res.status >= 300) {
-      return { ok: false, status: res.status, error: `${spec.label} HTTP ${res.status}` };
+      const error = `${spec.label} HTTP ${res.status}`;
+      recordAiUsage({ provider: opts.provider, ok: false, promptTokens: promptEst, error });
+      return { ok: false, status: res.status, error };
     }
-    const parsed = JSON.parse(res.body) as { choices?: { message?: { content?: string } }[] };
+    const parsed = JSON.parse(res.body) as {
+      choices?: { message?: { content?: string } }[];
+      usage?: { prompt_tokens?: number; completion_tokens?: number };
+    };
     const text = parsed.choices?.[0]?.message?.content?.trim() ?? '';
+    recordAiUsage({
+      provider: opts.provider,
+      ok: Boolean(text),
+      promptTokens: parsed.usage?.prompt_tokens ?? promptEst,
+      completionTokens: parsed.usage?.completion_tokens ?? estimateTokens(text),
+      error: text ? undefined : 'Empty reply received.',
+    });
     return text ? { ok: true, text, status: res.status } : { ok: false, error: 'Empty reply received.' };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : `${spec.label} request failed.` };
+    const error = err instanceof Error ? err.message : `${spec.label} request failed.`;
+    recordAiUsage({ provider: opts.provider, ok: false, offline: /offline|network|failed to fetch/i.test(error), promptTokens: promptEst, error });
+    return { ok: false, error };
   }
 }

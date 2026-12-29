@@ -1,5 +1,6 @@
 import { PROVIDER_LABELS, type ProviderId } from './catalog';
 import { AiError, missingKeyError, statusToAiError, toAiError } from './errors';
+import { estimateTokens, recordAiUsage } from './usage';
 import {
   buildModelRequest,
   checkPayloadError,
@@ -266,9 +267,29 @@ export async function runChat(opts: AgentOptions): Promise<AgentResult> {
       fullText += delta;
       opts.onDelta?.(delta);
     };
-    const result = useStream
-      ? await runStreamStep(transport, req, opts.provider, providerName, isWeb, opts.signal, emit)
-      : await runNonStream(transport, req, opts.provider, providerName, isWeb, opts.signal);
+    const promptEst = estimateTokens((opts.system ?? '') + ' ' + turns.map((t) => (t.role === 'tool' ? t.content : t.text)).join(' '));
+    let result: StepResult;
+    try {
+      result = useStream
+        ? await runStreamStep(transport, req, opts.provider, providerName, isWeb, opts.signal, emit)
+        : await runNonStream(transport, req, opts.provider, providerName, isWeb, opts.signal);
+    } catch (err) {
+      const mapped = err instanceof AiError ? err : toAiError(err, providerName);
+      recordAiUsage({
+        provider: opts.provider,
+        ok: false,
+        offline: mapped.code === 'offline',
+        promptTokens: promptEst,
+        error: mapped.message,
+      });
+      throw err;
+    }
+    recordAiUsage({
+      provider: opts.provider,
+      ok: true,
+      promptTokens: promptEst,
+      completionTokens: estimateTokens(result.text),
+    });
     if (opts.signal?.aborted) throw new AiError('aborted', 'Reply rok diya.');
 
     if (!useTools || !toolsThisStep || result.calls.length === 0) {
