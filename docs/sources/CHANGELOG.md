@@ -1,5 +1,14 @@
 # Vani Changelog
 
+## v2.3.0 — 2026-12-29 (Hunter Native Job API, Offline Vosk STT Runtime, SpeakerNet ONNX Engine & Bundled BlazeFace)
+
+- **Hunter TTS Lab Native Async-Job Client (`src/lib/voice/ttsAdapter.ts`, `VoicePage`):** Added `mode: 'hunter-tts-lab'` supporting `GET /api/ping`, `POST /api/generate`, polling `GET /api/jobs`, fetching `GET /media/clip/<id>.wav`, `POST /api/jobs/cancel` on barge-in/`stop()`, and transparent Android System TTS fallback.
+- **Offline Vosk STT Runtime (`com.alphacephei:vosk-android:0.3.75`, `VaniVoskPlugin.java`):** Integrated Apache-2.0 Vosk Android runtime with Zip-Slip-guarded model extraction, foreground-only 16 kHz `AudioRecord` streaming, ProGuard keep rules, and byte-verified SHA-256 download pins for Hindi (`vosk-model-small-hi-0.22.zip`, `44,458,845 B`) and Indian English (`vosk-model-small-en-in-0.4.zip`, `37,573,330 B`).
+- **Offline SpeakerNet Verification (`MelFilterbank.java`, `SpeakerNetVerifier.java`, `VaniSpeakerIdPlugin.java`):** Real 64-bin HTK log-Mel filterbank (16 kHz, 20 ms Hann / 10 ms stride / 512-pt FFT / per-feature norm) matching exact `nemo_en_speakerverification_speakernet.onnx` metadata (`[1, 64, T]` + `length [1]` → `embs [1, 256]`), explicit user consent gate, and Android Keystore AES-256-GCM encrypted voiceprint storage (enroll / verify / delete).
+- **Bundled BlazeFace Short-Range Presence Detector (`BlazeFaceDetector.java`, `VaniFaceSecurityPlugin.java`):** Bundled verified Apache-2.0 `blaze_face_short_range.tflite` (`229,746 B`) + license notice, 896-anchor LiteRT 1.4.0 decoder + NMS, user-picked foreground image detection ONLY (zero hidden camera surveillance; clearly distinct from FaceNet identity recognition & OS `BiometricPrompt`).
+- **CI Workflow Restored (`786fa5c`):** Fixed `actions/upload-artifact@v4` schema bug (`path: |`) and restored full build/verify/release pipeline (verified green in GitHub Actions run `#43`, `52454916021`). Release publishing is gated on `refs/tags/v*` or explicit `workflow_dispatch`.
+- **Ultra Features UI (`UltraPage.tsx`):** Wired user-triggered controls for Vosk HI/EN-IN extract & test, SpeakerNet consent/enroll/verify/delete, and BlazeFace image picker.
+
 ## v2.2.0 — 2026-12-29 (Modular TTS Adapter, Hunter TTS / OmniVoice License Audit, Memory Edit/Export & Self-Upgrade Diffs)
 
 - **Modular TTS Adapter (`src/lib/voice/ttsAdapter.ts`, `VoicePage`):** Added hybrid TTS engine keeping Android OS `TextToSpeech` as offline default while supporting an optional user-configured OpenAI-compatible `/v1/audio/speech` server (e.g. self-hosted bridge for MIT `hunter-tts-lab` / VoxCPM2 / Chatterbox, Kokoro, or Piper HTTP). Includes sentence-aware chunking (`splitSpeechChunks`), `AbortController` barge-in interruption, Keystore-encrypted optional bearer auth (`tts.customApiKey`), URL scheme validation, and automatic fallback to Android System TTS on low-memory, timeout, offline, or HTTP errors.

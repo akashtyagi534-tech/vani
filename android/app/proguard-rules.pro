@@ -27,4 +27,8 @@
 -dontwarn org.tensorflow.lite.**
 -keep class com.google.ai.edge.litert.** { *; }
 -dontwarn com.google.ai.edge.litert.**
+-keep class org.vosk.** { *; }
+-dontwarn org.vosk.**
+-keep class com.sun.jna.** { *; }
+-dontwarn com.sun.jna.**
 -keep class com.akashtyagi.vani.** { *; }

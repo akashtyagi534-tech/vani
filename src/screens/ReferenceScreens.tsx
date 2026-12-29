@@ -24,15 +24,15 @@ import { speakText } from '../lib/voice';
 type LocalNotice = { id: string; title: string; body: string; when: string };
 
 const VANI_ANNOUNCEMENT: LocalNotice = {
-  id: 'vani-v220',
-  title: 'Vani Ultra 2.2.0: Modular TTS Adapter, Hunter TTS Audit, Memory Edit/Export & Self-Upgrade Diffs',
+  id: 'vani-v230',
+  title: 'Vani Ultra 2.3.0: Hunter Native Job API, Vosk Offline STT, SpeakerNet ID & BlazeFace Detector',
   body: [
-    'Modular TTS Adapter: Settings → Voice Engine me Android System TTS (offline default) ya apna self-hosted OpenAI-compatible /v1/audio/speech server (e.g. Hunter TTS Lab / VoxCPM2 / Chatterbox bridge) connect karo — Keystore bearer auth, chunked AbortController barge-in aur automatic offline/low-RAM fallback ke saath.',
-    'License Audit: akashtyagi534-tech/hunter-tts-lab independent MIT mirror verified (Windows PC only); HunterisLive-1/omni-voice LICENSE BLOCKED (no LICENSE file + CC-BY-NC weights) aur excluded.',
-    'Memory & Self-Upgrade: Memory page me inline Edit/Update aur JSON Export; Self-Upgrade proposals me persistent Approve/Reject aur Preview Diff (rollback tag v2.1.0-pre-v220).',
-    'Verified SHA-256 Hashes: BlazeFace (Apache-2.0) aur NeMo SpeakerNet (Apache-2.0) ke exact upstream SHA-256 catalog me pin kiye gaye; native runtimes abhi PENDING hain.',
+    'Hunter TTS Lab Native API: Settings → Voice Engine me ab /api/generate + /api/jobs + /media/clip/<id>.wav protocol bhi direct support hota hai (cancel on barge-in + automatic Android TTS fallback).',
+    'Offline Vosk STT (Apache-2.0): vosk-android 0.3.75 runtime bundled; Hindi (42.4 MB) aur EN-IN (35.8 MB) packs SHA-256 verified downloads ke baad Zip-Slip-safe extract hote hain.',
+    'SpeakerNet ID (ONNX Runtime): Real 64-bin Mel filterbank + ONNX SpeakerNet embedding engine + Keystore AES-256-GCM encrypted voiceprint enrollment (explicit consent only).',
+    'BlazeFace (Bundled 224 KB Apache-2.0): Foreground user-picked image face presence detector via LiteRT 1.4.0 (zero hidden camera). Hey Vani trained wake-word, FaceNet identity, PocketTTS/Piper aur Filament GLB abhi PENDING hain.',
   ].join('\n\n'),
-  when: 'Aaj · v2.2.0',
+  when: 'Aaj · v2.3.0',
 };
 
 export function NotificationsScreen() {

@@ -382,6 +382,68 @@ export interface VaniAudioEnginePlugin {
   ): Promise<{ remove: () => Promise<void> }>;
 }
 
+export interface VaniVoskEvent {
+  type: 'partial' | 'final' | 'error' | 'state';
+  text?: string;
+  lang?: string;
+}
+
+export interface VaniVoskPlugin {
+  getStatus(): Promise<{
+    runtimeAvailable: boolean;
+    hiZipDownloaded: boolean;
+    hiReady: boolean;
+    enInZipDownloaded: boolean;
+    enInReady: boolean;
+    listening: boolean;
+    loadedLang: string;
+  }>;
+  extractModel(opts: { lang?: string }): Promise<{ ready: boolean; modelId: string; path: string }>;
+  startListening(opts: { lang?: string }): Promise<{ listening: boolean; modelId?: string }>;
+  stopListening(): Promise<{ listening: boolean }>;
+  addListener(
+    eventName: 'voskEvent',
+    listenerFunc: (event: VaniVoskEvent) => void,
+  ): Promise<{ remove: () => Promise<void> }>;
+}
+
+export interface VaniSpeakerIdPlugin {
+  getStatus(): Promise<{
+    modelInstalled: boolean;
+    modelId: string;
+    enrolled: boolean;
+    sampleCount: number;
+    recommendedSamples: number;
+    encrypted: boolean;
+  }>;
+  enrollSample(opts: { consent: boolean }): Promise<{ enrolled: boolean; sampleCount: number; encrypted: boolean }>;
+  verifyAudio(opts?: { threshold?: number }): Promise<{ matched: boolean; score: number; threshold: number }>;
+  deleteVoiceprint(): Promise<{ deleted: boolean }>;
+}
+
+export interface VaniFaceBox {
+  xMin: number;
+  yMin: number;
+  xMax: number;
+  yMax: number;
+  score: number;
+}
+
+export interface VaniFaceSecurityPlugin {
+  getStatus(): Promise<{
+    blazeFaceBundled: boolean;
+    identityRecognition: boolean;
+    backgroundCameraAllowed: boolean;
+    note: string;
+  }>;
+  detectFacesInImage(opts: { base64: string; threshold?: number }): Promise<{
+    count: number;
+    faces: VaniFaceBox[];
+    detector: string;
+    identityMatched: boolean;
+  }>;
+}
+
 export const VaniHttp = registerPlugin<VaniHttpPlugin>('VaniHttp');
 export const VaniSecure = registerPlugin<VaniSecurePlugin>('VaniSecure');
 export const VaniSpeech = registerPlugin<VaniSpeechPlugin>('VaniSpeech');
@@ -392,6 +454,9 @@ export const VaniModels = registerPlugin<VaniModelsPlugin>('VaniModels');
 export const VaniAudioEngine = registerPlugin<VaniAudioEnginePlugin>('VaniAudioEngine');
 export const VaniTermux = registerPlugin<VaniTermuxPlugin>('VaniTermux');
 export const VaniBiometric = registerPlugin<VaniBiometricPlugin>('VaniBiometric');
+export const VaniVosk = registerPlugin<VaniVoskPlugin>('VaniVosk');
+export const VaniSpeakerId = registerPlugin<VaniSpeakerIdPlugin>('VaniSpeakerId');
+export const VaniFaceSecurity = registerPlugin<VaniFaceSecurityPlugin>('VaniFaceSecurity');
 
 export function isNativeAndroid(): boolean {
   try {

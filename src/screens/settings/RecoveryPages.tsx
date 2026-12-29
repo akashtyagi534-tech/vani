@@ -589,11 +589,13 @@ export function SystemStatusPage() {
   const ttsHybrid = getHybridTtsStatus();
   const items: StatusItem[] = [
     {
-      name: 'Modular TTS Adapter (System / Remote Bridge)',
-      tone: ttsCfg.mode === 'openai-compat-server' && !ttsCfg.serverUrl ? 'partial' : 'working',
-      detail: ttsCfg.mode === 'openai-compat-server'
-        ? `Mode: Custom OpenAI-compat /v1/audio/speech (${ttsCfg.serverUrl || 'URL unset'}) · auto-fallback ${ttsCfg.autoFallback ? 'ON' : 'OFF'}${ttsHybrid?.lastFallbackReason ? ` · fallback: ${ttsHybrid.lastFallbackReason}` : ''}.`
-        : 'Mode: Android System TextToSpeech (default offline). Hunter TTS Lab (Windows PC) mirrored independently; OmniVoice excluded (LICENSE BLOCKED: CC-BY-NC / missing LICENSE).',
+      name: 'Modular TTS Adapter (System / OpenAI / Hunter Native)',
+      tone: (ttsCfg.mode === 'openai-compat-server' || ttsCfg.mode === 'hunter-tts-lab') && !ttsCfg.serverUrl ? 'partial' : 'working',
+      detail: ttsCfg.mode === 'hunter-tts-lab'
+        ? `Mode: Hunter TTS Lab native job API (${ttsCfg.serverUrl || 'URL unset'}) · auto-fallback ${ttsCfg.autoFallback ? 'ON' : 'OFF'}${ttsHybrid?.lastFallbackReason ? ` · fallback: ${ttsHybrid.lastFallbackReason}` : ''}.`
+        : ttsCfg.mode === 'openai-compat-server'
+          ? `Mode: Custom OpenAI-compat /v1/audio/speech (${ttsCfg.serverUrl || 'URL unset'}) · auto-fallback ${ttsCfg.autoFallback ? 'ON' : 'OFF'}${ttsHybrid?.lastFallbackReason ? ` · fallback: ${ttsHybrid.lastFallbackReason}` : ''}.`
+          : 'Mode: Android System TextToSpeech (default offline). Hunter TTS Lab (Windows PC) mirrored independently; OmniVoice excluded (LICENSE BLOCKED: CC-BY-NC / missing LICENSE).',
     },
     {
       name: 'BYOK AI Chat (Gemini / Groq / OpenRouter)',
@@ -673,9 +675,14 @@ export function SystemStatusPage() {
         : os?.notificationListener ? 'Enabled — local 40-item buffer ready.' : 'Grant Notification Access in Android Settings.',
     },
     {
-      name: 'Pending ML & Neural Voice Modules',
+      name: 'Offline Vosk STT, SpeakerNet ID & BlazeFace',
+      tone: 'partial',
+      detail: 'Runtimes integrated in v2.3.0 (vosk-android 0.3.75 Apache-2.0, ONNX SpeakerNet + MelFilterbank + Keystore AES-256-GCM voiceprint, bundled BlazeFace 224 KB LiteRT foreground presence detector). Vosk HI/EN-IN zips & SpeakerNet ONNX download on demand via Voice Models (SHA-256 verified); hardware testing pending.',
+    },
+    {
+      name: 'Still Pending ML Modules',
       tone: 'unavailable',
-      detail: 'Honest status — NOT bundled/trained yet: Hey Vani neural wake-word .tflite, NeMo SpeakerNet speaker-ID (SHA-256 pinned), Vosk HI/EN-IN offline STT, BlazeFace/FaceNet face recognition (BlazeFace SHA-256 pinned), PocketTTS (CC-BY-4.0 weights) / Piper (MIT) arm64 runtimes, and native Filament 3D GLB avatar.',
+      detail: 'NOT implemented yet: trained Hey Vani neural wake-word .tflite, FaceNet/ArcFace identity recognition, arm64 PocketTTS (CC-BY-4.0 weights) / Piper (MIT) neural TTS runtimes, and native Filament 3D GLB avatar.',
     },
     {
       name: 'Physical Device Runtime QA',

@@ -3,9 +3,17 @@
 Clean-room Android app (`com.akashtyagi.vani`) built with **React 19 + TypeScript + Vite + Tailwind CSS v4 + Capacitor 9**.
 Vani is voice-first, works in Hinglish, and is **BYOK** (bring your own key): you add your own Gemini, Groq or OpenRouter key in Settings → Brain. No keys are hardcoded, bundled or shipped.
 
-> Status: **Vani Ultra (`v2.2.0`) complete** — adds **Modular TTS Adapter** (`src/lib/voice/ttsAdapter.ts`: Android System TTS default + optional BYO OpenAI-compatible `/v1/audio/speech` server bridge with Keystore auth, chunking, AbortController barge-in & auto-fallback), **Hunter TTS Lab / OmniVoice / Maya PocketTTS license audit** ([docs/sources/HUNTER_TTS_AUDIT_V22.md](docs/sources/HUNTER_TTS_AUDIT_V22.md)), **Memory inline Edit & JSON Export**, **Self-Upgrade unified diff preview & persistent decisions**, and upstream SHA-256 pins for BlazeFace & NeMo SpeakerNet (`native-runtime-pending`). See [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
+> Status: **Vani Ultra (`v2.3.0`) complete** — adds **Hunter TTS Lab native async-job client** (`/api/generate` + `/api/jobs` + `/media/clip/<id>.wav` + cancel), **offline Vosk STT runtime** (`vosk-android:0.3.75`, Zip-Slip-safe extractor, byte-verified HI/EN-IN SHA-256 packs), **SpeakerNet ONNX voiceprint engine** (`MelFilterbank` + `SpeakerNetVerifier` + Keystore AES-256-GCM encrypted enrollment), **bundled BlazeFace presence detector** (`229 KB` Apache-2.0, LiteRT 1.4.0, foreground image-only), and restored green GitHub Actions CI (`786fa5c`). See [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
 
-## Vani Ultra features (new in `2.2.0`)
+## Vani Ultra features (new in `2.3.0`)
+
+- **Hunter TTS Lab Native API (`src/lib/voice/ttsAdapter.ts`)**: `hunter-tts-lab` mode implementing `GET /api/ping`, `POST /api/generate`, job polling, WAV fetch, `/api/jobs/cancel` barge-in, and automatic Android TTS fallback.
+- **Offline Vosk STT (`VaniVoskPlugin.java`)**: Apache-2.0 `vosk-android:0.3.75` runtime with Zip-Slip protection and verified HI/EN-IN SHA-256 model packs (download on demand in Voice Models).
+- **Offline SpeakerNet ID (`MelFilterbank.java`, `SpeakerNetVerifier.java`, `VaniSpeakerIdPlugin.java`)**: 64-bin log-Mel + ONNX `[1,64,T]` → `embs [1,256]` cosine matcher with explicit consent and Keystore AES-256-GCM voiceprint storage.
+- **BlazeFace Presence Detector (`BlazeFaceDetector.java`, `VaniFaceSecurityPlugin.java`)**: Bundled `229 KB` Apache-2.0 LiteRT model with 896-anchor decoding + NMS for user-picked foreground images only (no hidden camera capture).
+- **Restored CI/CD (`.github/workflows/android.yml`)**: Full `pnpm` + JDK 21 + Android SDK 37.0 + `zipalign` + `apksigner` + `aapt2` + `upload-artifact@v4` (`path: |`) + tag-gated release publishing (run `#43` PASS).
+
+## Vani Ultra features (in `2.2.0`)
 
 - **Modular TTS Adapter (`src/lib/voice/ttsAdapter.ts`, `VoicePage`)**: Offline Android System `TextToSpeech` default plus optional user-hosted OpenAI-compatible `/v1/audio/speech` bridge (e.g. proxy for MIT `hunter-tts-lab` / VoxCPM2 / Chatterbox, Kokoro, or Piper HTTP) with sentence chunking, `AbortController` interruption, Keystore-encrypted optional bearer token, and transparent low-memory / offline / HTTP error fallback.
 - **Hunter TTS Lab & Maya Neural TTS Audit (`docs/sources/HUNTER_TTS_AUDIT_V22.md`)**: Verifies independent non-fork MIT mirror `akashtyagi534-tech/hunter-tts-lab` (`03c1b091`), marks `HunterisLive-1/omni-voice` **`LICENSE BLOCKED`** (missing repo `LICENSE` + `CC-BY-NC` weights), and documents Maya's `CC-BY-4.0` Pocket TTS weights separately from MIT code (`libpockettts_jni.so` excluded).

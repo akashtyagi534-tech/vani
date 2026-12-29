@@ -19,16 +19,18 @@ import {
   type TtsVoice,
 } from './types';
 
-export type TtsAdapterMode = 'android-system' | 'openai-compat-server';
+export type TtsAdapterMode = 'android-system' | 'openai-compat-server' | 'hunter-tts-lab';
 
 export type TtsAdapterConfig = {
   mode: TtsAdapterMode;
   /** User-supplied endpoint base URL or full `/v1/audio/speech` URL. */
   serverUrl: string;
-  /** Model identifier passed to `/v1/audio/speech` (e.g. `voxcpm2`, `chatterbox`, `tts-1`). */
+  /** Model identifier passed to `/v1/audio/speech` or Hunter TTS Lab (`voxcpm2`, `chatterbox`). */
   model: string;
-  /** Optional voice name passed to `/v1/audio/speech`. */
+  /** Optional voice name / Hunter voice ID. */
   voice: string;
+  /** Language code sent to Hunter TTS Lab (`hi`, `en`, etc.). */
+  language?: string;
   /** When true, low-RAM / offline / HTTP errors transparently fall back to Android TTS. */
   autoFallback: boolean;
   /** Per-chunk synthesis timeout in milliseconds. */
@@ -43,6 +45,7 @@ export const DEFAULT_TTS_ADAPTER_CONFIG: TtsAdapterConfig = {
   serverUrl: '',
   model: 'voxcpm2',
   voice: 'alloy',
+  language: 'hi',
   autoFallback: true,
   timeoutMs: 12_000,
 };
@@ -85,12 +88,12 @@ export const TTS_ADAPTER_CATALOG: TtsEngineCatalogEntry[] = [
   },
   {
     id: 'hunter-tts-lab-desktop',
-    name: 'Hunter TTS Lab (VoxCPM2 / Chatterbox)',
+    name: 'Hunter TTS Lab (Native PC Job API)',
     runtime: 'windows-pc-only',
     license: 'MIT app · VoxCPM2 Apache-2.0 · Chatterbox MIT',
     languages: 'Hindi, Hinglish (VoxCPM2 best), English',
     status: 'PARTIAL',
-    note: 'Mirrored at akashtyagi534-tech/hunter-tts-lab (Windows PC Python, 3.2–9.1 GB VRAM/RAM; async /api/generate — use via HTTP bridge above).',
+    note: 'Mirrored at akashtyagi534-tech/hunter-tts-lab (Windows PC, 3.2–9.1 GB VRAM/RAM). Native /api/generate + /api/jobs + /media/clip/<id>.wav client ready; live PC server required.',
   },
   {
     id: 'pocket-tts',
@@ -131,6 +134,19 @@ function safeStorage(): Storage | null {
 
 let memoryConfig: TtsAdapterConfig = { ...DEFAULT_TTS_ADAPTER_CONFIG };
 
+export function normalizeBaseOrigin(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    const cleanPath = u.pathname.replace(/\/+$/, '').replace(/\/v1\/audio\/speech$/, '').replace(/\/api\/generate$/, '');
+    return `${u.origin}${cleanPath}`;
+  } catch {
+    return null;
+  }
+}
+
 export function normalizeTtsEndpoint(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -152,11 +168,14 @@ export function loadTtsAdapterConfig(storage: Storage | null = safeStorage()): T
     const raw = storage.getItem(TTS_ADAPTER_CONFIG_KEY);
     if (!raw) return { ...DEFAULT_TTS_ADAPTER_CONFIG };
     const p = JSON.parse(raw) as Partial<TtsAdapterConfig>;
+    const mode: TtsAdapterMode =
+      p.mode === 'openai-compat-server' || p.mode === 'hunter-tts-lab' ? p.mode : 'android-system';
     return {
-      mode: p.mode === 'openai-compat-server' ? 'openai-compat-server' : 'android-system',
+      mode,
       serverUrl: typeof p.serverUrl === 'string' ? p.serverUrl.trim().slice(0, 300) : '',
       model: typeof p.model === 'string' && p.model.trim() ? p.model.trim().slice(0, 80) : DEFAULT_TTS_ADAPTER_CONFIG.model,
       voice: typeof p.voice === 'string' && p.voice.trim() ? p.voice.trim().slice(0, 80) : DEFAULT_TTS_ADAPTER_CONFIG.voice,
+      language: typeof p.language === 'string' && p.language.trim() ? p.language.trim().slice(0, 12) : 'hi',
       autoFallback: p.autoFallback !== false,
       timeoutMs: typeof p.timeoutMs === 'number' && Number.isFinite(p.timeoutMs)
         ? Math.min(30_000, Math.max(2_000, Math.round(p.timeoutMs)))
@@ -314,12 +333,145 @@ export async function synthesizeRemoteTts(opts: {
   }
 }
 
+/**
+ * Synthesize one speech chunk via native `hunter-tts-lab` async job API:
+ * `POST /api/generate` -> poll `GET /api/jobs` -> `GET /media/clip/<clipId>.wav`.
+ * Sends `POST /api/jobs/cancel` if aborted during barge-in or stop().
+ */
+export async function synthesizeHunterTtsLab(opts: {
+  text: string;
+  config: TtsAdapterConfig;
+  apiKey?: string;
+  signal?: AbortSignal;
+  fetchImpl?: FetchLike;
+  pollIntervalMs?: number;
+}): Promise<RemoteTtsSynthesizeResult> {
+  const base = normalizeBaseOrigin(opts.config.serverUrl);
+  if (!base) {
+    return { ok: false, code: 'invalid_url', error: 'Invalid Hunter TTS Lab URL (use http:// or https://).' };
+  }
+  const doFetch = opts.fetchImpl ?? globalThis.fetch;
+  if (typeof doFetch !== 'function') {
+    return { ok: false, code: 'offline', error: 'HTTP fetch unavailable.' };
+  }
+
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const token = (opts.apiKey ?? '').trim();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const deadline = Date.now() + opts.config.timeoutMs;
+  const pollMs = Math.max(10, opts.pollIntervalMs ?? 400);
+  let jobId = '';
+
+  const cancelJob = async () => {
+    if (!jobId) return;
+    try {
+      await doFetch(`${base}/api/jobs/cancel`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ id: jobId }),
+      });
+    } catch {
+      /* best-effort cancel */
+    }
+  };
+
+  try {
+    const startRes = await doFetch(`${base}/api/generate`, {
+      method: 'POST',
+      headers,
+      signal: opts.signal,
+      body: JSON.stringify({
+        text: opts.text,
+        model: opts.config.model || 'voxcpm2',
+        voice: opts.config.voice || '',
+        language: opts.config.language || 'hi',
+      }),
+    });
+    if (!startRes.ok) {
+      return { ok: false, code: 'http', status: startRes.status, error: `Hunter TTS Lab HTTP ${startRes.status}` };
+    }
+    const startJson = (await startRes.json()) as { job?: string; error?: string };
+    if (!startJson.job) {
+      return { ok: false, code: 'http', error: startJson.error || 'Hunter TTS Lab did not return a job ID.' };
+    }
+    jobId = startJson.job;
+
+    while (Date.now() < deadline) {
+      if (opts.signal?.aborted) {
+        await cancelJob();
+        return { ok: false, code: 'timeout', error: 'Speech cancelled.' };
+      }
+      const jobsRes = await doFetch(`${base}/api/jobs`, { headers, signal: opts.signal });
+      if (!jobsRes.ok) {
+        return { ok: false, code: 'http', status: jobsRes.status, error: `Hunter jobs poll HTTP ${jobsRes.status}` };
+      }
+      const jobsJson = (await jobsRes.json()) as {
+        jobs?: { id: string; status: string; error?: string | null; result?: { clip?: { id?: string } } | null }[];
+      };
+      const match = jobsJson.jobs?.find((j) => j.id === jobId);
+      if (match?.status === 'done') {
+        const clipId = match.result?.clip?.id;
+        if (!clipId || !/^[0-9a-z-]+$/i.test(clipId)) {
+          return { ok: false, code: 'not_audio', error: 'Hunter TTS Lab job completed without valid clip ID.' };
+        }
+        const wavUrl = `${base}/media/clip/${clipId}.wav`;
+        const wavRes = await doFetch(wavUrl, { headers, signal: opts.signal });
+        if (!wavRes.ok) {
+          return { ok: false, code: 'http', status: wavRes.status, error: `Clip fetch HTTP ${wavRes.status}` };
+        }
+        const bytes = new Uint8Array(await wavRes.arrayBuffer());
+        if (bytes.byteLength === 0) {
+          return { ok: false, code: 'not_audio', error: 'Hunter TTS Lab returned empty WAV.' };
+        }
+        return { ok: true, audioBytes: bytes, contentType: 'audio/wav', endpoint: wavUrl };
+      }
+      if (match?.status === 'failed' || match?.status === 'cancelled') {
+        return { ok: false, code: 'http', error: match.error || `Hunter TTS Lab job ${match.status}.` };
+      }
+      await new Promise((r) => setTimeout(r, pollMs));
+    }
+    await cancelJob();
+    return { ok: false, code: 'timeout', error: 'Hunter TTS Lab job timed out.' };
+  } catch (err) {
+    if (opts.signal?.aborted) {
+      await cancelJob();
+      return { ok: false, code: 'timeout', error: 'Speech cancelled.' };
+    }
+    return {
+      ok: false,
+      code: 'offline',
+      error: err instanceof Error ? err.message : 'Network error reaching Hunter TTS Lab.',
+    };
+  }
+}
+
 export async function testRemoteTtsEndpoint(opts: {
   config: TtsAdapterConfig;
   apiKey?: string;
   fetchImpl?: FetchLike;
 }): Promise<{ ok: boolean; latencyMs: number; message: string }> {
   const start = Date.now();
+  if (opts.config.mode === 'hunter-tts-lab') {
+    const base = normalizeBaseOrigin(opts.config.serverUrl);
+    if (!base) return { ok: false, latencyMs: 0, message: 'Invalid Hunter TTS Lab URL.' };
+    const doFetch = opts.fetchImpl ?? globalThis.fetch;
+    try {
+      const headers: Record<string, string> = {};
+      const token = (opts.apiKey ?? '').trim();
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = await doFetch(`${base}/api/ping`, { headers });
+      const latencyMs = Date.now() - start;
+      if (!res.ok) return { ok: false, latencyMs, message: `Hunter TTS Lab /api/ping HTTP ${res.status}` };
+      return { ok: true, latencyMs, message: `Hunter TTS Lab reachable (${latencyMs} ms via /api/ping).` };
+    } catch (err) {
+      return {
+        ok: false,
+        latencyMs: Date.now() - start,
+        message: err instanceof Error ? err.message : 'Network error reaching Hunter TTS Lab.',
+      };
+    }
+  }
   const res = await synthesizeRemoteTts({
     text: 'Namaste, Vani audio test.',
     config: opts.config,
@@ -463,13 +615,14 @@ export function createHybridTtsEngine(opts: {
       ensureFallbackSub();
       const cfg = opts.getConfig();
       const lowMem = opts.isLowMemory?.() ?? false;
-      const useRemote =
-        cfg.mode === 'openai-compat-server' &&
-        Boolean(normalizeTtsEndpoint(cfg.serverUrl)) &&
-        !lowMem;
+      const isRemoteMode = cfg.mode === 'openai-compat-server' || cfg.mode === 'hunter-tts-lab';
+      const hasValidUrl = cfg.mode === 'hunter-tts-lab'
+        ? Boolean(normalizeBaseOrigin(cfg.serverUrl))
+        : Boolean(normalizeTtsEndpoint(cfg.serverUrl));
+      const useRemote = isRemoteMode && hasValidUrl && !lowMem;
 
       if (!useRemote) {
-        const reason = cfg.mode === 'openai-compat-server' && lowMem
+        const reason = isRemoteMode && lowMem
           ? 'Low-memory device fallback to Android System TTS.'
           : null;
         report({ activeBackend: 'android-system', online: false, lowMemory: lowMem, lastFallbackReason: reason });
@@ -491,14 +644,22 @@ export function createHybridTtsEngine(opts: {
       let started = false;
       for (const chunk of chunks) {
         if (ac.signal.aborted || seq !== runSeq) return;
-        const res = await synthesizeRemoteTts({
-          text: chunk,
-          config: cfg,
-          apiKey,
-          rate: speakOpts.rate,
-          signal: ac.signal,
-          fetchImpl: opts.fetchImpl,
-        });
+        const res = cfg.mode === 'hunter-tts-lab'
+          ? await synthesizeHunterTtsLab({
+              text: chunk,
+              config: cfg,
+              apiKey,
+              signal: ac.signal,
+              fetchImpl: opts.fetchImpl,
+            })
+          : await synthesizeRemoteTts({
+              text: chunk,
+              config: cfg,
+              apiKey,
+              rate: speakOpts.rate,
+              signal: ac.signal,
+              fetchImpl: opts.fetchImpl,
+            });
         if (ac.signal.aborted || seq !== runSeq) return;
         if (!res.ok) {
           if (cfg.autoFallback) {
@@ -516,7 +677,7 @@ export function createHybridTtsEngine(opts: {
 
         if (!started) {
           started = true;
-          report({ activeBackend: 'openai-compat-server', online: true, lowMemory: lowMem, lastFallbackReason: null });
+          report({ activeBackend: cfg.mode, online: true, lowMemory: lowMem, lastFallbackReason: null });
           emit({ type: 'start', id });
         }
         try {

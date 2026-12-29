@@ -7,7 +7,8 @@ import { useApp } from '../store/AppStore';
 import { SettingsPageShell } from './settings/Page';
 import { Section, Toggle } from '../ui/kit';
 import {
-  VaniAudioEngine, VaniAutomation, VaniBiometric, VaniTermux, isNativeAndroid,
+  VaniAudioEngine, VaniAutomation, VaniBiometric, VaniFaceSecurity, VaniSpeakerId, VaniTermux, VaniVosk,
+  isNativeAndroid,
 } from '../lib/native';
 import {
   generateSelfUpgradeProposals, saveProposalDecision, validateTermuxCommand, type DetailedUpgradeProposal,
@@ -55,6 +56,12 @@ export function UltraFeaturesPage() {
   );
   const [expandedDiffId, setExpandedDiffId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const [voskStatus, setVoskStatus] = useState<{ hiReady: boolean; enInReady: boolean; hiZipDownloaded: boolean; enInZipDownloaded: boolean; listening: boolean } | null>(null);
+  const [voskText, setVoskText] = useState('');
+  const [speakerStatus, setSpeakerStatus] = useState<{ modelInstalled: boolean; enrolled: boolean; sampleCount: number } | null>(null);
+  const [speakerConsent, setSpeakerConsent] = useState(false);
+  const [speakerMsg, setSpeakerMsg] = useState('');
+  const [faceMsg, setFaceMsg] = useState('');
 
   const refresh = async () => {
     setPluginLogs(loadPluginLogs());
@@ -73,16 +80,82 @@ export function UltraFeaturesPage() {
     try { setAudioRoute((await VaniAudioEngine.getAudioRoute()).route); } catch { /* ignore */ }
     try { setBioAvail((await VaniBiometric.isAvailable()).available); } catch { /* ignore */ }
     try { setTermuxStatus(await VaniTermux.getStatus()); } catch { /* ignore */ }
+    try { setVoskStatus(await VaniVosk.getStatus()); } catch { /* ignore */ }
+    try { setSpeakerStatus(await VaniSpeakerId.getStatus()); } catch { /* ignore */ }
   };
 
   useEffect(() => {
     void refresh();
     if (!native) return;
     let handle: { remove: () => Promise<void> } | null = null;
+    let voskHandle: { remove: () => Promise<void> } | null = null;
     void VaniAudioEngine.addListener('laughter', (ev) => setLaughScore(ev.score)).then((h) => { handle = h; }).catch(() => {});
-    return () => { void handle?.remove().catch(() => {}); };
+    void VaniVosk.addListener('voskEvent', (ev) => {
+      if (ev.type === 'partial' || ev.type === 'final') setVoskText(ev.text || '');
+      else if (ev.type === 'error') setNotice(`Vosk: ${ev.text || 'error'}`);
+    }).then((h) => { voskHandle = h; }).catch(() => {});
+    return () => {
+      void handle?.remove().catch(() => {});
+      void voskHandle?.remove().catch(() => {});
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const runVoskExtract = async (lang: 'hi-IN' | 'en-IN') => {
+    if (!native) { setNotice('Vosk offline STT runs on Android APK.'); return; }
+    try {
+      const r = await VaniVosk.extractModel({ lang });
+      setNotice(`Vosk ${r.modelId} ready (${r.path}).`);
+      await refresh();
+    } catch (err) { setNotice(err instanceof Error ? err.message : 'Vosk extract failed.'); }
+  };
+
+  const toggleVosk = async (lang: 'hi-IN' | 'en-IN') => {
+    if (!native) { setNotice('Vosk offline STT runs on Android APK.'); return; }
+    try {
+      if (voskStatus?.listening) await VaniVosk.stopListening();
+      else { setVoskText(''); await VaniVosk.startListening({ lang }); }
+      await refresh();
+    } catch (err) { setNotice(err instanceof Error ? err.message : 'Vosk failed.'); }
+  };
+
+  const enrollSpeaker = async () => {
+    if (!speakerConsent) { setSpeakerMsg('Pehle consent checkbox tick karo.'); return; }
+    if (!native) { setSpeakerMsg('SpeakerNet enrollment runs on Android APK.'); return; }
+    try {
+      const r = await VaniSpeakerId.enrollSample({ consent: true });
+      setSpeakerMsg(`Encrypted voiceprint saved (${r.sampleCount}/3 samples).`);
+      await refresh();
+    } catch (err) { setSpeakerMsg(err instanceof Error ? err.message : 'Enroll failed.'); }
+  };
+
+  const verifySpeaker = async () => {
+    if (!native) { setSpeakerMsg('SpeakerNet verify runs on Android APK.'); return; }
+    try {
+      const r = await VaniSpeakerId.verifyAudio({ threshold: 0.65 });
+      setSpeakerMsg(`${r.matched ? 'MATCH' : 'NO MATCH'} (score ${r.score.toFixed(3)} / thr ${r.threshold})`);
+    } catch (err) { setSpeakerMsg(err instanceof Error ? err.message : 'Verify failed.'); }
+  };
+
+  const deleteSpeaker = async () => {
+    if (!native) { setSpeakerMsg('Runs on Android APK.'); return; }
+    await VaniSpeakerId.deleteVoiceprint();
+    setSpeakerMsg('Voiceprint & Keystore key deleted.');
+    await refresh();
+  };
+
+  const handleFaceFile = (file: File | null) => {
+    if (!file) return;
+    if (!native) { setFaceMsg('BlazeFace runs on Android APK (foreground-only, zero hidden camera).'); return; }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const res = await VaniFaceSecurity.detectFacesInImage({ base64: String(reader.result || ''), threshold: 0.55 });
+        setFaceMsg(`${res.count} face(s) detected (${res.detector}). Identity matching: OFF.`);
+      } catch (err) { setFaceMsg(err instanceof Error ? err.message : 'Face check failed.'); }
+    };
+    reader.readAsDataURL(file);
+  };
 
   const toggleLaughter = async (on: boolean) => {
     setLaughOn(on);
@@ -334,6 +407,46 @@ export function UltraFeaturesPage() {
         </div>
       </Section>
 
+      <Section title="On-Device Vosk STT, SpeakerNet ID & BlazeFace" hint="Opt-in foreground only">
+        <div className="card grid gap-3">
+          <div>
+            <div className="font-semibold text-[0.9rem]">Offline Vosk STT (Apache-2.0)</div>
+            <div className="tiny">
+              {voskStatus ? `HI: ${voskStatus.hiReady ? 'ready' : voskStatus.hiZipDownloaded ? 'zip ready' : 'download in Voice Models'} · EN-IN: ${voskStatus.enInReady ? 'ready' : voskStatus.enInZipDownloaded ? 'zip ready' : 'download in Voice Models'}` : 'Runtime bundled (vosk-android 0.3.75); download HI/EN-IN zips in Voice Models.'}
+            </div>
+            <div className="flex flex-wrap gap-2 mt-2">
+              <button type="button" className="btn btn-sm" onClick={() => void runVoskExtract('hi-IN')}>Extract HI</button>
+              <button type="button" className="btn btn-sm" onClick={() => void runVoskExtract('en-IN')}>Extract EN-IN</button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => void toggleVosk('hi-IN')}>{voskStatus?.listening ? 'Stop' : 'Test HI'}</button>
+              <button type="button" className="btn btn-sm" onClick={() => void toggleVosk('en-IN')}>Test EN-IN</button>
+            </div>
+            {voskText && <div className="tiny font-mono mt-1.5">{voskText}</div>}
+          </div>
+
+          <div className="pt-2 border-t grid gap-1.5" style={{ borderColor: 'var(--border)' }}>
+            <div className="font-semibold text-[0.9rem]">SpeakerNet Voiceprint ID (ONNX, Keystore AES-256-GCM)</div>
+            <div className="tiny">{speakerStatus ? `Model: ${speakerStatus.modelInstalled ? 'installed' : 'download in Voice Models'} · Enrolled: ${speakerStatus.sampleCount}/3` : 'Download nemo_speakernet_onnx (22.3 MB) in Voice Models.'}</div>
+            <label className="tiny flex items-center gap-2">
+              <input type="checkbox" checked={speakerConsent} onChange={(e) => setSpeakerConsent(e.target.checked)} />
+              Main consent deta hoon ki meri voiceprint sirf mere phone par encrypted save ho.
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => void enrollSpeaker()}>Enroll 3s</button>
+              <button type="button" className="btn btn-sm" onClick={() => void verifySpeaker()}>Verify 3s</button>
+              <button type="button" className="btn btn-sm" onClick={() => void deleteSpeaker()}>Delete</button>
+            </div>
+            {speakerMsg && <div className="tiny font-mono">{speakerMsg}</div>}
+          </div>
+
+          <div className="pt-2 border-t grid gap-1.5" style={{ borderColor: 'var(--border)' }}>
+            <div className="font-semibold text-[0.9rem]">BlazeFace Presence Check (Bundled Apache-2.0)</div>
+            <div className="tiny">User-picked image face presence only (NOT FaceNet identity recognition; zero hidden camera).</div>
+            <input type="file" accept="image/*" className="tiny" aria-label="Pick image for BlazeFace check" onChange={(e) => handleFaceFile(e.target.files?.[0] ?? null)} />
+            {faceMsg && <div className="tiny font-mono">{faceMsg}</div>}
+          </div>
+        </div>
+      </Section>
+
       <Section title="Honest Watchman, Hardware & Pending Status">
         <div className="card tiny grid gap-1.5">
           <div className="flex gap-1.5 flex-wrap mb-1">
@@ -342,8 +455,8 @@ export function UltraFeaturesPage() {
             {hw?.sdkInt && <span className="pill">API {hw.sdkInt}{hw.android16Plus ? ' (Android 16+)' : hw.android15Plus ? ' (Android 15+)' : ''}</span>}
             {hw && <span className="pill">BT: {hw.hasBluetooth ? 'yes' : 'no'} · LowRAM: {hw.isLowRamDevice ? 'yes' : 'no'}</span>}
           </div>
-          <div className="flex items-center gap-1.5"><Camera size={13} className="accent" /> <strong>Camera OCR:</strong> Foreground user-triggered only (zero hidden background camera recording).</div>
-          <div className="flex items-center gap-1.5"><ShieldAlert size={13} className="accent" /> <strong>Pending ML models:</strong> Neural &quot;Hey Vani&quot; wake-word <code>.tflite</code>, Speaker-ID (<code>NeMo SpeakerNet</code> 22.3 MB catalog), offline <code>Vosk</code> STT (HI 42.4 MB / EN-IN 35.8 MB), BlazeFace detector (224 KB), FaceNet/ArcFace recognition, and native Filament <code>.glb</code> avatar.</div>
+          <div className="flex items-center gap-1.5"><Camera size={13} className="accent" /> <strong>Camera OCR & BlazeFace:</strong> Foreground user-triggered only (zero hidden background camera recording).</div>
+          <div className="flex items-center gap-1.5"><ShieldAlert size={13} className="accent" /> <strong>Still pending:</strong> Trained neural &quot;Hey Vani&quot; wake-word <code>.tflite</code>, FaceNet/ArcFace identity recognition, arm64 PocketTTS/Piper neural TTS, and native Filament <code>.glb</code> avatar.</div>
         </div>
       </Section>
     </SettingsPageShell>

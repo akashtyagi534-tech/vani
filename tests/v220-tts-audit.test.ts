@@ -269,14 +269,14 @@ describe('v2.2.0 Memory CRUD, Self-Upgrade Diffs, Model Pins & Zero Hunter Runti
     saveProposalDecision('prop-wakeword-hey-vani', 'pending', null);
   });
 
-  it('pins verified upstream SHA-256 hashes for BlazeFace and NeMo SpeakerNet while keeping pending status', () => {
+  it('pins verified upstream SHA-256 hashes for BlazeFace and NeMo SpeakerNet', () => {
     expect(OPEN_SOURCE_MODELS.length).toBe(8);
     const blaze = OPEN_SOURCE_MODELS.find((m) => m.id === 'blazeface_short_range');
     const speaker = OPEN_SOURCE_MODELS.find((m) => m.id === 'nemo_speakernet_onnx');
     expect(blaze?.sha256).toBe('b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f');
-    expect(blaze?.status).toBe('native-runtime-pending');
+    expect(blaze?.status).toBe('ready-native-runtime');
     expect(speaker?.sha256).toBe('14ede0144b3cdc70c2a4d263c4822d974c26cf64bb7d27453891a0db979e1abd');
-    expect(speaker?.status).toBe('native-runtime-pending');
+    expect(speaker?.status).toBe('downloadable');
   });
 
   it('keeps zero HunterisLive-1 runtime fetch URLs inside src/', () => {

@@ -339,7 +339,7 @@ export function activeTtsEngine(): TtsEngine {
   const base = isNativeAndroid()
     ? (nativeTts ??= createNativeTtsEngine(VaniTts))
     : (webTts ??= createWebTtsEngine());
-  if (loadTtsAdapterConfig().mode !== 'openai-compat-server') return base;
+  if (loadTtsAdapterConfig().mode === 'android-system') return base;
   return (hybridTts ??= createHybridTtsEngine({
     fallback: base,
     getConfig: () => loadTtsAdapterConfig(),

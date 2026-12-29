@@ -48,19 +48,20 @@ describe('Open-source Model Manager', () => {
   it('pins verified official MIT/Apache-2.0 bundled models with real 64-char SHA-256 and HTTPS URLs', () => {
     expect(OPEN_SOURCE_MODELS).toHaveLength(8);
     const bundled = OPEN_SOURCE_MODELS.filter((m) => m.status === 'ready-native-runtime');
-    expect(bundled).toHaveLength(4);
+    expect(bundled).toHaveLength(5);
     for (const m of bundled) {
       expect(['MIT', 'Apache-2.0']).toContain(m.license);
       expect(m.url).toMatch(/^https:\/\//);
       expect(m.sha256).toMatch(/^[a-f0-9]{64}$/);
-      expect(m.bytes).toBeGreaterThan(1_000_000);
+      expect(m.bytes).toBeGreaterThan(200_000);
     }
-    const pending = OPEN_SOURCE_MODELS.filter((m) => m.status === 'native-runtime-pending');
-    expect(pending).toHaveLength(4);
-    for (const m of pending) {
+    const downloadable = OPEN_SOURCE_MODELS.filter((m) => m.status === 'downloadable');
+    expect(downloadable).toHaveLength(3);
+    for (const m of downloadable) {
       expect(['MIT', 'Apache-2.0']).toContain(m.license);
       expect(m.url).toMatch(/^https:\/\//);
-      expect(m.bytes).toBeGreaterThan(100_000);
+      expect(m.sha256).toMatch(/^[a-f0-9]{64}$/);
+      expect(m.bytes).toBeGreaterThan(10_000_000);
     }
     expect(EXCLUDED_PROPRIETARY_ASSETS.length).toBeGreaterThanOrEqual(5);
     expect(formatBytes(2_204_103)).toBe('2.10 MB');

@@ -17,8 +17,8 @@ import { testConnection } from '../../lib/ai/client';
 import { toAiError } from '../../lib/ai/errors';
 import {
   TTS_ADAPTER_CATALOG, VOICE_LANGS, activeTtsEngine, cleanVoiceLangPref, getHybridTtsStatus, idleTimeoutMs,
-  loadRemoteTtsApiKey, loadTtsAdapterConfig, normalizeTtsEndpoint, resetHybridTtsEngine, resolveVoiceLang,
-  saveRemoteTtsApiKey, saveTtsAdapterConfig, speakText, stopSpeaking, testRemoteTtsEndpoint,
+  loadRemoteTtsApiKey, loadTtsAdapterConfig, normalizeBaseOrigin, normalizeTtsEndpoint, resetHybridTtsEngine,
+  resolveVoiceLang, saveRemoteTtsApiKey, saveTtsAdapterConfig, speakText, stopSpeaking, testRemoteTtsEndpoint,
   useDictation, useTts, type TtsAdapterConfig, type TtsAdapterMode, type TtsVoice,
 } from '../../lib/voice';
 
@@ -503,7 +503,10 @@ export function VoicePage() {
   };
 
   const handleTestRemote = async () => {
-    if (!normalizeTtsEndpoint(adapterCfg.serverUrl)) {
+    const valid = adapterCfg.mode === 'hunter-tts-lab'
+      ? Boolean(normalizeBaseOrigin(adapterCfg.serverUrl))
+      : Boolean(normalizeTtsEndpoint(adapterCfg.serverUrl));
+    if (!valid) {
       setAdapterNotice('Valid http:// or https:// TTS server URL daalo.');
       return;
     }
@@ -737,7 +740,8 @@ export function VoicePage() {
           <div className="flex flex-wrap gap-2">
             {([
               { id: 'android-system', label: 'Android System TTS' },
-              { id: 'openai-compat-server', label: 'Custom TTS Server' },
+              { id: 'openai-compat-server', label: 'OpenAI /v1 Bridge' },
+              { id: 'hunter-tts-lab', label: 'Hunter TTS Lab API' },
             ] as { id: TtsAdapterMode; label: string }[]).map((opt) => (
               <button
                 key={opt.id}
@@ -755,17 +759,17 @@ export function VoicePage() {
               Fallback active: {getHybridTtsStatus()?.lastFallbackReason}
             </div>
           )}
-          {adapterCfg.mode === 'openai-compat-server' && (
+          {adapterCfg.mode !== 'android-system' && (
             <div className="grid gap-2">
               <input
                 className="input"
                 value={adapterCfg.serverUrl}
                 onChange={(e) => updateAdapter({ serverUrl: e.target.value })}
-                placeholder="https://your-pc:8000 (OpenAI /v1/audio/speech)"
+                placeholder={adapterCfg.mode === 'hunter-tts-lab' ? 'http://192.168.1.10:8765 (Hunter TTS Lab PC)' : 'https://your-pc:8000 (OpenAI /v1/audio/speech)'}
                 aria-label="Custom TTS server URL"
                 autoComplete="off"
               />
-              <div className="grid grid-cols-2 gap-2">
+              <div className={adapterCfg.mode === 'hunter-tts-lab' ? 'grid grid-cols-3 gap-2' : 'grid grid-cols-2 gap-2'}>
                 <input
                   className="input"
                   value={adapterCfg.model}
@@ -777,9 +781,18 @@ export function VoicePage() {
                   className="input"
                   value={adapterCfg.voice}
                   onChange={(e) => updateAdapter({ voice: e.target.value })}
-                  placeholder="alloy"
+                  placeholder="voice id"
                   aria-label="Custom TTS voice"
                 />
+                {adapterCfg.mode === 'hunter-tts-lab' && (
+                  <input
+                    className="input"
+                    value={adapterCfg.language || 'hi'}
+                    onChange={(e) => updateAdapter({ language: e.target.value })}
+                    placeholder="hi / en"
+                    aria-label="Hunter TTS language"
+                  />
+                )}
               </div>
               <div className="flex gap-2">
                 <input

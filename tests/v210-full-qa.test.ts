@@ -252,11 +252,12 @@ describe('Phase 7 & 3 — RAG duplicate detection/update, strict Termux allowlis
     expect(validateTermuxCommand('rm -rf /', false).allowed).toBe(false);
   });
 
-  it('keeps bundled MIT/Apache-2.0 models SHA-verified and pending models honestly labeled', () => {
+  it('keeps all MIT/Apache-2.0 models SHA-verified with accurate runtime statuses', () => {
     const ready = OPEN_SOURCE_MODELS.filter((m) => m.status === 'ready-native-runtime');
-    const pending = OPEN_SOURCE_MODELS.filter((m) => m.status === 'native-runtime-pending');
-    expect(ready.map((m) => m.id)).toEqual(['silero_vad_onnx', 'dtln_aec_stage1', 'dtln_aec_stage2', 'yamnet_laughter']);
+    const downloadable = OPEN_SOURCE_MODELS.filter((m) => m.status === 'downloadable');
+    expect(ready.map((m) => m.id)).toEqual(['silero_vad_onnx', 'dtln_aec_stage1', 'dtln_aec_stage2', 'yamnet_laughter', 'blazeface_short_range']);
     expect(ready.every((m) => /^[0-9a-f]{64}$/.test(m.sha256))).toBe(true);
-    expect(pending.length).toBeGreaterThanOrEqual(4);
+    expect(downloadable.map((m) => m.id)).toEqual(['nemo_speakernet_onnx', 'vosk_small_hi', 'vosk_small_en_in']);
+    expect(downloadable.every((m) => /^[0-9a-f]{64}$/.test(m.sha256))).toBe(true);
   });
 });
