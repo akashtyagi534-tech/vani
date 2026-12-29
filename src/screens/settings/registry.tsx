@@ -1,7 +1,7 @@
 import {
   Accessibility, AlarmClock, AppWindow, BatteryCharging, Bell, BookOpen, BrainCircuit, CloudDownload, Database, Eye,
   FileLock2, Fingerprint, History, KeyRound, Layers, LifeBuoy, ListChecks, Lock, Mic, Package, Palette, Phone, Plug, PlugZap,
-  ScrollText, ShieldAlert, ShieldCheck, Smartphone, Sparkles, Timer, User, Volume2, Wand2, Zap,
+  ScrollText, ShieldAlert, ShieldCheck, Smartphone, Sparkles, Timer, User, Volume2, Wand2, Workflow, Zap, Cpu,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -28,7 +28,8 @@ export const PAGES: PageMeta[] = [
   // Vani
   { id: 'personal', title: 'Personal', sub: 'Naam, mood aur Vani kaise baat kare', icon: User, group: 'vani', custom: true, keywords: 'name mood nickname greeting' },
   { id: 'brain', title: 'Brain & Providers', sub: 'BYOK keys + models: Gemini, Groq, OpenRouter', icon: BrainCircuit, group: 'vani', custom: true, keywords: 'api key gemini groq openrouter model temperature byok provider' },
-  { id: 'voice', title: 'Voice Engine', sub: 'STT, native TTS, language, mic test, wake word', icon: Volume2, group: 'vani', custom: true, keywords: 'tts stt speech recognition voice language native wake word continuous barge echo bluetooth mic offline on-device rate pitch' },
+  { id: 'voice', title: 'Voice Engine', sub: 'STT, native TTS, language, mic test, wake word', icon: Volume2, group: 'vani', custom: true, keywords: 'tts stt speech recognition voice language bengali hindi native wake word continuous barge echo bluetooth mic offline on-device rate pitch' },
+  { id: 'models', title: 'Voice Models', sub: 'Open-source Silero VAD & DTLN-AEC manager', icon: Cpu, group: 'vani', custom: true, keywords: 'models vad dtln aec onnx tflite download sha256 guardian offline' },
   { id: 'memory', title: 'Memory', sub: 'Jo baatein Vani yaad rakhti hai', icon: Database, group: 'vani', custom: true, keywords: 'yaadein memories notes remember' },
   { id: 'agents', title: 'Sub-agents', sub: '16 specialist helpers on/off karo', icon: Wand2, group: 'vani', custom: true, keywords: 'agents subagents coding study search research music weather phone' },
   { id: 'skills', title: 'Skills Marketplace', sub: '22 offline MIT playbooks + SHA-256 verify', icon: Layers, group: 'vani', custom: true, keywords: 'skills marketplace playbook briefing whatsapp call photo music study offline' },
@@ -37,6 +38,7 @@ export const PAGES: PageMeta[] = [
   { id: 'appearance', title: 'Appearance', sub: '10 themes, 8 orb styles, fonts, motion', icon: Palette, group: 'vani', custom: true, keywords: 'theme orb color font size radius appearance glow' },
   // Phone
   { id: 'permissions', title: 'Permissions', sub: 'Kaunsi cheez Vani ko allowed hai', icon: ShieldCheck, group: 'phone', custom: true, keywords: 'mic mic permissions notifications sms contacts camera location' },
+  { id: 'macros', title: 'Automation & Macros', sub: 'Accessibility, Notifications, Foreground Voice & Macros', icon: Workflow, group: 'phone', custom: true, keywords: 'macro automation accessibility notification listener foreground service torch alarm payment guard' },
   { id: 'accessibility', title: 'Accessibility', sub: 'Screen padhna aur taps karna', icon: Accessibility, group: 'phone', keywords: 'accessibility service tap screen' },
   { id: 'battery', title: 'Battery saver', sub: 'Background me Vani zinda kaise rahe', icon: BatteryCharging, group: 'phone', keywords: 'battery sleep idle power wake' },
   { id: 'triggers', title: 'Event triggers', sub: 'Kis event par Vani khud bole', icon: Zap, group: 'phone', keywords: 'trigger notification charging unlock battery location' },

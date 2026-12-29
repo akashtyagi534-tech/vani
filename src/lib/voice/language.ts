@@ -5,6 +5,8 @@ export const DEFAULT_VOICE_LANG = 'hi-IN';
 export const VOICE_LANGS: { value: string; label: string; hint: string }[] = [
   { value: 'hi-IN', label: 'Hinglish', hint: 'Hindi + English mix (recommended)' },
   { value: 'en-IN', label: 'English (India)', hint: 'Indian English accent' },
+  { value: 'bn-IN', label: 'Bengali (India)', hint: 'Bangla speech recognition & TTS' },
+  { value: 'bn-BD', label: 'Bengali (BD)', hint: 'Bangla (Bangladesh)' },
   { value: 'en-US', label: 'English (US)', hint: 'US English' },
   { value: 'en-GB', label: 'English (UK)', hint: 'British English' },
   { value: 'auto', label: 'Auto (device)', hint: 'Phone ki language use karo' },

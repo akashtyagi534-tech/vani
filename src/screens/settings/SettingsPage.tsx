@@ -5,17 +5,20 @@ import { SettingsPageShell } from './Page';
 import { AgentsPage, AppearancePage, BrainPage, MemoryPage, PersonalPage, VoicePage } from './pages';
 import { AboutPage, BackupPage, ConnectorsPage, DecisionLogPage, PermissionsPage, SecretPage } from './pages2';
 import { PluginMarketplacePage, RagKnowledgePage, SecurityOwnershipPage, SkillsMarketplacePage } from './EcosystemPages';
+import { AutomationMacrosPage, ModelManagerPage } from './RecoveryPages';
 import { GenericSettingsPage } from './GenericPage';
 
 const CUSTOM: Record<string, () => React.ReactNode> = {
   personal: PersonalPage,
   brain: BrainPage,
   voice: VoicePage,
+  models: ModelManagerPage,
   memory: MemoryPage,
   agents: AgentsPage,
   skills: SkillsMarketplacePage,
   plugins: PluginMarketplacePage,
   rag: RagKnowledgePage,
+  macros: AutomationMacrosPage,
   appearance: AppearancePage,
   permissions: PermissionsPage,
   'decision-log': DecisionLogPage,

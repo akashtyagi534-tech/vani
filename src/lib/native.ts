@@ -135,11 +135,90 @@ export interface VaniToolsPlugin {
  * On the web / jsdom build they are inert proxies; callers check isNativeAndroid() first
  * and fall back to fetch / browser speech / localStorage (dev preview and tests only).
  */
+export type NativeAutomationPermissionStatus = {
+  mic: boolean;
+  camera: boolean;
+  notifications: boolean;
+  accessibility: boolean;
+  notificationListener: boolean;
+  foregroundService: boolean;
+  paymentGuard: boolean;
+  assistantActive: boolean;
+  overlay: boolean;
+  batteryUnrestricted: boolean;
+  torchAvailable: boolean;
+  autoStartOnBoot: boolean;
+};
+
+export type NativeNotificationItem = {
+  key: string;
+  pkg: string;
+  title: string;
+  text: string;
+  ts: number;
+};
+
+export type SettingsTarget =
+  | 'accessibility'
+  | 'notifications'
+  | 'overlay'
+  | 'battery'
+  | 'assistant'
+  | 'app_notifications'
+  | 'app';
+
+export interface VaniAutomationPlugin {
+  getPermissionStatus(): Promise<NativeAutomationPermissionStatus>;
+  openSystemSettings(options: { target: SettingsTarget }): Promise<{ opened: string }>;
+  setPaymentGuard(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
+  setAutoStartOnBoot(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
+  startForegroundVoice(): Promise<{ running: boolean }>;
+  stopForegroundVoice(): Promise<{ running: boolean }>;
+  readScreenText(): Promise<{ text: string }>;
+  tapScreenText(options: { text: string }): Promise<{ ok: boolean }>;
+  typeScreenText(options: { text: string }): Promise<{ ok: boolean }>;
+  pressBack(): Promise<{ ok: boolean }>;
+  pressHome(): Promise<{ ok: boolean }>;
+  openAppByLabel(options: { name: string }): Promise<{ ok: boolean }>;
+  getNotifications(options?: { limit?: number }): Promise<{ enabled: boolean; items: NativeNotificationItem[] }>;
+  clearNotifications(): Promise<{ ok: boolean }>;
+  setTorch(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
+  setAlarm(options: { hour: number; minute: number; message?: string }): Promise<{ ok: boolean }>;
+  setTimer(options: { seconds: number; message?: string }): Promise<{ ok: boolean }>;
+  shareText(options: { text: string; title?: string }): Promise<{ ok: boolean }>;
+  listInstalledApps(): Promise<{ apps: { label: string; pkg: string }[] }>;
+}
+
+export type NativeModelProgressEvent = {
+  id: string;
+  downloaded: number;
+  total: number;
+};
+
+export interface VaniModelsPlugin {
+  getStorageInfo(): Promise<{ freeBytes: number; usedBytes: number }>;
+  listInstalled(): Promise<{ models: { id: string; bytes: number }[] }>;
+  downloadModel(options: {
+    id: string;
+    url: string;
+    fileName: string;
+    sha256: string;
+    bytes: number;
+  }): Promise<{ id: string; bytes: number; sha256: string }>;
+  deleteModel(options: { id: string }): Promise<{ ok: boolean }>;
+  addListener(
+    eventName: 'modelProgress',
+    listenerFunc: (event: NativeModelProgressEvent) => void,
+  ): Promise<{ remove: () => Promise<void> }>;
+}
+
 export const VaniHttp = registerPlugin<VaniHttpPlugin>('VaniHttp');
 export const VaniSecure = registerPlugin<VaniSecurePlugin>('VaniSecure');
 export const VaniSpeech = registerPlugin<VaniSpeechPlugin>('VaniSpeech');
 export const VaniTts = registerPlugin<VaniTtsPlugin>('VaniTts');
 export const VaniTools = registerPlugin<VaniToolsPlugin>('VaniTools');
+export const VaniAutomation = registerPlugin<VaniAutomationPlugin>('VaniAutomation');
+export const VaniModels = registerPlugin<VaniModelsPlugin>('VaniModels');
 
 export function isNativeAndroid(): boolean {
   try {

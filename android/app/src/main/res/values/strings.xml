@@ -4,4 +4,5 @@
     <string name="title_activity_main">Vani</string>
     <string name="package_name">com.akashtyagi.vani</string>
     <string name="custom_url_scheme">com.akashtyagi.vani</string>
+    <string name="vani_accessibility_desc">Lets Vani read on-screen text and execute user-approved automation macros when Accessibility is enabled. Pauses automatically on payment/UPI apps when Payment Guard is on.</string>
 </resources>

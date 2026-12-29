@@ -1,0 +1,356 @@
+package com.akashtyagi.vani;
+
+import android.Manifest;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.PowerManager;
+import android.provider.AlarmClock;
+import android.provider.Settings;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.List;
+
+/**
+ * Native Android integration bridge for Vani v0.7.0.
+ * Exposes real OS permission status, settings deep links, AccessibilityService macro actions,
+ * NotificationListenerService buffer, ForegroundService controls, torch, alarm/timer, share and app list.
+ */
+@CapacitorPlugin(name = "VaniAutomation")
+public class VaniAutomationPlugin extends Plugin {
+
+    @PluginMethod
+    public void getPermissionStatus(PluginCall call) {
+        Context ctx = getContext();
+        JSObject out = new JSObject();
+        out.put("mic", granted(ctx, Manifest.permission.RECORD_AUDIO));
+        out.put("camera", granted(ctx, Manifest.permission.CAMERA));
+        out.put("notifications", NotificationManagerCompat.from(ctx).areNotificationsEnabled());
+        out.put("accessibility", VaniAccessibilityService.isRunning());
+        out.put("notificationListener", VaniNotificationListener.isRunning());
+        out.put("foregroundService", VaniForegroundService.isRunning());
+        out.put("paymentGuard", VaniAccessibilityService.isPaymentGuardEnabled());
+        out.put("assistantActive", VaniVoiceInteractionService.isActive());
+        boolean overlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(ctx);
+        out.put("overlay", overlay);
+        boolean batteryOk = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            batteryOk = pm != null && pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
+        }
+        out.put("batteryUnrestricted", batteryOk);
+        out.put("torchAvailable", findTorchCameraId(ctx) != null);
+        SharedPreferences prefs = ctx.getSharedPreferences(VaniForegroundService.PREFS_NAME, Context.MODE_PRIVATE);
+        out.put("autoStartOnBoot", prefs.getBoolean(VaniForegroundService.KEY_AUTO_BOOT, false));
+        call.resolve(out);
+    }
+
+    private boolean granted(Context ctx, String perm) {
+        return ContextCompat.checkSelfPermission(ctx, perm) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @PluginMethod
+    public void openSystemSettings(PluginCall call) {
+        String target = call.getString("target", "app");
+        Context ctx = getContext();
+        Intent intent;
+        switch (target) {
+            case "accessibility":
+                intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                break;
+            case "notifications":
+                intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+                break;
+            case "overlay":
+                intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.getPackageName()));
+                break;
+            case "battery":
+                intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.getPackageName()));
+                break;
+            case "assistant":
+                intent = new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS);
+                break;
+            case "app_notifications":
+                intent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName())
+                    : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.getPackageName()));
+                break;
+            default:
+                intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.getPackageName()));
+                break;
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            ctx.startActivity(intent);
+            JSObject out = new JSObject();
+            out.put("opened", target);
+            call.resolve(out);
+        } catch (Exception e) {
+            call.reject("Could not open Android settings: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void setPaymentGuard(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", true));
+        VaniAccessibilityService.setPaymentGuardEnabled(enabled);
+        JSObject out = new JSObject();
+        out.put("enabled", enabled);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void setAutoStartOnBoot(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        SharedPreferences prefs = getContext().getSharedPreferences(VaniForegroundService.PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit().putBoolean(VaniForegroundService.KEY_AUTO_BOOT, enabled).apply();
+        JSObject out = new JSObject();
+        out.put("enabled", enabled);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void startForegroundVoice(PluginCall call) {
+        try {
+            VaniForegroundService.startService(getContext());
+            JSObject out = new JSObject();
+            out.put("running", true);
+            call.resolve(out);
+        } catch (Exception e) {
+            call.reject("Foreground service start failed: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void stopForegroundVoice(PluginCall call) {
+        VaniForegroundService.stopService(getContext());
+        JSObject out = new JSObject();
+        out.put("running", false);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void readScreenText(PluginCall call) {
+        VaniAccessibilityService svc = VaniAccessibilityService.getInstance();
+        if (svc == null) {
+            call.reject("Accessibility service disabled — enable Vani in Android Settings -> Accessibility.");
+            return;
+        }
+        JSObject out = new JSObject();
+        out.put("text", svc.readScreenText());
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void tapScreenText(PluginCall call) {
+        VaniAccessibilityService svc = VaniAccessibilityService.getInstance();
+        if (svc == null) {
+            call.reject("Accessibility service disabled.");
+            return;
+        }
+        String text = call.getString("text", "");
+        boolean ok = svc.tapByText(text);
+        JSObject out = new JSObject();
+        out.put("ok", ok);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void typeScreenText(PluginCall call) {
+        VaniAccessibilityService svc = VaniAccessibilityService.getInstance();
+        if (svc == null) {
+            call.reject("Accessibility service disabled.");
+            return;
+        }
+        String text = call.getString("text", "");
+        boolean ok = svc.typeText(text);
+        JSObject out = new JSObject();
+        out.put("ok", ok);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void pressBack(PluginCall call) {
+        VaniAccessibilityService svc = VaniAccessibilityService.getInstance();
+        if (svc == null) {
+            call.reject("Accessibility service disabled.");
+            return;
+        }
+        JSObject out = new JSObject();
+        out.put("ok", svc.goBack());
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void pressHome(PluginCall call) {
+        VaniAccessibilityService svc = VaniAccessibilityService.getInstance();
+        if (svc == null) {
+            call.reject("Accessibility service disabled.");
+            return;
+        }
+        JSObject out = new JSObject();
+        out.put("ok", svc.pressHome());
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void openAppByLabel(PluginCall call) {
+        VaniAccessibilityService svc = VaniAccessibilityService.getInstance();
+        String name = call.getString("name", "");
+        boolean ok = svc != null && svc.openAppByName(name);
+        JSObject out = new JSObject();
+        out.put("ok", ok);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void getNotifications(PluginCall call) {
+        int limit = call.getInt("limit", 15);
+        if (!VaniNotificationListener.isRunning()) {
+            JSObject out = new JSObject();
+            out.put("enabled", false);
+            out.put("items", new JSArray());
+            call.resolve(out);
+            return;
+        }
+        JSObject out = new JSObject();
+        out.put("enabled", true);
+        try {
+            out.put("items", new JSArray(VaniNotificationListener.getRecent(limit).toString()));
+        } catch (Exception e) {
+            out.put("items", new JSArray());
+        }
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void clearNotifications(PluginCall call) {
+        VaniNotificationListener.clearBuffer();
+        JSObject out = new JSObject();
+        out.put("ok", true);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void setTorch(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        Context ctx = getContext();
+        String camId = findTorchCameraId(ctx);
+        if (camId == null) {
+            call.reject("No flashlight camera found on this device.");
+            return;
+        }
+        try {
+            CameraManager cm = (CameraManager) ctx.getSystemService(Context.CAMERA_SERVICE);
+            cm.setTorchMode(camId, enabled);
+            JSObject out = new JSObject();
+            out.put("enabled", enabled);
+            call.resolve(out);
+        } catch (Exception e) {
+            call.reject("Torch toggle failed: " + e.getMessage());
+        }
+    }
+
+    private String findTorchCameraId(Context ctx) {
+        try {
+            CameraManager cm = (CameraManager) ctx.getSystemService(Context.CAMERA_SERVICE);
+            if (cm == null) return null;
+            for (String id : cm.getCameraIdList()) {
+                CameraCharacteristics ch = cm.getCameraCharacteristics(id);
+                Boolean flash = ch.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                if (Boolean.TRUE.equals(flash)) return id;
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    @PluginMethod
+    public void setAlarm(PluginCall call) {
+        int hour = call.getInt("hour", 7);
+        int minute = call.getInt("minute", 0);
+        String message = call.getString("message", "Vani Alarm");
+        Intent i = new Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_HOUR, Math.max(0, Math.min(23, hour)))
+            .putExtra(AlarmClock.EXTRA_MINUTES, Math.max(0, Math.min(59, minute)))
+            .putExtra(AlarmClock.EXTRA_MESSAGE, message)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(i);
+            JSObject out = new JSObject();
+            out.put("ok", true);
+            call.resolve(out);
+        } catch (Exception e) {
+            call.reject("No alarm app available: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void setTimer(PluginCall call) {
+        int seconds = Math.max(1, call.getInt("seconds", 60));
+        String message = call.getString("message", "Vani Timer");
+        Intent i = new Intent(AlarmClock.ACTION_SET_TIMER)
+            .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+            .putExtra(AlarmClock.EXTRA_MESSAGE, message)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(i);
+            JSObject out = new JSObject();
+            out.put("ok", true);
+            call.resolve(out);
+        } catch (Exception e) {
+            call.reject("No timer app available: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void shareText(PluginCall call) {
+        String text = call.getString("text", "");
+        String title = call.getString("title", "Share via Vani");
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT, text);
+        Intent chooser = Intent.createChooser(send, title);
+        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(chooser);
+            JSObject out = new JSObject();
+            out.put("ok", true);
+            call.resolve(out);
+        } catch (Exception e) {
+            call.reject("Share failed: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void listInstalledApps(PluginCall call) {
+        PackageManager pm = getContext().getPackageManager();
+        Intent main = new Intent(Intent.ACTION_MAIN, null);
+        main.addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> list = pm.queryIntentActivities(main, 0);
+        JSArray arr = new JSArray();
+        for (ResolveInfo ri : list) {
+            JSObject obj = new JSObject();
+            obj.put("label", ri.loadLabel(pm).toString());
+            obj.put("pkg", ri.activityInfo.packageName);
+            arr.put(obj);
+        }
+        JSObject out = new JSObject();
+        out.put("apps", arr);
+        call.resolve(out);
+    }
+}

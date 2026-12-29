@@ -4,6 +4,8 @@ import { activeSkillEntries, getSkillByName } from '../skills/engine';
 import { activePluginTools, findPluginTool, runPluginTool } from '../plugins';
 import type { InstalledPluginState } from '../plugins/types';
 import { formatRagCitations, loadRagStore, addDocument, saveRagStore, searchRag } from '../rag/engine';
+import { BUILTIN_MACROS, executeMacro } from '../macros/engine';
+import { VaniAutomation, isNativeAndroid } from '../native';
 
 function objectSchema(properties: Record<string, unknown>, required: string[] = []): Record<string, unknown> {
   return { type: 'object', properties, ...(required.length ? { required } : {}) };
@@ -435,6 +437,142 @@ export const TOOLS: ToolDefinition[] = [
       if (ctx.ragAddNote) ctx.ragAddNote(title, text);
       else saveRagStore(addDocument(loadRagStore(), { name: title, text, sourceType: 'note' }));
       return { ok: true, summary: `Knowledge Base me save aur index ho gaya: “${title}”.` };
+    },
+  },
+  {
+    name: 'list_macros',
+    agent: 'phone',
+    label: 'macros',
+    description: 'List built-in declarative Android Accessibility macros (AI image/video/Q&A workflows and screen reading).',
+    parameters: objectSchema({}),
+    async execute() {
+      return {
+        ok: true,
+        summary: 'Available macros: ' + BUILTIN_MACROS.map((m) => `${m.id} (${m.name})`).join('; '),
+        data: BUILTIN_MACROS.map((m) => ({ id: m.id, name: m.name, params: m.params })),
+      };
+    },
+  },
+  {
+    name: 'run_macro',
+    agent: 'phone',
+    label: 'macro',
+    description: 'Run a built-in UI automation macro via VaniAccessibilityService (requires user to enable Accessibility in Android Settings).',
+    parameters: objectSchema({
+      id: { type: 'string', description: 'Macro id (e.g. read-current-screen, ai-image-chatgpt, ai-qa-gemini).' },
+      prompt: { type: 'string', description: 'Optional prompt/question parameter.' },
+    }, ['id']),
+    async execute(args) {
+      const id = strArg(args, 'id');
+      const macro = BUILTIN_MACROS.find((m) => m.id === id);
+      if (!macro) return { ok: false, summary: `Macro “${id}” nahi mila. list_macros try karo.` };
+      const paramVal = strArg(args, 'prompt');
+      const params: Record<string, string> = paramVal ? { prompt: paramVal, question: paramVal } : {};
+      const res = await executeMacro(macro, params);
+      return { ok: res.ok, summary: res.summary, data: res.logs };
+    },
+  },
+  {
+    name: 'read_screen',
+    agent: 'phone',
+    label: 'screen',
+    description: 'Read visible text on the current Android screen via VaniAccessibilityService (Payment Guard pauses on UPI/banking apps).',
+    parameters: objectSchema({}),
+    async execute() {
+      if (!isNativeAndroid()) return { ok: false, summary: 'Screen reading sirf Android app par Accessibility ON hone par chalta hai.' };
+      try {
+        const res = await VaniAutomation.readScreenText();
+        return { ok: true, summary: res.text ? res.text.slice(0, 1500) : 'Screen par koi readable text nahi mila.' };
+      } catch (err) {
+        return { ok: false, summary: err instanceof Error ? err.message : 'Accessibility service off hai.' };
+      }
+    },
+  },
+  {
+    name: 'read_notifications',
+    agent: 'phone',
+    label: 'notifications',
+    description: 'Read recent on-device notifications via VaniNotificationListener (requires user to grant Notification Access).',
+    parameters: objectSchema({ limit: { type: 'integer', minimum: 1, maximum: 20 } }),
+    async execute(args) {
+      if (!isNativeAndroid()) return { ok: false, summary: 'Notification reading sirf Android app me Notification Access grant hone par chalta hai.' };
+      const limit = Math.max(1, Math.min(20, Math.round(numArg(args, 'limit') ?? 10)));
+      const res = await VaniAutomation.getNotifications({ limit });
+      if (!res.enabled) {
+        return { ok: false, summary: 'Notification Access off hai — Settings → Automation & Macros se grant karo.' };
+      }
+      if (!res.items.length) return { ok: true, summary: 'Abhi buffer me koi recent notification nahi hai.' };
+      return {
+        ok: true,
+        summary: res.items.map((n) => `${n.title}: ${n.text}`).join(' | '),
+        data: res.items,
+      };
+    },
+  },
+  {
+    name: 'set_flashlight',
+    agent: 'phone',
+    label: 'torch',
+    description: 'Turn the phone camera flashlight/torch ON or OFF.',
+    parameters: objectSchema({ enabled: { type: 'boolean' } }, ['enabled']),
+    async execute(args) {
+      if (!isNativeAndroid()) return { ok: false, summary: 'Flashlight sirf Android phone par available hai.' };
+      const enabled = args.enabled === true;
+      const res = await VaniAutomation.setTorch({ enabled });
+      return { ok: true, summary: res.enabled ? 'Flashlight ON kar di.' : 'Flashlight OFF kar di.' };
+    },
+  },
+  {
+    name: 'set_alarm',
+    agent: 'reminder',
+    label: 'alarm',
+    description: 'Open Android Clock to set an alarm (hour 0-23, minute 0-59, optional message).',
+    parameters: objectSchema({
+      hour: { type: 'integer', minimum: 0, maximum: 23 },
+      minute: { type: 'integer', minimum: 0, maximum: 59 },
+      message: { type: 'string' },
+    }, ['hour', 'minute']),
+    async execute(args) {
+      if (!isNativeAndroid()) return { ok: false, summary: 'System alarm sirf Android app me khulta hai.' };
+      const hour = Math.max(0, Math.min(23, Math.round(numArg(args, 'hour') ?? 7)));
+      const minute = Math.max(0, Math.min(59, Math.round(numArg(args, 'minute') ?? 0)));
+      const message = strArg(args, 'message') || 'Vani Alarm';
+      await VaniAutomation.setAlarm({ hour, minute, message });
+      return { ok: true, summary: `Clock alarm intent opened: ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} (${message}).` };
+    },
+  },
+  {
+    name: 'set_timer',
+    agent: 'reminder',
+    label: 'timer',
+    description: 'Open Android Clock to start a countdown timer in seconds.',
+    parameters: objectSchema({
+      seconds: { type: 'integer', minimum: 1, maximum: 86400 },
+      message: { type: 'string' },
+    }, ['seconds']),
+    async execute(args) {
+      if (!isNativeAndroid()) return { ok: false, summary: 'System timer sirf Android app me khulta hai.' };
+      const seconds = Math.max(1, Math.min(86400, Math.round(numArg(args, 'seconds') ?? 60)));
+      const message = strArg(args, 'message') || 'Vani Timer';
+      await VaniAutomation.setTimer({ seconds, message });
+      return { ok: true, summary: `Clock timer intent opened: ${seconds}s (${message}).` };
+    },
+  },
+  {
+    name: 'share_text',
+    agent: 'phone',
+    label: 'share',
+    description: 'Open the Android share sheet with text.',
+    parameters: objectSchema({
+      text: { type: 'string' },
+      title: { type: 'string' },
+    }, ['text']),
+    async execute(args) {
+      const text = strArg(args, 'text');
+      if (!text) return { ok: false, summary: 'Share karne ke liye text do.' };
+      if (!isNativeAndroid()) return { ok: false, summary: 'Android share sheet sirf phone app me available hai.' };
+      await VaniAutomation.shareText({ text, title: strArg(args, 'title') || 'Share via Vani' });
+      return { ok: true, summary: 'Android share sheet khol di.' };
     },
   },
 ];
