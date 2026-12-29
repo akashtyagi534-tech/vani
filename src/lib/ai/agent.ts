@@ -1,6 +1,11 @@
 import { PROVIDER_LABELS, type ProviderId } from './catalog';
 import { AiError, missingKeyError, statusToAiError, toAiError } from './errors';
-import { isFallbackEligibleError, type FallbackCandidate } from './fallback';
+import {
+  isFallbackEligibleError,
+  isProviderCreditsExhausted,
+  markProviderCreditsExhausted,
+  type FallbackCandidate,
+} from './fallback';
 import { estimateTokens, recordAiUsage } from './usage';
 import {
   buildModelRequest,
@@ -241,6 +246,20 @@ export async function runChat(opts: AgentOptions): Promise<AgentResult> {
   const key = opts.key.trim();
   const providerName = PROVIDER_LABELS[opts.provider];
   if (!key) throw missingKeyError(providerName);
+  if (isProviderCreditsExhausted(opts.provider, key)) {
+    const alt = opts.fallbackCandidates?.find(
+      (c) => c.provider !== opts.provider && c.key.trim() && !isProviderCreditsExhausted(c.provider, c.key),
+    );
+    if (alt) {
+      return runChat({
+        ...opts,
+        provider: alt.provider,
+        key: alt.key,
+        fallbackCandidates: opts.fallbackCandidates?.filter((c) => c.provider !== opts.provider && c.provider !== alt.provider),
+      });
+    }
+    throw new AiError('billing', `${providerName} ke credits khatam hain (402). Nayi key daalo ya doosra provider chuno.`);
+  }
   if (!opts.messages.some((m) => m.text.trim())) {
     throw new AiError('bad_request', 'Koi message nahi hai bhejne ke liye.');
   }
@@ -294,7 +313,10 @@ export async function runChat(opts: AgentOptions): Promise<AgentResult> {
       } catch (err) {
         lastStepErr = err;
         const mapped = err instanceof AiError ? err : toAiError(err, providerName);
-        if (attempt < maxRetries && isFallbackEligibleError(mapped.code) && mapped.code !== 'offline' && !opts.signal?.aborted) {
+        if (mapped.code === 'billing') {
+          // Hard-skip depleted provider for the rest of the session (no retry stall!).
+          markProviderCreditsExhausted(opts.provider, key);
+        } else if (attempt < maxRetries && isFallbackEligibleError(mapped.code) && mapped.code !== 'offline' && !opts.signal?.aborted) {
           await sleepAbortable(Math.min(2500, 350 * (attempt + 1)), opts.signal);
           continue;
         }
@@ -305,9 +327,11 @@ export async function runChat(opts: AgentOptions): Promise<AgentResult> {
           promptTokens: promptEst,
           error: mapped.message,
         });
-        // Try alternate configured provider once if primary has not streamed partial text yet.
+        // Try alternate healthy provider once if primary has not streamed partial text yet.
         if (!fullText && opts.fallbackCandidates?.length && isFallbackEligibleError(mapped.code) && !opts.signal?.aborted) {
-          const next = opts.fallbackCandidates.find((c) => c.provider !== opts.provider && c.key.trim());
+          const next = opts.fallbackCandidates.find(
+            (c) => c.provider !== opts.provider && c.key.trim() && !isProviderCreditsExhausted(c.provider, c.key),
+          );
           if (next) {
             return runChat({
               ...opts,

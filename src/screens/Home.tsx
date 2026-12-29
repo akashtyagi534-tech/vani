@@ -857,7 +857,7 @@ export function HomeScreen() {
                 ))}
               </div>
             )}
-            {liveError && (
+            {liveError && !liveReplyText.includes(liveError.message) && (
               <div className="tiny mt-1 flex items-center justify-between gap-2" role="alert" style={{ color: 'var(--danger)' }}>
                 <span>{liveError.message}</span>
                 {liveError.code === 'no_key' && (
