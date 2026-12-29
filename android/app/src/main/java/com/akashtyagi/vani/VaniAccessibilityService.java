@@ -187,6 +187,43 @@ public class VaniAccessibilityService extends AccessibilityService {
         return performGlobalAction(GLOBAL_ACTION_HOME);
     }
 
+    public boolean openRecents() {
+        return performGlobalAction(GLOBAL_ACTION_RECENTS);
+    }
+
+    public boolean openNotificationsShade() {
+        return performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS);
+    }
+
+    public boolean scrollScreen(String direction) {
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null || isBlockedByPaymentGuard(root)) return false;
+        boolean forward = !"up".equalsIgnoreCase(direction) && !"backward".equalsIgnoreCase(direction);
+        int action = forward ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
+        AccessibilityNodeInfo scroller = findFirstScrollable(root, action, 0);
+        if (scroller != null) {
+            return scroller.performAction(action);
+        }
+        return false;
+    }
+
+    private AccessibilityNodeInfo findFirstScrollable(AccessibilityNodeInfo node, int action, int depth) {
+        if (node == null || depth > 24) return null;
+        if (node.isScrollable() && node.isEnabled()) {
+            if (node.getActionList() != null) {
+                for (AccessibilityNodeInfo.AccessibilityAction act : node.getActionList()) {
+                    if (act.getId() == action) return node;
+                }
+            }
+            return node;
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo found = findFirstScrollable(node.getChild(i), action, depth + 1);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
     public boolean openAppByName(String appName) {
         if (appName == null || appName.trim().isEmpty()) return false;
         String wanted = appName.trim().toLowerCase(Locale.ROOT);

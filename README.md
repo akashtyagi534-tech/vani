@@ -3,9 +3,16 @@
 Clean-room Android app (`com.akashtyagi.vani`) built with **React 19 + TypeScript + Vite + Tailwind CSS v4 + Capacitor 9**.
 Vani is voice-first, works in Hinglish, and is **BYOK** (bring your own key): you add your own Gemini, Groq or OpenRouter key in Settings → Brain. No keys are hardcoded, bundled or shipped.
 
-> Status: **Phase 9 (`v0.9.0`) complete** — soft ice-blue neumorphic `frost` default UI, 5-slot bottom bar (`Home` · `Scan` · `[Mic FAB]` · `Yaadein` · `Chat`), slide-out `AppDrawer`, `Notifications`, `Vani Vision` scanner HUD, `Yaadein` + macros, `Persona` + Dance mode, opt-in `Messages & Auto-Reply` (WhatsApp/Telegram/imo), real ONNX Runtime 1.22.0 (`Silero VAD`) + Google LiteRT 1.4.0 (`DTLN-AEC`), live 16 kHz `AudioRecord` DSP pipeline, 6 native Android services, 30 settings pages, 22 offline skills, 8 plugins, and local RAG. See [docs/sources/RECOVERY.md](docs/sources/RECOVERY.md) and [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
+> Status: **Phase 10 (`v1.0.0`) complete** — Maya-style hands-free **Live Voice Conversation** directly on the Home Orb, **sentence-by-sentence streaming TTS** (`QUEUE_ADD`), Hinglish/Hindi/English turn detector, **offline bundled MIT Silero VAD + DTLN-AEC Stage 1+2 models** (`assets/models/`), acoustic TTS barge-in monitoring, `RemoteInput` notification replies, Accessibility scroll/recents/shade, 9 built-in macros, dialer/SMS/email/WhatsApp/Telegram/settings/Find-My-Phone tools, soft ice-blue neumorphic `frost` UI, 30 settings pages, 22 offline skills, 8 plugins, and local RAG. See [docs/sources/MAYA_VS_VANI_PARITY_V1.md](docs/sources/MAYA_VS_VANI_PARITY_V1.md) and [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
 
-## Phase 9 features (new in `0.9.0`)
+## Phase 10 features (new in `1.0.0`)
+
+- **Live Hands-Free Voice Conversation (`Home.tsx`)**: stays right on the Orb (default `Live` mode, toggleable to `1-Turn`), streams AI replies with all tools/skills/RAG/memory into `home-live-card`, speaks sentence-by-sentence immediately, handles voice stop commands (`band karo`, `stop listening`, `bye vani`), runs `VaniForegroundService` via the Home shield button, and auto-re-listens after every spoken turn.
+- **Bundled MIT Offline Audio Models (`android/app/src/main/assets/models/`)**: SHA-256-verified `silero_vad.onnx` (2.20 MB) + `dtln_aec_128_1.tflite` (2.00 MB) + `dtln_aec_128_2.tflite` (5.28 MB) with MIT license texts, unpacked automatically on first launch for offline Silero VAD + DTLN-AEC echo cancellation and acoustic TTS barge-in monitoring.
+- **Streaming TTS & Turn Detection (`src/lib/voice/sentenceBuffer.ts`, `turnDetector.ts`, `tts.ts`, `VaniTtsPlugin.java`)**: `QUEUE_ADD` streaming queue, Hindi danda `।` + Hinglish/English sentence splitter, Bengali `bn` voice ranking, markdown stripping, incomplete-clause pause detector, and TTS survival across `handleOnStop()` when foreground service is running.
+- **Expanded Native Automation & Controls**: `scroll_screen`, `open_recents`, `open_notifications_shade`, `RemoteInput` inline notification reply (`reply_notification` + `NotificationsScreen`), `dial_phone`, `compose_sms`, `compose_email`, `compose_whatsapp`, `compose_telegram`, `open_device_setting`, `find_my_phone` alarm ring + stop, and 9 built-in macros.
+
+## Phase 9 features (in `0.9.0`)
 
 - **Soft ice-blue neumorphic UI (`frost` default)**: `#E6EEF8` background, `#0D1B3E` navy text, `#2E86F5` → `#5BB2FF` azure accents, dual raised shadows, inset inputs, rounded pills (all 9 dark/light themes preserved).
 - **5-slot bottom nav + live mic handoff**: `Home`, `Scan`, center circular azure mic/stop button synced to real dictation state (also hands off into listening from other tabs), `Yaadein`, and `Chat`.

@@ -8,6 +8,9 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
+import android.media.AudioAttributes;
+import android.media.Ringtone;
+import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
@@ -30,6 +33,7 @@ import java.util.List;
  */
 @CapacitorPlugin(name = "VaniAutomation")
 public class VaniAutomationPlugin extends Plugin {
+    private static volatile Ringtone activeFinderRing;
 
     @PluginMethod
     public void getPermissionStatus(PluginCall call) {
@@ -352,5 +356,196 @@ public class VaniAutomationPlugin extends Plugin {
         JSObject out = new JSObject();
         out.put("apps", arr);
         call.resolve(out);
+    }
+
+    @PluginMethod
+    public void scrollScreen(PluginCall call) {
+        VaniAccessibilityService svc = VaniAccessibilityService.getInstance();
+        if (svc == null) {
+            call.reject("Accessibility service not enabled.");
+            return;
+        }
+        String direction = call.getString("direction", "down");
+        boolean ok = svc.scrollScreen(direction);
+        JSObject out = new JSObject();
+        out.put("ok", ok);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void openRecents(PluginCall call) {
+        VaniAccessibilityService svc = VaniAccessibilityService.getInstance();
+        if (svc == null) {
+            call.reject("Accessibility service not enabled.");
+            return;
+        }
+        JSObject out = new JSObject();
+        out.put("ok", svc.openRecents());
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void openNotificationsShade(PluginCall call) {
+        VaniAccessibilityService svc = VaniAccessibilityService.getInstance();
+        if (svc == null) {
+            call.reject("Accessibility service not enabled.");
+            return;
+        }
+        JSObject out = new JSObject();
+        out.put("ok", svc.openNotificationsShade());
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void replyNotification(PluginCall call) {
+        String key = call.getString("key", "");
+        String text = call.getString("text", "");
+        if (!VaniNotificationListener.isRunning()) {
+            call.reject("Notification listener permission not enabled.");
+            return;
+        }
+        boolean ok = VaniNotificationListener.replyToNotification(key, text);
+        JSObject out = new JSObject();
+        out.put("ok", ok);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void dialPhone(PluginCall call) {
+        String raw = call.getString("number", "");
+        String clean = raw == null ? "" : raw.replaceAll("[^0-9+#*]", "");
+        if (clean.isEmpty()) {
+            call.reject("Phone number missing.");
+            return;
+        }
+        Intent i = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(clean)));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(i);
+            JSObject out = new JSObject();
+            out.put("ok", true);
+            out.put("number", clean);
+            call.resolve(out);
+        } catch (Exception e) {
+            call.reject("Dialer unavailable: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void composeSms(PluginCall call) {
+        String raw = call.getString("number", "");
+        String body = call.getString("body", "");
+        String clean = raw == null ? "" : raw.replaceAll("[^0-9+#*]", "");
+        if (clean.isEmpty()) {
+            call.reject("Phone number missing.");
+            return;
+        }
+        Intent i = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(clean)));
+        i.putExtra("sms_body", body == null ? "" : body);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(i);
+            JSObject out = new JSObject();
+            out.put("ok", true);
+            call.resolve(out);
+        } catch (Exception e) {
+            call.reject("SMS app unavailable: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void composeEmail(PluginCall call) {
+        String to = call.getString("to", "");
+        String subject = call.getString("subject", "");
+        String body = call.getString("body", "");
+        if (to == null || to.trim().isEmpty()) {
+            call.reject("Email address missing.");
+            return;
+        }
+        Intent i = new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + Uri.encode(to.trim())));
+        i.putExtra(Intent.EXTRA_SUBJECT, subject == null ? "" : subject);
+        i.putExtra(Intent.EXTRA_TEXT, body == null ? "" : body);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(i);
+            JSObject out = new JSObject();
+            out.put("ok", true);
+            call.resolve(out);
+        } catch (Exception e) {
+            call.reject("Email app unavailable: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void openDeviceSetting(PluginCall call) {
+        String target = call.getString("target", "");
+        String action;
+        switch (target == null ? "" : target.toLowerCase()) {
+            case "wifi": action = Settings.ACTION_WIFI_SETTINGS; break;
+            case "bluetooth": action = Settings.ACTION_BLUETOOTH_SETTINGS; break;
+            case "dnd": action = Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS; break;
+            case "sound": action = Settings.ACTION_SOUND_SETTINGS; break;
+            case "display": action = Settings.ACTION_DISPLAY_SETTINGS; break;
+            case "date": action = Settings.ACTION_DATE_SETTINGS; break;
+            case "battery": action = Settings.ACTION_BATTERY_SAVER_SETTINGS; break;
+            case "accessibility": action = Settings.ACTION_ACCESSIBILITY_SETTINGS; break;
+            case "notifications": action = Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS; break;
+            default: action = Settings.ACTION_SETTINGS; break;
+        }
+        Intent i = new Intent(action);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(i);
+            JSObject out = new JSObject();
+            out.put("opened", target == null || target.isEmpty() ? "settings" : target);
+            call.resolve(out);
+        } catch (Exception e) {
+            call.reject("Could not open setting: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void findMyPhone(PluginCall call) {
+        boolean stop = Boolean.TRUE.equals(call.getBoolean("stop", false));
+        JSObject out = new JSObject();
+        if (stop) {
+            Ringtone r = activeFinderRing;
+            activeFinderRing = null;
+            if (r != null) {
+                try { r.stop(); } catch (Exception ignored) {}
+            }
+            out.put("ringing", false);
+            call.resolve(out);
+            return;
+        }
+        try {
+            if (activeFinderRing != null && activeFinderRing.isPlaying()) {
+                out.put("ringing", true);
+                call.resolve(out);
+                return;
+            }
+            Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+            if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+            Ringtone r = RingtoneManager.getRingtone(getContext().getApplicationContext(), uri);
+            if (r == null) {
+                call.reject("No alarm ringtone available.");
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                r.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build());
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                r.setLooping(true);
+            }
+            r.play();
+            activeFinderRing = r;
+            out.put("ringing", true);
+            call.resolve(out);
+        } catch (Exception e) {
+            call.reject("Find my phone ring failed: " + e.getMessage());
+        }
     }
 }

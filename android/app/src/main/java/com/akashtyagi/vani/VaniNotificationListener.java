@@ -1,24 +1,32 @@
 package com.akashtyagi.vani;
 
 import android.app.Notification;
+import android.app.PendingIntent;
+import android.app.RemoteInput;
+import android.content.Intent;
 import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
  * Opt-in NotificationListenerService for Vani.
  * Keeps at most 40 recent notifications in memory only (never uploaded in the background).
+ * Extracts standard Android RemoteInput actions so users can explicitly reply to messages.
  */
 public class VaniNotificationListener extends NotificationListenerService {
     private static volatile boolean connected = false;
+    private static volatile VaniNotificationListener instance;
     private static final int MAX_ITEMS = 40;
     private static final Deque<JSONObject> BUFFER = new ArrayDeque<>();
+    private static final Map<String, Notification.Action> REPLY_ACTIONS = new HashMap<>();
 
     public static boolean isRunning() {
         return connected;
@@ -28,12 +36,31 @@ public class VaniNotificationListener extends NotificationListenerService {
     public void onListenerConnected() {
         super.onListenerConnected();
         connected = true;
+        instance = this;
     }
 
     @Override
     public void onListenerDisconnected() {
         connected = false;
+        if (instance == this) instance = null;
         super.onListenerDisconnected();
+    }
+
+    @Override
+    public void onDestroy() {
+        connected = false;
+        if (instance == this) instance = null;
+        super.onDestroy();
+    }
+
+    private static Notification.Action findReplyAction(Notification notif) {
+        if (notif == null || notif.actions == null) return null;
+        for (Notification.Action a : notif.actions) {
+            if (a != null && a.getRemoteInputs() != null && a.getRemoteInputs().length > 0 && a.actionIntent != null) {
+                return a;
+            }
+        }
+        return null;
     }
 
     @Override
@@ -47,6 +74,7 @@ public class VaniNotificationListener extends NotificationListenerService {
         String title = titleCs != null ? titleCs.toString().trim() : "";
         String text = textCs != null ? textCs.toString().trim() : "";
         if (title.isEmpty() && text.isEmpty()) return;
+        Notification.Action replyAction = findReplyAction(sbn.getNotification());
         try {
             JSONObject obj = new JSONObject();
             obj.put("key", sbn.getKey());
@@ -54,11 +82,48 @@ public class VaniNotificationListener extends NotificationListenerService {
             obj.put("title", title.length() > 120 ? title.substring(0, 120) : title);
             obj.put("text", text.length() > 300 ? text.substring(0, 300) : text);
             obj.put("ts", sbn.getPostTime());
+            obj.put("canReply", replyAction != null);
             synchronized (BUFFER) {
                 BUFFER.addFirst(obj);
-                while (BUFFER.size() > MAX_ITEMS) BUFFER.removeLast();
+                if (replyAction != null) {
+                    REPLY_ACTIONS.put(sbn.getKey(), replyAction);
+                } else {
+                    REPLY_ACTIONS.remove(sbn.getKey());
+                }
+                while (BUFFER.size() > MAX_ITEMS) {
+                    JSONObject dropped = BUFFER.removeLast();
+                    String droppedKey = dropped.optString("key", "");
+                    if (!droppedKey.isEmpty()) REPLY_ACTIONS.remove(droppedKey);
+                }
             }
         } catch (Exception ignored) {
+        }
+    }
+
+    public static boolean replyToNotification(String key, String message) {
+        VaniNotificationListener svc = instance;
+        if (svc == null || key == null || key.isEmpty() || message == null || message.trim().isEmpty()) {
+            return false;
+        }
+        Notification.Action action;
+        synchronized (BUFFER) {
+            action = REPLY_ACTIONS.get(key);
+        }
+        if (action == null || action.getRemoteInputs() == null || action.actionIntent == null) {
+            return false;
+        }
+        RemoteInput[] inputs = action.getRemoteInputs();
+        Intent fillIn = new Intent();
+        Bundle bundle = new Bundle();
+        for (RemoteInput ri : inputs) {
+            bundle.putCharSequence(ri.getResultKey(), message.trim());
+        }
+        RemoteInput.addResultsToIntent(inputs, fillIn, bundle);
+        try {
+            action.actionIntent.send(svc.getApplicationContext(), 0, fillIn);
+            return true;
+        } catch (PendingIntent.CanceledException e) {
+            return false;
         }
     }
 
@@ -77,6 +142,7 @@ public class VaniNotificationListener extends NotificationListenerService {
     public static void clearBuffer() {
         synchronized (BUFFER) {
             BUFFER.clear();
+            REPLY_ACTIONS.clear();
         }
     }
 }

@@ -73,7 +73,7 @@ export function AppDrawer({ open, onClose }: { open: boolean; onClose: () => voi
             <Logo size={34} />
             <div>
               <div className="font-bold text-[1rem] leading-tight">Vani</div>
-              <div className="tiny">Independent AI · v0.9.0</div>
+              <div className="tiny">Independent AI · v1.0.0</div>
             </div>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close menu" style={{ width: 34, height: 34 }}>
@@ -115,7 +115,7 @@ export function AppDrawer({ open, onClose }: { open: boolean; onClose: () => voi
           );
         })}
 
-        <div className="tiny px-2 pt-2">v0.9.0 · akashtyagi534-tech</div>
+        <div className="tiny px-2 pt-2">v1.0.0 · akashtyagi534-tech</div>
       </aside>
     </div>
   );

@@ -72,6 +72,8 @@ export type SpeakOptions = {
   pitch?: number;
   /** TtsVoice id; empty / undefined means the engine's best voice for `lang`. */
   voice?: string;
+  /** 'flush' replaces current playback (default); 'add' appends seamlessly to the active queue. */
+  queue?: 'flush' | 'add';
 };
 
 export type TtsInitResult = { ready: boolean; engine?: string; voices: TtsVoice[] };

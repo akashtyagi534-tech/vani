@@ -84,6 +84,7 @@ export interface VaniTtsPlugin {
     rate?: number;
     pitch?: number;
     voice?: string;
+    queue?: 'flush' | 'add';
   }): Promise<{ started: boolean }>;
   stop(): Promise<{ stopped: boolean }>;
   addListener(
@@ -156,6 +157,7 @@ export type NativeNotificationItem = {
   title: string;
   text: string;
   ts: number;
+  canReply?: boolean;
 };
 
 export type SettingsTarget =
@@ -187,6 +189,15 @@ export interface VaniAutomationPlugin {
   setTimer(options: { seconds: number; message?: string }): Promise<{ ok: boolean }>;
   shareText(options: { text: string; title?: string }): Promise<{ ok: boolean }>;
   listInstalledApps(): Promise<{ apps: { label: string; pkg: string }[] }>;
+  scrollScreen(options: { direction: 'up' | 'down' }): Promise<{ ok: boolean }>;
+  openRecents(): Promise<{ ok: boolean }>;
+  openNotificationsShade(): Promise<{ ok: boolean }>;
+  replyNotification(options: { key: string; text: string }): Promise<{ ok: boolean }>;
+  dialPhone(options: { number: string }): Promise<{ ok: boolean; number?: string }>;
+  composeSms(options: { number: string; body?: string }): Promise<{ ok: boolean }>;
+  composeEmail(options: { to: string; subject?: string; body?: string }): Promise<{ ok: boolean }>;
+  openDeviceSetting(options: { target: string }): Promise<{ opened: string }>;
+  findMyPhone(options?: { stop?: boolean }): Promise<{ ringing: boolean }>;
 }
 
 export type NativeModelProgressEvent = {
@@ -233,8 +244,15 @@ export type NativeAudioTelemetryEvent = {
   droppedFrames: number;
 };
 
+export type NativeAudioBargeInEvent = {
+  vadProb: number;
+  rms: number;
+  vadNeural: boolean;
+};
+
 export type NativeAudioEngineStatus = {
   streaming: boolean;
+  bundledModelsReady?: boolean;
   sampleRate: number;
   vadLoaded: boolean;
   vadSignature: string;
@@ -292,7 +310,7 @@ export interface VaniAudioEnginePlugin {
   }>;
   getStatus(): Promise<NativeAudioEngineStatus>;
   runDiagnostics(): Promise<NativeDiagnosticsResult>;
-  start(options?: { useDtln?: boolean; useVad?: boolean; vadThreshold?: number }): Promise<{
+  start(options?: { useDtln?: boolean; useVad?: boolean; vadThreshold?: number; bargeInMonitor?: boolean }): Promise<{
     streaming: boolean;
     vadLoaded: boolean;
     dtlnLoaded: boolean;
@@ -303,6 +321,10 @@ export interface VaniAudioEnginePlugin {
   addListener(
     eventName: 'audioTelemetry',
     listenerFunc: (event: NativeAudioTelemetryEvent) => void,
+  ): Promise<{ remove: () => Promise<void> }>;
+  addListener(
+    eventName: 'bargeIn',
+    listenerFunc: (event: NativeAudioBargeInEvent) => void,
   ): Promise<{ remove: () => Promise<void> }>;
 }
 

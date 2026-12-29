@@ -104,6 +104,7 @@ export function createNativeTtsEngine(plugin: VaniTtsPlugin = VaniTts): TtsEngin
           rate: clamp(opts.rate, 0.3, 3, 1),
           pitch: clamp(opts.pitch, 0.3, 2.5, 1),
           voice: opts.voice || undefined,
+          queue: opts.queue || 'flush',
         });
       } catch (err) {
         const message = errorText(err);
@@ -230,12 +231,14 @@ export function createWebTtsEngine(): TtsEngine {
       const synth = webSynth();
       const Ctor = webUtteranceCtor();
       if (!synth || !Ctor) throw new VoiceError('tts_unavailable');
-      const mySeq = (seq += 1);
+      const mySeq = opts.queue === 'add' ? seq : (seq += 1);
       const id = opts.id ?? `u${mySeq}`;
-      try {
-        if (synth.speaking || synth.pending) synth.cancel();
-      } catch {
-        /* ignore */
+      if (opts.queue !== 'add') {
+        try {
+          if (synth.speaking || synth.pending) synth.cancel();
+        } catch {
+          /* ignore */
+        }
       }
       let utterance: WebUtteranceLike;
       try {
@@ -325,6 +328,10 @@ let snapshot: TtsSnapshot = { speaking: false, speakingId: null, error: null, en
 let boundEngine: TtsEngine | null = null;
 let boundUnsub: (() => void) | null = null;
 let currentId: string | null = null;
+let queueSessionId: string | null = null;
+let queueChunkSeq = 0;
+let queueStreamOpen = false;
+const activeChunkIds = new Set<string>();
 let speakSeq = 0;
 const ttsListeners = new Set<(snapshot: TtsSnapshot) => void>();
 
@@ -339,6 +346,12 @@ function publish(next: { speaking: boolean; speakingId: string | null; error: st
   }
 }
 
+function clearQueueState() {
+  queueSessionId = null;
+  queueStreamOpen = false;
+  activeChunkIds.clear();
+}
+
 function ensureBound() {
   const engine = activeTtsEngine();
   if (boundEngine === engine) return;
@@ -350,6 +363,28 @@ function ensureBound() {
   boundUnsub = null;
   boundEngine = engine;
   boundUnsub = engine.subscribe((ev) => {
+    // Queued streaming TTS session (sentence-by-sentence)
+    if (queueSessionId) {
+      if (ev.id && !activeChunkIds.has(ev.id)) return;
+      if (ev.type === 'start') {
+        publish({ speaking: true, speakingId: queueSessionId, error: null });
+        return;
+      }
+      if (ev.id) activeChunkIds.delete(ev.id);
+      if (ev.type === 'error') {
+        clearQueueState();
+        currentId = null;
+        publish({ speaking: false, speakingId: null, error: ttsErrorMessage(ev.code) });
+        return;
+      }
+      if (activeChunkIds.size === 0 && !queueStreamOpen) {
+        clearQueueState();
+        currentId = null;
+        publish({ speaking: false, speakingId: null, error: null });
+      }
+      return;
+    }
+
     if (!currentId) return;
     if (ev.id && ev.id !== currentId) return;
     if (ev.type === 'start') {
@@ -399,7 +434,8 @@ export async function speakText(opts: {
   const engine = activeTtsEngine();
   ensureBound();
   const seq = (speakSeq += 1);
-  if (currentId) {
+  if (currentId || queueSessionId) {
+    clearQueueState();
     try {
       await engine.stop();
     } catch {
@@ -429,12 +465,89 @@ export async function speakText(opts: {
   }
 }
 
+/**
+ * Queue one sentence chunk inside a logical streaming TTS session so speech starts
+ * immediately on sentence 1 and keeps playing seamlessly through sentence N.
+ */
+export async function enqueueSpeechChunk(opts: {
+  sessionId: string;
+  text: string;
+  lang?: string;
+  rate?: number;
+  pitch?: number;
+  voice?: string;
+}): Promise<void> {
+  const text = (opts.text ?? '').trim();
+  if (!text) return;
+  const engine = activeTtsEngine();
+  ensureBound();
+
+  const isNewSession = queueSessionId !== opts.sessionId;
+  const seq = isNewSession ? (speakSeq += 1) : speakSeq;
+  if (isNewSession) {
+    if (currentId || queueSessionId) {
+      clearQueueState();
+      currentId = null;
+      try {
+        await engine.stop();
+      } catch {
+        /* ignore */
+      }
+    }
+    if (seq !== speakSeq) return;
+    queueSessionId = opts.sessionId;
+    queueStreamOpen = true;
+    activeChunkIds.clear();
+  }
+
+  queueChunkSeq += 1;
+  const chunkId = `${opts.sessionId}#${queueChunkSeq}`;
+  activeChunkIds.add(chunkId);
+  currentId = opts.sessionId;
+  publish({ speaking: true, speakingId: opts.sessionId, error: null });
+
+  try {
+    await engine.speak({
+      text,
+      id: chunkId,
+      lang: opts.lang,
+      rate: opts.rate,
+      pitch: opts.pitch,
+      voice: opts.voice || undefined,
+      queue: isNewSession ? 'flush' : 'add',
+    });
+  } catch (err) {
+    activeChunkIds.delete(chunkId);
+    if (seq === speakSeq && queueSessionId === opts.sessionId) {
+      clearQueueState();
+      currentId = null;
+      const code = err instanceof VoiceError ? err.code : 'tts_failed';
+      const msg = ttsErrorMessage(code);
+      publish({ speaking: false, speakingId: null, error: msg });
+      throw new VoiceError(code === 'tts_unavailable' ? 'tts_unavailable' : 'tts_failed', msg);
+    }
+  }
+}
+
+/** Mark the streaming reply finished so speaking flips false as soon as the final queued chunk ends. */
+export function finishSpeechQueue(sessionId: string): void {
+  if (queueSessionId !== sessionId) return;
+  queueStreamOpen = false;
+  if (activeChunkIds.size === 0) {
+    clearQueueState();
+    currentId = null;
+    publish({ speaking: false, speakingId: null, error: null });
+  }
+}
+
 /** Stop whatever is playing (or queued) and clear the speaking state immediately. */
 export function stopSpeaking(): void {
   const engine = activeTtsEngine();
   ensureBound();
   speakSeq += 1;
-  const wasActive = currentId !== null || snapshot.speaking || snapshot.speakingId !== null || snapshot.error !== null;
+  const wasActive =
+    currentId !== null || queueSessionId !== null || snapshot.speaking || snapshot.speakingId !== null || snapshot.error !== null;
+  clearQueueState();
   currentId = null;
   if (wasActive) publish({ speaking: false, speakingId: null, error: null });
   try {
@@ -454,6 +567,7 @@ export function setTtsEngineForTests(engine: TtsEngine | null): void {
   }
   boundUnsub = null;
   boundEngine = null;
+  clearQueueState();
   currentId = null;
   speakSeq += 1;
   snapshot = { speaking: false, speakingId: null, error: null, engine: activeTtsEngine().kind };

@@ -7,3 +7,5 @@ export * from './beep';
 export * from './useDictation';
 export * from './useWakeWord';
 export * from './useTts';
+export * from './sentenceBuffer';
+export * from './turnDetector';

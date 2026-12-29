@@ -13,6 +13,9 @@ export type MacroTool =
   | 'type_text'
   | 'wait_for_screen_text'
   | 'read_screen_text'
+  | 'scroll_screen'
+  | 'open_recents'
+  | 'open_notifications'
   | 'go_back'
   | 'press_home';
 
@@ -121,6 +124,52 @@ export const BUILTIN_MACROS: MacroDef[] = [
     builtin: true,
     steps: [{ tool: 'read_screen_text', args: {} }],
   },
+  {
+    id: 'whatsapp-draft-message',
+    name: 'WhatsApp Message Draft',
+    intent: 'WhatsApp khol kar contact search karo aur message draft type karo (bhejne se pehle user check karega).',
+    params: ['contact', 'message'],
+    builtin: true,
+    steps: [
+      { tool: 'open_app_by_name', args: { name: 'WhatsApp' } },
+      { tool: 'wait', args: { seconds: 2 } },
+      { tool: 'tap_text', args: { text: 'Search' }, optional: true },
+      { tool: 'type_text', args: { text: '{contact}' } },
+      { tool: 'wait', args: { seconds: 1 } },
+      { tool: 'tap_text', args: { text: '{contact}' } },
+      { tool: 'wait', args: { seconds: 1 } },
+      { tool: 'type_text', args: { text: '{message}' } },
+    ],
+  },
+  {
+    id: 'telegram-draft-message',
+    name: 'Telegram Message Draft',
+    intent: 'Telegram khol kar contact chat me message draft type karo (Send user khud dabayega).',
+    params: ['contact', 'message'],
+    builtin: true,
+    steps: [
+      { tool: 'open_app_by_name', args: { name: 'Telegram' } },
+      { tool: 'wait', args: { seconds: 2 } },
+      { tool: 'tap_text', args: { text: 'Search' }, optional: true },
+      { tool: 'type_text', args: { text: '{contact}' } },
+      { tool: 'wait', args: { seconds: 1 } },
+      { tool: 'tap_text', args: { text: '{contact}' } },
+      { tool: 'wait', args: { seconds: 1 } },
+      { tool: 'type_text', args: { text: '{message}' } },
+    ],
+  },
+  {
+    id: 'scroll-and-read',
+    name: 'Scroll Down & Read',
+    intent: 'Current screen ko neeche scroll karke naya text padho.',
+    params: [],
+    builtin: true,
+    steps: [
+      { tool: 'scroll_screen', args: { direction: 'down' } },
+      { tool: 'wait', args: { seconds: 1 } },
+      { tool: 'read_screen_text', args: {} },
+    ],
+  },
 ];
 
 export type MacroRunLog = { stepIndex: number; tool: MacroTool; ok: boolean; detail: string };
@@ -142,6 +191,9 @@ export type MacroExecutor = {
   tapText: (text: string) => Promise<boolean>;
   typeText: (text: string) => Promise<boolean>;
   readScreen: () => Promise<string>;
+  scrollScreen?: (direction: 'up' | 'down') => Promise<boolean>;
+  openRecents?: () => Promise<boolean>;
+  openNotifications?: () => Promise<boolean>;
   goBack: () => Promise<boolean>;
   pressHome: () => Promise<boolean>;
   sleep: (ms: number) => Promise<void>;
@@ -165,6 +217,15 @@ export function createNativeMacroExecutor(): MacroExecutor {
     },
     async readScreen() {
       return (await VaniAutomation.readScreenText()).text;
+    },
+    async scrollScreen(direction) {
+      return (await VaniAutomation.scrollScreen({ direction })).ok;
+    },
+    async openRecents() {
+      return (await VaniAutomation.openRecents()).ok;
+    },
+    async openNotifications() {
+      return (await VaniAutomation.openNotificationsShade()).ok;
     },
     async goBack() {
       return (await VaniAutomation.pressBack()).ok;
@@ -245,6 +306,22 @@ export async function executeMacro(
           lastScreen = await executor.readScreen();
           ok = true;
           detail = lastScreen ? `Read ${lastScreen.length} chars` : 'Screen empty';
+          break;
+        }
+        case 'scroll_screen': {
+          const dir = String(step.args.direction ?? 'down').toLowerCase() === 'up' ? 'up' : 'down';
+          ok = executor.scrollScreen ? await executor.scrollScreen(dir) : false;
+          detail = ok ? `Scrolled ${dir}` : `Scroll ${dir} unavailable`;
+          break;
+        }
+        case 'open_recents': {
+          ok = executor.openRecents ? await executor.openRecents() : false;
+          detail = ok ? 'Opened Recents' : 'Recents unavailable';
+          break;
+        }
+        case 'open_notifications': {
+          ok = executor.openNotifications ? await executor.openNotifications() : false;
+          detail = ok ? 'Opened notification shade' : 'Notifications shade unavailable';
           break;
         }
         case 'go_back': {

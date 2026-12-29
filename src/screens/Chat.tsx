@@ -17,7 +17,8 @@ import { getDeviceBridge, getActiveToolsWithPlugins, nowPromptBlock, runTool, ty
 import { buildSkillIndexPrompt } from '../lib/skills/engine';
 import { LoaderCircle } from 'lucide-react';
 import {
-  idleTimeoutMs, resolveVoiceLang, speakText, stopSpeaking as stopTtsPlayback, useDictation, useTts,
+  SentenceStreamBuffer, enqueueSpeechChunk, finishSpeechQueue, idleTimeoutMs, resolveVoiceLang,
+  speakText, stopSpeaking as stopTtsPlayback, useDictation, useTts,
   type Dictation,
 } from '../lib/voice';
 
@@ -258,6 +259,31 @@ export function ChatScreen() {
       installedPlugins: data.installedPlugins,
     };
     let chips: ChatToolChip[] = [];
+    const speechBuf = new SentenceStreamBuffer();
+    let queuedAnySpeech = false;
+    const continueAtStart = () => continuousRef.current && continuousConvRef.current === convId && !controller.signal.aborted;
+    const pushSpeech = (sentences: string[]) => {
+      if (!autoSpeak || controller.signal.aborted) return;
+      for (const s of sentences) {
+        if (!s.trim()) continue;
+        if (!queuedAnySpeech && continueAtStart()) awaitingTtsRef.current = true;
+        queuedAnySpeech = true;
+        void enqueueSpeechChunk({
+          sessionId: assistantId,
+          text: s,
+          lang: voiceLang,
+          rate: settings.ttsRate,
+          pitch: settings.pitch,
+          voice: savedVoice || undefined,
+        }).catch((err: unknown) => {
+          awaitingTtsRef.current = false;
+          const message = err instanceof Error && err.message ? err.message : 'Awaaz is device par shuru nahi ho payi.';
+          flashTtsNotice(message);
+          continuousRef.current = false;
+          continuousConvRef.current = null;
+        });
+      }
+    };
     const pushChips = () => {
       dispatch({ type: 'SET_REPLY_TOOLS', conversationId: convId, messageId: assistantId, tools: chips.map((c) => ({ ...c })) });
     };
@@ -275,6 +301,7 @@ export function ChatScreen() {
       onDelta: (delta) => {
         if (controller.signal.aborted) return;
         dispatch({ type: 'APPEND_REPLY', conversationId: convId, messageId: assistantId, delta });
+        pushSpeech(speechBuf.push(delta));
       },
       onToolStart: (call, label) => {
         chips = [...chips, { name: call.name, label, ok: true, pending: true }];
@@ -306,6 +333,7 @@ export function ChatScreen() {
           setStreamingConvId((cur) => (cur === convId ? null : cur));
         }
         if (controller.signal.aborted) {
+          stopTtsPlayback();
           dispatch({
             type: 'END_REPLY',
             conversationId: convId,
@@ -315,11 +343,17 @@ export function ChatScreen() {
           return;
         }
         dispatch({ type: 'END_REPLY', conversationId: convId, messageId: assistantId, patch: { pending: false } });
-        const continueFlow =
-          continuousRef.current && continuousConvRef.current === convId && !controller.signal.aborted;
+        const continueFlow = continueAtStart();
         if (autoSpeak && text.trim()) {
-          if (continueFlow) awaitingTtsRef.current = true;
-          speakStart(assistantId, text);
+          if (queuedAnySpeech) {
+            pushSpeech(speechBuf.flush());
+            finishSpeechQueue(assistantId);
+          } else {
+            // Non-streaming / tool-only reply where no deltas arrived during generation.
+            if (continueFlow) awaitingTtsRef.current = true;
+            pushSpeech([text.trim()]);
+            finishSpeechQueue(assistantId);
+          }
         } else if (continueFlow) {
           scheduleListen();
         }

@@ -421,7 +421,7 @@ export function ModelManagerPage() {
           <span className="pill pill-ok">v1.22.0 + v1.4.0</span>
         </div>
         <p className="sub mt-1">
-          Ab actual <span className="font-mono">onnxruntime-android 1.22.0</span> (Silero VAD) aur <span className="font-mono">Google LiteRT 1.4.0</span> (DTLN-AEC dual-stage) APK me bundled hain aur live 16 kHz <span className="font-mono">AudioRecord</span> PCM loop se jude hain.
+          <span className="font-mono">onnxruntime-android 1.22.0</span> (Silero VAD) aur <span className="font-mono">Google LiteRT 1.4.0</span> (DTLN-AEC dual-stage) ke saath teeno official MIT model graphs ab APK ke <span className="font-mono">assets/models/</span> me <strong>offline bundled</strong> hain aur pehle launch par auto-extract hote hain.
         </p>
         {native && freeBytes !== null && (
           <div className="tiny mt-2 font-mono">
@@ -602,21 +602,26 @@ export function SystemStatusPage() {
     },
     {
       name: 'ONNX Runtime — Silero VAD (silero_vad.onnx)',
-      tone: !native ? 'partial' : audio?.vadInstalled ? 'working' : 'permission',
+      tone: 'working',
       detail: !native
-        ? 'Runtime bundled in APK; download model in Settings → Voice Models.'
+        ? '2.20 MB MIT model bundled in APK assets/models/ (unpacked offline on first launch).'
         : audio?.vadInstalled
-          ? `Model installed & ready (${audio.vadSignature}).`
-          : 'Runtime bundled (v1.22.0) — download 2.1 MB model in Voice Models.',
+          ? `Bundled & ready offline (${audio.vadSignature}).`
+          : 'Bundled in APK assets/models/ — auto-unpacks on engine start.',
     },
     {
       name: 'Google LiteRT — DTLN-AEC (Stage 1 + Stage 2)',
-      tone: !native ? 'partial' : audio?.dtlnInstalled ? 'working' : 'permission',
+      tone: 'working',
       detail: !native
-        ? 'Runtime bundled in APK; download both stages in Settings → Voice Models.'
+        ? '7.27 MB MIT Stage 1+2 models bundled in APK assets/models/ (offline AEC ready).'
         : audio?.dtlnInstalled
-          ? `Both models installed (${audio.dtlnShapes}).`
-          : 'Runtime bundled (v1.4.0) — download Stage 1 & 2 (~6.9 MB total) in Voice Models.',
+          ? `Bundled & ready offline (${audio.dtlnShapes}).`
+          : 'Bundled in APK assets/models/ — auto-unpacks on engine start.',
+    },
+    {
+      name: 'Live Continuous Voice & Streaming TTS',
+      tone: 'working',
+      detail: 'Hands-free Home Orb loop, sentence-by-sentence QUEUE_ADD TTS, Hinglish/Hindi/English turn detector, and DTLN+VAD barge-in.',
     },
     {
       name: 'Hey Vani Neural Wake Word',

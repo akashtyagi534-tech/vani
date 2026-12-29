@@ -10,7 +10,7 @@ def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 // Single source of truth for the app version: CI env > Gradle property > package.json.
 // versionCode = semver code * 10000 + CI run number, so every build is a strict
 // upgrade (10k builds of headroom per version before the run counter wraps).
-def vaniPkgVersion = '0.9.0'
+def vaniPkgVersion = '1.0.0'
 try {
     def pkg = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json'))
     if (pkg.version) vaniPkgVersion = pkg.version.toString().trim()
@@ -44,6 +44,8 @@ android {
         aaptOptions {
             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+            // Keep bundled MIT ML graphs uncompressed for direct mmap loading and zero-corruption extraction.
+            noCompress 'onnx', 'tflite'
         }
     }
     signingConfigs {

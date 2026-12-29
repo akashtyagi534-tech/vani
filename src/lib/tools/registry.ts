@@ -575,6 +575,160 @@ export const TOOLS: ToolDefinition[] = [
       return { ok: true, summary: 'Android share sheet khol di.' };
     },
   },
+  {
+    name: 'scroll_screen',
+    agent: 'phone',
+    label: 'scroll',
+    description: 'Scroll the active Android screen up or down (requires Accessibility Service).',
+    parameters: objectSchema({ direction: { type: 'string', enum: ['up', 'down'] } }),
+    async execute(args) {
+      if (!isNativeAndroid()) return { ok: false, summary: 'Screen scroll sirf Android phone par available hai.' };
+      const dir = strArg(args, 'direction').toLowerCase() === 'up' ? 'up' : 'down';
+      const res = await VaniAutomation.scrollScreen({ direction: dir });
+      return { ok: res.ok, summary: res.ok ? `Screen ${dir} scroll kar di.` : 'Scrollable view nahi mila ya Accessibility off hai.' };
+    },
+  },
+  {
+    name: 'open_recents',
+    agent: 'phone',
+    label: 'recents',
+    description: 'Open Android recent apps switcher (requires Accessibility Service).',
+    parameters: objectSchema({}),
+    async execute() {
+      if (!isNativeAndroid()) return { ok: false, summary: 'Recents sirf Android app me open hota hai.' };
+      const res = await VaniAutomation.openRecents();
+      return { ok: res.ok, summary: res.ok ? 'Recent apps khol diye.' : 'Accessibility service enable karo.' };
+    },
+  },
+  {
+    name: 'open_notifications_shade',
+    agent: 'phone',
+    label: 'shade',
+    description: 'Pull down the Android notification shade (requires Accessibility Service).',
+    parameters: objectSchema({}),
+    async execute() {
+      if (!isNativeAndroid()) return { ok: false, summary: 'Notification shade sirf Android app me open hota hai.' };
+      const res = await VaniAutomation.openNotificationsShade();
+      return { ok: res.ok, summary: res.ok ? 'Notification shade khol diya.' : 'Accessibility service enable karo.' };
+    },
+  },
+  {
+    name: 'reply_notification',
+    agent: 'phone',
+    label: 'reply',
+    description: 'Send a direct reply to a recent notification that supports Android RemoteInput (use key from read_notifications). Always confirm text with the user first.',
+    parameters: objectSchema({ key: { type: 'string' }, text: { type: 'string' } }, ['key', 'text']),
+    async execute(args) {
+      const key = strArg(args, 'key');
+      const text = strArg(args, 'text');
+      if (!key || !text) return { ok: false, summary: 'Notification key aur reply text dono chahiye.' };
+      if (!isNativeAndroid()) return { ok: false, summary: 'Notification reply sirf Android app me available hai.' };
+      const res = await VaniAutomation.replyNotification({ key, text });
+      return { ok: res.ok, summary: res.ok ? `Reply bhej diya: “${text}”.` : 'Is notification par direct reply available nahi mila.' };
+    },
+  },
+  {
+    name: 'dial_phone',
+    agent: 'phone',
+    label: 'call',
+    description: 'Open the Android Phone dialer pre-filled with a number so the user can confirm and tap Call.',
+    parameters: objectSchema({ number: { type: 'string' } }, ['number']),
+    async execute(args) {
+      const number = strArg(args, 'number');
+      if (!number) return { ok: false, summary: 'Phone number do.' };
+      if (!isNativeAndroid()) return { ok: false, summary: 'Dialer sirf Android phone par khulta hai.' };
+      const res = await VaniAutomation.dialPhone({ number });
+      return { ok: res.ok, summary: `Dialer khol diya: ${res.number ?? number}.` };
+    },
+  },
+  {
+    name: 'compose_sms',
+    agent: 'phone',
+    label: 'sms',
+    description: 'Open the Android Messages SMS composer pre-filled with recipient number and message body.',
+    parameters: objectSchema({ number: { type: 'string' }, body: { type: 'string' } }, ['number']),
+    async execute(args) {
+      const number = strArg(args, 'number');
+      if (!number) return { ok: false, summary: 'Phone number do.' };
+      if (!isNativeAndroid()) return { ok: false, summary: 'SMS composer sirf Android phone par khulta hai.' };
+      await VaniAutomation.composeSms({ number, body: strArg(args, 'body') });
+      return { ok: true, summary: `SMS composer khol diya (${number}). Send dabakar confirm karo.` };
+    },
+  },
+  {
+    name: 'compose_email',
+    agent: 'phone',
+    label: 'email',
+    description: 'Open the Android email app pre-filled with recipient, subject, and body.',
+    parameters: objectSchema({ to: { type: 'string' }, subject: { type: 'string' }, body: { type: 'string' } }, ['to']),
+    async execute(args) {
+      const to = strArg(args, 'to');
+      if (!to) return { ok: false, summary: 'Email address do.' };
+      if (!isNativeAndroid()) return { ok: false, summary: 'Email composer sirf Android phone par khulta hai.' };
+      await VaniAutomation.composeEmail({ to, subject: strArg(args, 'subject'), body: strArg(args, 'body') });
+      return { ok: true, summary: `Email draft khol diya (${to}).` };
+    },
+  },
+  {
+    name: 'open_device_setting',
+    agent: 'phone',
+    label: 'setting',
+    description: 'Open a specific Android system settings screen: wifi, bluetooth, dnd, sound, display, date, battery, accessibility, notifications.',
+    parameters: objectSchema({ target: { type: 'string', enum: ['wifi', 'bluetooth', 'dnd', 'sound', 'display', 'date', 'battery', 'accessibility', 'notifications', 'settings'] } }, ['target']),
+    async execute(args) {
+      if (!isNativeAndroid()) return { ok: false, summary: 'System settings sirf Android phone par khulti hain.' };
+      const target = strArg(args, 'target') || 'settings';
+      const res = await VaniAutomation.openDeviceSetting({ target });
+      return { ok: true, summary: `${res.opened} settings khol di.` };
+    },
+  },
+  {
+    name: 'find_my_phone',
+    agent: 'phone',
+    label: 'ring',
+    description: 'Ring the phone alarm loudly to locate it, or stop ringing when stop=true.',
+    parameters: objectSchema({ stop: { type: 'boolean' } }),
+    async execute(args) {
+      if (!isNativeAndroid()) return { ok: false, summary: 'Find My Phone sirf Android app me kaam karta hai.' };
+      const stop = args.stop === true;
+      const res = await VaniAutomation.findMyPhone({ stop });
+      return { ok: true, summary: res.ringing ? 'Phone alarm baj raha hai! Rokne ke liye “band karo” bolo.' : 'Phone alarm band kar diya.' };
+    },
+  },
+  {
+    name: 'compose_whatsapp',
+    agent: 'phone',
+    label: 'whatsapp',
+    description: 'Open WhatsApp with a pre-filled message draft (optional phone number with country code, e.g. 919876543210).',
+    parameters: objectSchema({ text: { type: 'string' }, phone: { type: 'string' } }, ['text']),
+    async execute(args, ctx) {
+      const text = strArg(args, 'text');
+      const phone = strArg(args, 'phone').replace(/[^0-9]/g, '');
+      if (!text) return { ok: false, summary: 'WhatsApp message text do.' };
+      const url = phone
+        ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
+        : `https://wa.me/?text=${encodeURIComponent(text)}`;
+      await ctx.device.openUrl(url);
+      return { ok: true, summary: 'WhatsApp draft khol diya — Send dabakar confirm karo.' };
+    },
+  },
+  {
+    name: 'compose_telegram',
+    agent: 'phone',
+    label: 'telegram',
+    description: 'Open Telegram with a pre-filled message share link (optional username without @).',
+    parameters: objectSchema({ text: { type: 'string' }, username: { type: 'string' } }, ['text']),
+    async execute(args, ctx) {
+      const text = strArg(args, 'text');
+      const username = strArg(args, 'username').replace(/^@/, '').trim();
+      if (!text) return { ok: false, summary: 'Telegram message text do.' };
+      const url = username
+        ? `https://t.me/${encodeURIComponent(username)}?text=${encodeURIComponent(text)}`
+        : `https://t.me/share/url?url=&text=${encodeURIComponent(text)}`;
+      await ctx.device.openUrl(url);
+      return { ok: true, summary: 'Telegram draft khol diya — Send dabakar confirm karo.' };
+    },
+  },
 ];
 
 export function getActiveToolsWithPlugins(

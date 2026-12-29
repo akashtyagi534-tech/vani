@@ -610,7 +610,7 @@ describe('App shell (jsdom smoke)', () => {
 });
 
 describe('Real voice UI (jsdom + fake engines)', () => {
-  it('records speech on Home, sends the final transcript to Chat and auto-speaks the reply', async () => {
+  it('runs a live hands-free voice turn right on Home, streams Gemini and auto-speaks sentence-by-sentence', async () => {
     const speech = new FakeSpeechEngine();
     speech.permissionState = 'granted';
     const tts = new FakeTtsEngine();
@@ -648,13 +648,16 @@ describe('Real voice UI (jsdom + fake engines)', () => {
       speech.emit({ type: 'final', text: '  Aaj ka plan banao  ' });
     });
     await flush(300);
-    expect(window.location.hash).toBe('#/chat');
-    expect(el.textContent).toContain('Aaj ka plan banao');
+    // Live mode keeps conversation directly on Home and auto-speaks immediately.
+    expect(window.location.hash).toBe('#/home');
+    expect(el.querySelector('[data-testid="home-live-card"]')?.textContent).toContain('Aaj ka plan banao');
+    expect(el.querySelector('[data-testid="home-live-card"]')?.textContent).toContain('Theek hai, plan bana diya.');
     expect(el.querySelector('[data-testid="home-partial"]')).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(el.textContent).toContain('Theek hai, plan bana diya.');
     expect(tts.spoken).toHaveLength(1);
-    expect(tts.spoken[0]).toMatchObject({ text: 'Theek hai, plan bana diya.', lang: 'hi-IN', rate: 1, pitch: 1 });
+    expect(tts.spoken[0]).toMatchObject({ text: 'Theek hai, plan bana diya.', lang: 'hi-IN', rate: 1, pitch: 1, queue: 'flush' });
+    // After TTS finishes in Live Mode, the mic automatically re-opens for the next turn.
+    expect(speech.startCalls.length).toBeGreaterThanOrEqual(2);
   });
 
   it('shows a clear permission error on Home and returns to idle without starting the engine', async () => {
@@ -696,8 +699,8 @@ describe('Real voice UI (jsdom + fake engines)', () => {
       speech.emit({ type: 'partial', text: 'Hey Vani, ek chhoti kahani sunao' });
     });
     await flush(150);
-    expect(window.location.hash).toBe('#/chat');
-    expect(el.textContent).toContain('ek chhoti kahani sunao');
+    expect(window.location.hash).toBe('#/home');
+    expect(el.querySelector('[data-testid="home-live-card"]')?.textContent).toContain('ek chhoti kahani sunao');
   });
 
   it('opens dictation for a follow-up command after a bare wake word', async () => {
@@ -722,7 +725,7 @@ describe('Real voice UI (jsdom + fake engines)', () => {
     // Wake loop paused itself; Home started a normal dictation session for the command.
     expect(speech.startCalls).toHaveLength(2);
     expect(el.querySelector('button[aria-label="Stop listening"]')).not.toBeNull();
-    expect(el.textContent).toContain('Bol rahe ho');
+    expect(el.textContent).toContain('main sun rahi hoon');
 
     await act(async () => {
       speech.emit({ type: 'partial', text: 'chai banao' });
@@ -732,8 +735,8 @@ describe('Real voice UI (jsdom + fake engines)', () => {
       speech.emit({ type: 'final', text: 'chai banao' });
     });
     await flush(150);
-    expect(window.location.hash).toBe('#/chat');
-    expect(el.textContent).toContain('chai banao');
+    expect(window.location.hash).toBe('#/home');
+    expect(el.querySelector('[data-testid="home-live-card"]')?.textContent).toContain('chai banao');
   });
 
   it('dictates into the Chat composer without auto-sending in normal mode', async () => {

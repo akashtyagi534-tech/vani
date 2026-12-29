@@ -23,15 +23,15 @@ import { speakText } from '../lib/voice';
 type LocalNotice = { id: string; title: string; body: string; when: string };
 
 const VANI_ANNOUNCEMENT: LocalNotice = {
-  id: 'vani-v090',
-  title: 'Vani 0.9.0: Neumorphic UI, Messaging & Voice Engine',
+  id: 'vani-v100',
+  title: 'Vani 1.0.0: Live Continuous Voice, Bundled DTLN+VAD & Full Assistant Tools',
   body: [
-    'Messaging tools: Ab WhatsApp, Telegram aur imo apps Vani se open ho sakti hain. Auto-reply settings shuru me OFF hain — Settings → Messages & Auto-Reply me jaakar status aur preferences dekho.',
-    'Audio & Neural ML: ONNX Runtime 1.22.0 (Silero VAD) aur Google LiteRT 1.4.0 (DTLN-AEC) live 16 kHz AudioRecord pipeline se jude hain. Models Settings → Voice Models & DSP se download aur verify karo.',
-    'Persona & Dance: Settings → Persona me 8 interactive orb styles, mood, voice speed/pitch aur "Dance karo" mode ready hai.',
-    '100% Free & Owned: Koi fake license lock ya external Hunter dependency nahi hai.',
+    'Live Hands-Free Voice: Ab Home Orb par hi lagaatar baat hoti hai (Chat par redirect nahi hota). AI ka jawab stream hote hi sentence-by-sentence turant bolna shuru hota hai, aur "band karo" / "stop listening" ya Orb tap se rok sakte ho.',
+    'Bundled Offline Audio ML: Official MIT Silero VAD (ONNX Runtime 1.22.0) aur DTLN-AEC Stage 1+2 (Google LiteRT 1.4.0) ab APK ke andar hi bundled hain — bina download offline echo cancellation + speech detection + TTS barge-in ready hai.',
+    'Messaging & Device Controls: Notification RemoteInput inline Reply (opt-in), Accessibility scroll/recents/shade, dial_phone, compose_sms, compose_email, compose_whatsapp, compose_telegram, open_device_setting aur Find My Phone ring.',
+    'Background Voice Mode: Home header ke shield button se foreground service notification ON/OFF karo — TTS aur session app minimize karne par bhi active rehta hai.',
   ].join('\n\n'),
-  when: 'Aaj · v0.9.0',
+  when: 'Aaj · v1.0.0',
 };
 
 export function NotificationsScreen() {
@@ -39,6 +39,8 @@ export function NotificationsScreen() {
   const native = isNativeAndroid();
   const [announcements, setAnnouncements] = useState<LocalNotice[]>([VANI_ANNOUNCEMENT]);
   const [liveItems, setLiveItems] = useState<NativeNotificationItem[]>([]);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [replyStatus, setReplyStatus] = useState<Record<string, string>>({});
 
   const refresh = async () => {
     if (!native) return;
@@ -47,6 +49,18 @@ export function NotificationsScreen() {
       if (res.enabled) setLiveItems(res.items);
     } catch {
       /* ignore */
+    }
+  };
+
+  const sendReply = async (key: string) => {
+    const text = (replyDrafts[key] ?? '').trim();
+    if (!text) return;
+    try {
+      const res = await VaniAutomation.replyNotification({ key, text });
+      setReplyStatus((s) => ({ ...s, [key]: res.ok ? '✓ Reply bhej diya.' : 'Direct reply fail hua.' }));
+      if (res.ok) setReplyDrafts((d) => ({ ...d, [key]: '' }));
+    } catch (err) {
+      setReplyStatus((s) => ({ ...s, [key]: err instanceof Error ? err.message : 'Reply error.' }));
     }
   };
 
@@ -117,7 +131,22 @@ export function NotificationsScreen() {
           <article key={n.key} className="card card-tight" style={{ borderRadius: 20, padding: 16 }}>
             <div className="font-bold text-[0.95rem]">{n.title}</div>
             <div className="sub mt-1">{n.text}</div>
-            <div className="tiny mt-1.5">{n.pkg}</div>
+            <div className="tiny mt-1.5">{n.pkg}{n.canReply ? ' · Direct Reply ready' : ''}</div>
+            {n.canReply && (
+              <div className="flex gap-2 mt-2">
+                <input
+                  className="input"
+                  style={{ height: 36, fontSize: '0.82rem' }}
+                  placeholder="Reply likho…"
+                  value={replyDrafts[n.key] ?? ''}
+                  onChange={(e) => setReplyDrafts((d) => ({ ...d, [n.key]: e.target.value }))}
+                />
+                <button type="button" className="btn btn-sm btn-primary shrink-0" onClick={() => void sendReply(n.key)}>
+                  Send
+                </button>
+              </div>
+            )}
+            {replyStatus[n.key] && <div className="tiny mt-1 accent">{replyStatus[n.key]}</div>}
           </article>
         ))}
 
@@ -316,9 +345,9 @@ export function YaadeinScreen() {
         </div>
       </Section>
 
-      <Section title="Sikhe hue tasks" hint="Built-in Accessibility macros">
+      <Section title="Sikhe hue tasks" hint={`${BUILTIN_MACROS.length} built-in Accessibility macros`}>
         <div className="grid gap-2.5">
-          {BUILTIN_MACROS.slice(0, 5).map((m) => (
+          {BUILTIN_MACROS.map((m) => (
             <div key={m.id} className="card card-tight flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="font-bold text-[0.94rem]">{m.name}</div>

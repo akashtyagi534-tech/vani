@@ -173,9 +173,10 @@ public class VaniTtsPlugin extends Plugin {
         String lang = locale.getLanguage() == null ? "" : locale.getLanguage().toLowerCase(Locale.ROOT);
         String country = locale.getCountry() == null ? "" : locale.getCountry().toUpperCase(Locale.ROOT);
         if (lang.equals("hi")) return 0;
-        if (lang.equals("en") && country.equals("IN")) return 1;
-        if (lang.equals("en")) return 2;
-        return 3;
+        if (lang.equals("bn")) return 1;
+        if (lang.equals("en") && country.equals("IN")) return 2;
+        if (lang.equals("en")) return 3;
+        return 4;
     }
 
     private JSArray collectVoices() {
@@ -262,6 +263,8 @@ public class VaniTtsPlugin extends Plugin {
         final float rate = Math.max(0.3f, Math.min(3.0f, rawRate == null ? 1.0f : rawRate));
         final float pitch = Math.max(0.3f, Math.min(2.5f, rawPitch == null ? 1.0f : rawPitch));
         final String voiceName = call.getString("voice", null);
+        final String queueMode = call.getString("queue", "flush");
+        final int androidQueue = "add".equalsIgnoreCase(queueMode) ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH;
 
         withTts(call, () -> {
             int result;
@@ -296,7 +299,7 @@ public class VaniTtsPlugin extends Plugin {
                         }
                     }
                 }
-                result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id);
+                result = tts.speak(text, androidQueue, null, id);
             } catch (Exception e) {
                 call.reject("Awaaz nahi nikli: " + safeMsg(e), "tts_failed", e);
                 return;
@@ -327,13 +330,16 @@ public class VaniTtsPlugin extends Plugin {
 
     @Override
     protected void handleOnStop() {
-        onMain(() -> {
-            if (tts != null && ready) {
-                try {
-                    tts.stop();
-                } catch (Exception ignored) {}
-            }
-        });
+        // Keep TTS playback alive while Background Voice Mode foreground service is explicitly running.
+        if (!VaniForegroundService.isRunning()) {
+            onMain(() -> {
+                if (tts != null && ready) {
+                    try {
+                        tts.stop();
+                    } catch (Exception ignored) {}
+                }
+            });
+        }
         super.handleOnStop();
     }
 

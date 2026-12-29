@@ -14,6 +14,8 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -21,6 +23,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Live 16 kHz mono PCM Audio Engine bridging:
  *   AudioRecord -> hardware AEC/NS -> DtlnAecProcessor (LiteRT) -> SileroVadProcessor (ONNX Runtime)
  *   -> VaniWakeWordEngine (custom TFLite slot, honest fallback report when absent).
+ *
+ * Also supports acoustic barge-in monitoring (`bargeInMonitor: true`) during TTS playback,
+ * and automatically unpacks the bundled MIT upstream models from `assets/models/` on first use
+ * so Silero VAD and DTLN-AEC run offline out of the box.
  */
 @CapacitorPlugin(name = "VaniAudioEngine")
 public class VaniAudioEnginePlugin extends Plugin {
@@ -36,6 +42,8 @@ public class VaniAudioEnginePlugin extends Plugin {
     private Thread captureThread;
     private volatile boolean useDtln = true;
     private volatile boolean useVad = true;
+    private volatile boolean bargeInMonitor = false;
+    private volatile boolean bundledReady = false;
     private volatile float vadThreshold = 0.5f;
     private volatile boolean hwAecActive = false;
     private volatile boolean hwNsActive = false;
@@ -57,7 +65,43 @@ public class VaniAudioEnginePlugin extends Plugin {
         return new File(dir, ".ok").exists() && new File(dir, fileName).exists();
     }
 
+    private synchronized void ensureBundledModels() {
+        boolean allOk = true;
+        allOk &= unpackBundledAsset("models/silero_vad.onnx", "silero_vad_onnx", "silero_vad.onnx");
+        allOk &= unpackBundledAsset("models/dtln_aec_128_1.tflite", "dtln_aec_stage1", "dtln_aec_128_1.tflite");
+        allOk &= unpackBundledAsset("models/dtln_aec_128_2.tflite", "dtln_aec_stage2", "dtln_aec_128_2.tflite");
+        bundledReady = allOk;
+    }
+
+    private boolean unpackBundledAsset(String assetPath, String id, String fileName) {
+        if (isModelVerified(id, fileName)) return true;
+        File dir = new File(getContext().getFilesDir(), "vani_models/" + id);
+        if (!dir.exists() && !dir.mkdirs()) return false;
+        File dest = new File(dir, fileName);
+        File part = new File(dir, fileName + ".part");
+        try (InputStream in = getContext().getAssets().open(assetPath);
+             FileOutputStream out = new FileOutputStream(part)) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) >= 0) {
+                if (n > 0) out.write(buf, 0, n);
+            }
+            out.flush();
+            if (!part.renameTo(dest)) return false;
+            try (FileOutputStream ok = new FileOutputStream(new File(dir, ".ok"))) {
+                ok.write("bundled-mit\n".getBytes());
+            }
+            return true;
+        } catch (Exception e) {
+            // Asset not bundled or I/O error — clean up partial file.
+            if (part.exists()) //noinspection ResultOfMethodCallIgnored
+                part.delete();
+            return false;
+        }
+    }
+
     private synchronized JSObject loadAllInstalledModels() {
+        ensureBundledModels();
         JSObject out = new JSObject();
         File silero = modelFile("silero_vad_onnx", "silero_vad.onnx");
         boolean vadOk = isModelVerified("silero_vad_onnx", "silero_vad.onnx") && sileroVad.load(silero);
@@ -87,8 +131,10 @@ public class VaniAudioEnginePlugin extends Plugin {
 
     @PluginMethod
     public void getStatus(PluginCall call) {
+        ensureBundledModels();
         JSObject out = new JSObject();
         out.put("streaming", streaming.get());
+        out.put("bundledModelsReady", bundledReady);
         out.put("sampleRate", SAMPLE_RATE);
         out.put("vadLoaded", sileroVad.isLoaded());
         out.put("vadSignature", sileroVad.getInputSignature());
@@ -153,6 +199,7 @@ public class VaniAudioEnginePlugin extends Plugin {
         }
         useDtln = Boolean.TRUE.equals(call.getBoolean("useDtln", true));
         useVad = Boolean.TRUE.equals(call.getBoolean("useVad", true));
+        bargeInMonitor = Boolean.TRUE.equals(call.getBoolean("bargeInMonitor", false));
         Double thr = call.getDouble("vadThreshold", 0.5);
         vadThreshold = thr != null ? Math.max(0.1f, Math.min(0.95f, thr.floatValue())) : 0.5f;
 
@@ -241,6 +288,8 @@ public class VaniAudioEnginePlugin extends Plugin {
         float[] hopIn = new float[DTLN_HOP];
         float[] hopOut = new float[DTLN_HOP];
         long lastEmit = 0;
+        long lastBargeEmit = 0;
+        int consecutiveSpeech = 0;
         double latAccum = 0;
         long latCount = 0;
 
@@ -303,6 +352,23 @@ public class VaniAudioEnginePlugin extends Plugin {
                 framesProcessed++;
 
                 long now = System.currentTimeMillis();
+                if (bargeInMonitor) {
+                    if (lastIsSpeech && rms > Math.max(0.035f, noiseFloor * 1.8f)) {
+                        consecutiveSpeech++;
+                        // ~3 frames x 32 ms = ~96 ms of confirmed speech to trigger acoustic barge-in
+                        if (consecutiveSpeech >= 3 && now - lastBargeEmit >= 900) {
+                            lastBargeEmit = now;
+                            consecutiveSpeech = 0;
+                            JSObject bev = new JSObject();
+                            bev.put("vadProb", prob);
+                            bev.put("rms", rms);
+                            bev.put("vadNeural", ranVad);
+                            notifyListeners("bargeIn", bev);
+                        }
+                    } else {
+                        consecutiveSpeech = 0;
+                    }
+                }
                 if (now - lastEmit >= 120) {
                     lastEmit = now;
                     JSObject ev = new JSObject();
@@ -346,6 +412,7 @@ public class VaniAudioEnginePlugin extends Plugin {
 
     private void stopCapture() {
         streaming.set(false);
+        bargeInMonitor = false;
         Thread t = captureThread;
         captureThread = null;
         if (t != null) {
