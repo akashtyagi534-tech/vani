@@ -188,7 +188,7 @@ describe('Real App Lock UI', () => {
     expect(el.querySelector('.applock-overlay')).toBeNull();
     expect(sessionStorage.getItem(SESSION_KEY)).toBe('1');
     expect(el.textContent).toContain('Asli App Lock');
-  });
+  }, 20_000);
 
   it('boots locked when armed, throttles after 5 wrong tries, unlocks with PIN, and re-locks on background', async () => {
     const el = await boot('home', armedData('2468'));

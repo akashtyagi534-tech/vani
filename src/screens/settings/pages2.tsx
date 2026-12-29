@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  Bell, Bluetooth, Calendar, Camera, Check, ChevronRight, Copy, Download, FileText, HardDrive,
+  Bell, Bluetooth, Calendar, Camera, Check, ChevronRight, Copy, Download, FileText, HardDrive, Heart,
   Image as ImageIcon, Info, KeyRound, Link2, Lock, Mail, MapPin, MessageCircle, MessageSquare, Mic, Music,
   Phone, RotateCcw, ShieldCheck, Smartphone, Trash2, TriangleAlert, Unlock, Upload, Users,
 } from 'lucide-react';
@@ -11,6 +11,16 @@ import { SettingsPageShell } from './Page';
 import { requestMicAccess } from '../../lib/voice';
 import { makeId } from '../../store/state';
 import type { DecisionKind } from '../../lib/tools/types';
+import {
+  GF_AGE_CONFIRMED_KEY,
+  GF_MODE_ACTIVE_KEY,
+  GF_MODE_PENDING_KEY,
+  RELATIONSHIP_ALLOWED_COPY,
+  RELATIONSHIP_MINOR_POLICY_COPY,
+  RELATIONSHIP_MODES,
+  cleanRelationshipMode,
+  type RelationshipModeId,
+} from '../../lib/relationshipMode';
 
 /* ─────────────────────────── Permissions ─────────────────────────── */
 
@@ -648,10 +658,38 @@ const SECRET_FLAGS: { id: string; title: string; sub: string }[] = [
 ];
 
 export function SecretPage() {
-  const { data, dispatch, setFlag } = useApp();
+  const { data, dispatch, setFlag, setValue } = useApp();
   const [pass, setPass] = useState('');
   const [error, setError] = useState('');
+  const [showExperiments, setShowExperiments] = useState(false);
+  const [confirmStep, setConfirmStep] = useState<0 | 1 | 2>(0);
+  const [ageChecked, setAgeChecked] = useState(Boolean(data.flags[GF_AGE_CONFIRMED_KEY]));
   const unlocked = data.secretUnlocked;
+
+  const pendingMode = cleanRelationshipMode(data.values[GF_MODE_PENDING_KEY] ?? data.values[GF_MODE_ACTIVE_KEY]);
+  const activeMode = cleanRelationshipMode(data.values[GF_MODE_ACTIVE_KEY]);
+
+  const selectMode = (id: RelationshipModeId) => {
+    if (id === 'intense') {
+      setAgeChecked(Boolean(data.flags[GF_AGE_CONFIRMED_KEY]));
+      setConfirmStep(1);
+      return;
+    }
+    setValue(GF_MODE_PENDING_KEY, id);
+    setValue(GF_MODE_ACTIVE_KEY, id);
+  };
+
+  const confirmIntense = () => {
+    if (confirmStep === 1) {
+      if (!ageChecked) return;
+      setConfirmStep(2);
+      return;
+    }
+    setFlag(GF_AGE_CONFIRMED_KEY, true);
+    setValue(GF_MODE_PENDING_KEY, 'intense');
+    setValue(GF_MODE_ACTIVE_KEY, 'intense');
+    setConfirmStep(0);
+  };
 
   const tryUnlock = () => {
     if (pass.trim().toLowerCase() === 'vani') {
@@ -664,45 +702,119 @@ export function SecretPage() {
   };
 
   return (
-    <SettingsPageShell title="Secret Settings">
-      {!unlocked ? (
-        <div className="card text-center py-8">
-          <div className="w-16 h-16 rounded-2xl grid place-items-center mx-auto" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
-            <Lock size={28} />
-          </div>
-          <h2 className="h2 mt-4">Sirf janne walon ke liye</h2>
-          <p className="sub mt-1.5 max-w-[30ch] mx-auto">Yahan kuch experimental switches chhupe hain. Passcode daalo to khulenge.</p>
-          <div className="max-w-[260px] mx-auto mt-5">
-            <input
-              className="input text-center font-mono"
-              type="password"
-              value={pass}
-              onChange={(e) => { setPass(e.target.value); setError(''); }}
-              onKeyDown={(e) => { if (e.key === 'Enter') tryUnlock(); }}
-              placeholder="Passcode"
-              autoComplete="off"
-              aria-label="Secret passcode"
-            />
-            {error && <p className="tiny danger mt-2">{error}</p>}
-            <button type="button" className="btn btn-primary btn-block mt-3" onClick={tryUnlock}>
-              <Unlock size={17} /> Unlock karo
-            </button>
-            <p className="tiny mt-3">Hint: jo app ka naam hai, wahi passcode hai — sab lowercase me.</p>
+    <SettingsPageShell title="Secret settings">
+      <div className="card" style={{ borderRadius: 24, padding: 18 }}>
+        <div className="flex items-start gap-3 mb-4">
+          <span
+            className="w-10 h-10 rounded-[14px] grid place-items-center shrink-0"
+            style={{ background: 'linear-gradient(135deg, var(--accent-2), var(--accent))', color: '#fff', boxShadow: '0 8px 18px color-mix(in srgb, var(--accent) 32%, transparent)' }}
+          >
+            <Heart size={19} fill="currentColor" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[1.08rem] font-extrabold leading-tight">Girlfriend mode</h2>
+            <p className="tiny mt-1 leading-snug">
+              Vani kitni kareeb hai — Friendly, Romantic ya Intense (18+)
+            </p>
           </div>
         </div>
-      ) : (
-        <>
-          <div className="card flex items-center gap-3" style={{ borderColor: 'var(--accent)' }}>
-            <span className="w-10 h-10 rounded-xl grid place-items-center shrink-0" style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }}>
-              <Unlock size={18} />
-            </span>
-            <div className="flex-1 min-w-0">
-              <div className="font-bold text-[0.96rem]">Experimental zone unlocked</div>
-              <p className="tiny mt-0.5">Ye switches demo hain — Phase 1 me inka koi real effect nahi hai.</p>
+
+        <div className="grid gap-3">
+          {RELATIONSHIP_MODES.map((m) => {
+            const selected = pendingMode === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                className={selected ? 'gf-radio gf-radio-active' : 'gf-radio'}
+                onClick={() => selectMode(m.id)}
+                aria-pressed={selected}
+                data-gf-mode={m.id}
+              >
+                <div className="min-w-0 flex-1 text-left">
+                  <div className="font-extrabold text-[1.02rem] leading-snug">{m.title}</div>
+                  <p className="text-[0.82rem] mt-1 leading-relaxed" style={{ color: selected ? 'rgba(255,255,255,0.92)' : 'var(--muted)' }}>
+                    {m.description}
+                  </p>
+                </div>
+                <span className="radio-dot shrink-0" aria-hidden="true">
+                  {selected && <Check size={13} />}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="gf-note mt-3.5 flex items-center gap-2.5">
+          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: '#22c55e', boxShadow: '0 0 8px rgba(34,197,94,0.65)' }} />
+          <span className="text-[0.82rem] font-semibold leading-snug">
+            Agli baar Vani start hone pe lagega. Awaaz se nahi badal sakte.
+            {activeMode !== pendingMode && ` (Pending: ${pendingMode})`}
+          </span>
+        </div>
+      </div>
+
+      <div className="card mt-4" style={{ borderRadius: 24, padding: 18 }}>
+        <div className="flex items-start gap-3 mb-3.5">
+          <span
+            className="w-10 h-10 rounded-[14px] grid place-items-center shrink-0"
+            style={{ background: 'linear-gradient(135deg, var(--accent-2), var(--accent))', color: '#fff', boxShadow: '0 8px 18px color-mix(in srgb, var(--accent) 32%, transparent)' }}
+          >
+            <Lock size={18} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[1.08rem] font-extrabold leading-tight">Har level me kya allowed hai</h2>
+            <p className="tiny mt-0.5">Taaki chunne se pehle pata ho</p>
+          </div>
+        </div>
+
+        <div className="grid gap-3">
+          <div className="gf-note flex items-start gap-2.5">
+            <span className="w-2.5 h-2.5 rounded-full shrink-0 mt-1.5" style={{ background: '#22c55e', boxShadow: '0 0 8px rgba(34,197,94,0.6)' }} />
+            <p className="text-[0.84rem] font-semibold leading-relaxed">{RELATIONSHIP_ALLOWED_COPY}</p>
+          </div>
+          <div className="gf-note flex items-start gap-2.5">
+            <span className="w-2.5 h-2.5 rounded-full shrink-0 mt-1.5" style={{ background: '#f472b6', boxShadow: '0 0 8px rgba(244,114,182,0.6)' }} />
+            <p className="text-[0.84rem] font-semibold leading-relaxed">{RELATIONSHIP_MINOR_POLICY_COPY}</p>
+          </div>
+        </div>
+      </div>
+
+      <Section title="Experiments" hint="Optional developer switches">
+        {!unlocked && !showExperiments ? (
+          <button type="button" className="btn btn-block" onClick={() => setShowExperiments(true)}>
+            <KeyRound size={16} /> Experimental zone kholo (passcode)
+          </button>
+        ) : !unlocked ? (
+          <div className="card text-center py-6">
+            <div className="w-14 h-14 rounded-2xl grid place-items-center mx-auto" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+              <Lock size={24} />
+            </div>
+            <h3 className="h2 mt-3">Sirf janne walon ke liye</h3>
+            <div className="max-w-[260px] mx-auto mt-4">
+              <input
+                className="input text-center font-mono"
+                type="password"
+                value={pass}
+                onChange={(e) => { setPass(e.target.value); setError(''); }}
+                onKeyDown={(e) => { if (e.key === 'Enter') tryUnlock(); }}
+                placeholder="Passcode"
+                autoComplete="off"
+                aria-label="Secret passcode"
+              />
+              {error && <p className="tiny danger mt-2">{error}</p>}
+              <button type="button" className="btn btn-primary btn-block mt-3" onClick={tryUnlock}>
+                <Unlock size={17} /> Unlock karo
+              </button>
+              <p className="tiny mt-2.5">Hint: app ka naam lowercase me.</p>
             </div>
           </div>
-
-          <Section title="Experiments">
+        ) : (
+          <>
+            <div className="gf-note mb-3 flex items-center gap-2">
+              <Unlock size={14} className="accent" />
+              <span className="tiny font-semibold">Experimental zone unlocked</span>
+            </div>
             <div className="list">
               {SECRET_FLAGS.map((f) => (
                 <ToggleRow
@@ -715,15 +827,55 @@ export function SecretPage() {
                 />
               ))}
             </div>
-          </Section>
+            <div className="flex gap-2 mt-4">
+              <button type="button" className="btn flex-1" onClick={() => dispatch({ type: 'LOCK_SECRET' })}>
+                <Lock size={16} /> Phir se lock karo
+              </button>
+            </div>
+          </>
+        )}
+      </Section>
 
-          <div className="flex gap-2 mt-5">
-            <button type="button" className="btn flex-1" onClick={() => dispatch({ type: 'LOCK_SECRET' })}>
-              <Lock size={16} /> Phir se lock karo
-            </button>
+      <Sheet
+        open={confirmStep > 0}
+        onClose={() => setConfirmStep(0)}
+        title={confirmStep === 1 ? 'Intense (18+) — Confirmation 1/2' : 'Final Confirmation 2/2'}
+      >
+        {confirmStep === 1 ? (
+          <div className="grid gap-3">
+            <p className="sub leading-relaxed">
+              Intense (18+) mode sirf adults ke liye hai. Pornographic bhasha, private parts ke naam ya step-by-step explicit content phir bhi strictly blocked rahega.
+            </p>
+            <label className="flex items-start gap-2.5 cursor-pointer py-2 px-3 rounded-2xl" style={{ background: 'var(--surface-2)' }}>
+              <input
+                type="checkbox"
+                checked={ageChecked}
+                onChange={(e) => setAgeChecked(e.target.checked)}
+                className="mt-1"
+              />
+              <span className="text-[0.88rem] font-semibold">Meri umar 18 saal ya usse zyada hai aur main safety rules maanta/maanti hoon.</span>
+            </label>
+            <div className="flex gap-2">
+              <button type="button" className="btn flex-1" onClick={() => setConfirmStep(0)}>Cancel</button>
+              <button type="button" className="btn btn-primary flex-1" disabled={!ageChecked} onClick={confirmIntense}>
+                Aage badho (1/2)
+              </button>
+            </div>
           </div>
-        </>
-      )}
+        ) : (
+          <div className="grid gap-3">
+            <p className="sub leading-relaxed">
+              Confirm karo: Intense (18+) agli baar Vani start hone pe lagu hoga. Kisi minor ya child ke zikr par Vani turant Friendly mode par lock ho jayegi.
+            </p>
+            <div className="flex gap-2">
+              <button type="button" className="btn flex-1" onClick={() => setConfirmStep(0)}>Cancel</button>
+              <button type="button" className="btn btn-primary flex-1" onClick={confirmIntense}>
+                Intense (18+) chalu karo
+              </button>
+            </div>
+          </div>
+        )}
+      </Sheet>
     </SettingsPageShell>
   );
 }

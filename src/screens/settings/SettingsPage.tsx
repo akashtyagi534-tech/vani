@@ -12,6 +12,7 @@ import { GenericSettingsPage } from './GenericPage';
 import { MitLicencesPage } from './MitLicences';
 import { AppLockPage } from './AppLockPage';
 import { StudyModePage } from './StudyModePage';
+import { AdvancedHubPage, BehaviourPage, OptionalIntegrationsPage } from './MayaParityPages';
 
 const CUSTOM: Record<string, () => React.ReactNode> = {
   personal: PersonalPage,
@@ -30,6 +31,9 @@ const CUSTOM: Record<string, () => React.ReactNode> = {
   rag: RagKnowledgePage,
   macros: AutomationMacrosPage,
   appearance: AppearancePage,
+  advanced: AdvancedHubPage,
+  optional: OptionalIntegrationsPage,
+  behaviour: BehaviourPage,
   permissions: PermissionsPage,
   'decision-log': DecisionLogPage,
   connectors: ConnectorsPage,

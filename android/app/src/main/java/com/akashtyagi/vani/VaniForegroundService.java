@@ -111,8 +111,15 @@ public class VaniForegroundService extends Service {
 
     private Notification buildNotification() {
         Intent open = new Intent(this, MainActivity.class);
+        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent openPi = PendingIntent.getActivity(
             this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        Intent resume = new Intent(this, MainActivity.class);
+        resume.setAction("com.akashtyagi.vani.action.OPEN_VOICE");
+        resume.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent resumePi = PendingIntent.getActivity(
+            this, 2, resume, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
         Intent stop = new Intent(this, VaniForegroundService.class);
         stop.setAction(ACTION_STOP);
@@ -121,11 +128,12 @@ public class VaniForegroundService extends Service {
         );
         return new NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Vani voice mode active")
-            .setContentText("Tap to open Vani, or Stop to turn off background mode.")
+            .setContentTitle("Vani")
+            .setContentText("Background me ready hai — 'Chalu karo' tap karo ya 'Hey Vani' bolo.")
             .setOngoing(true)
             .setContentIntent(openPi)
-            .addAction(0, "Stop", stopPi)
+            .addAction(0, "Chalu karo", resumePi)
+            .addAction(0, "Band karo", stopPi)
             .build();
     }
 }

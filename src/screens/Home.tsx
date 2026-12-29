@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bot, Brain, Check, Crown, Home, KeyRound, Maximize2, Mic, Minimize2, MoreHorizontal,
-  PictureInPicture2, Play, Puzzle, Radio, Send, Settings, Sparkles, Square, Trash2, TriangleAlert, Wifi,
+  Bell, BookOpen, Check, CloudSun, GraduationCap, KeyRound, Lock, Menu, Music, Paperclip,
+  PictureInPicture2, Play, Radio, Send, Sparkles, Square, Trash2, TriangleAlert, Zap,
 } from 'lucide-react';
 import { useApp } from '../store/AppStore';
 import { Orb } from '../ui/Orb';
 import { Avatar3D } from '../ui/Avatar3D';
+import { HeaderAvatar } from '../ui/HeaderAvatar';
 import { Waveform } from '../ui/Waveform';
 import { AppDrawer } from '../ui/AppDrawer';
 import { consumePendingMicToggle, emitMicListening } from '../ui/BottomNav';
@@ -20,9 +21,24 @@ import { buildFallbackChain } from '../lib/ai/fallback';
 import { buildSystemPrompt } from '../lib/ai/providers';
 import { missingKeyError, toAiError } from '../lib/ai/errors';
 import { getDeviceBridge, getActiveToolsWithPlugins, nowPromptBlock, runTool, type ToolContext } from '../lib/tools';
+import { fetchWeather } from '../lib/tools/weather';
 import { buildSkillIndexPrompt } from '../lib/skills/engine';
 import { VaniAudioEngine, VaniAutomation, isNativeAndroid } from '../lib/native';
-import { getMayaVoiceById, loadSelectedMayaVoiceId } from '../lib/voice/mayaVoices';
+import {
+  VOICE_NORMAL_PROFILE_KEY,
+  getMayaVoiceById,
+  getVoiceNormalProfile,
+  loadSelectedMayaVoiceId,
+} from '../lib/voice/mayaVoices';
+import {
+  GF_AGE_CONFIRMED_KEY,
+  GF_MODE_ACTIVE_KEY,
+  VOICE_MODE_BLOCKED_REPLY,
+  isMinorSafetyTrigger,
+  isVoiceModeChangeBlocked,
+  relationshipPromptBlock,
+  resolveEffectiveRelationshipMode,
+} from '../lib/relationshipMode';
 import {
   SentenceStreamBuffer,
   enqueueSpeechChunk,
@@ -40,21 +56,10 @@ import {
   type WakeController,
 } from '../lib/voice';
 
-const EXPRESSION_BTNS: { id: MoodId; emoji: string; label: string }[] = [
-  { id: 'happy', emoji: '😊', label: 'Happy' },
-  { id: 'chill', emoji: '🤔', label: 'Thinking' },
-  { id: 'dramatic', emoji: '😲', label: 'Surprised' },
-  { id: 'sulky', emoji: '😢', label: 'Sad' },
-];
-
-const SPECIAL_FEATURES = [
-  'Natural Hindi + English Voice',
-  '3D Animated Avatar',
-  'Smart AI Companion',
-  'Voice & Chat Assistant',
-  'Tools & Plugins',
-  'Emotions & Expressions',
-  'Offline Support',
+const QUICK_PILLS = [
+  { label: 'Gaane', icon: Music, action: 'route:vibes' },
+  { label: 'Padhai', icon: GraduationCap, action: 'route:settings/study' },
+  { label: 'Journal', icon: BookOpen, action: 'route:tools/files' },
 ];
 
 function greeting(hour: number): string {
@@ -73,23 +78,37 @@ export function HomeScreen() {
   const [dancing, setDancing] = useState(false);
   const [draft, setDraft] = useState('');
   const [commandMode, setCommandMode] = useState(false);
-  const [fullScreen, setFullScreen] = useState(false);
-  const [showOrbMode, setShowOrbMode] = useState(false);
+  const [weatherInfo, setWeatherInfo] = useState<{ temp: string; label: string; humidity: string } | null>(null);
+  const [weatherBusy, setWeatherBusy] = useState(false);
   const [nowTick, setNowTick] = useState(() => new Date());
-  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false));
   const liveRetryRef = useRef(0);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowTick(new Date()), 30_000);
-    const onNet = () => setOnline(navigator.onLine !== false);
-    window.addEventListener('online', onNet);
-    window.addEventListener('offline', onNet);
     return () => {
       window.clearInterval(id);
-      window.removeEventListener('online', onNet);
-      window.removeEventListener('offline', onNet);
     };
   }, []);
+
+  const refreshWeather = async () => {
+    if (weatherBusy) return;
+    setWeatherBusy(true);
+    try {
+      const city = typeof values['personal.city'] === 'string' && values['personal.city'].trim()
+        ? values['personal.city'].trim()
+        : 'Delhi';
+      const w = await fetchWeather(city);
+      setWeatherInfo({
+        temp: `${Math.round(w.tempC)}°`,
+        label: w.condition,
+        humidity: w.humidity !== null ? `${Math.round(w.humidity)}%` : '—',
+      });
+    } catch {
+      /* offline or unavailable — keep calm fallback */
+    } finally {
+      setWeatherBusy(false);
+    }
+  };
 
   // Live hands-free Maya-style conversation state
   const liveMode = flags['voice.liveMode'] !== false;
@@ -314,6 +333,24 @@ export function HomeScreen() {
       return;
     }
 
+    if (isVoiceModeChangeBlocked(trimmed)) {
+      const guardId = makeId('guard');
+      setLiveUserText(trimmed);
+      setLiveReplyText(VOICE_MODE_BLOCKED_REPLY);
+      setLiveError(null);
+      if (liveActiveRef.current) awaitingLiveTtsRef.current = true;
+      void enqueueSpeechChunk({
+        sessionId: guardId,
+        text: VOICE_MODE_BLOCKED_REPLY,
+        lang: voiceLang,
+        rate: settings.ttsRate,
+        pitch: settings.pitch,
+        voice: savedVoice || undefined,
+      }).catch(() => { awaitingLiveTtsRef.current = false; });
+      finishSpeechQueue(guardId);
+      return;
+    }
+
     const existingConv = cur.conversations.find((c) => c.id === convId);
     const history = [
       ...(existingConv?.messages ?? [])
@@ -328,11 +365,22 @@ export function HomeScreen() {
 
     const toolsOn = cur.flags['tools.enabled'] !== false;
     const activeTools = toolsOn ? getActiveToolsWithPlugins(cur.agents, cur.installedPlugins) : [];
+    const minorLocked = history.some((t) => isMinorSafetyTrigger(t.text));
+    const gfMode = resolveEffectiveRelationshipMode({
+      active: cur.values[GF_MODE_ACTIVE_KEY],
+      ageConfirmed: Boolean(cur.flags[GF_AGE_CONFIRMED_KEY]),
+      minorLocked,
+    });
+    const normalProfile = getVoiceNormalProfile(cur.values[VOICE_NORMAL_PROFILE_KEY]);
+    const combinedStyleHint = [styleToneHint(cur.values['style.preset']), normalProfile.toneHint]
+      .filter(Boolean)
+      .join(' ');
     const system = buildSystemPrompt({
       userName: cur.settings.userName,
       memories: cur.memories.map((m) => m.text),
       moodHint: getMood(cur.settings.mood).hint,
-      styleHint: styleToneHint(cur.values['style.preset']),
+      styleHint: combinedStyleHint,
+      relationshipHint: relationshipPromptBlock(gfMode, { minorLocked }),
       nowLine: nowPromptBlock(Date.now()),
       toolsEnabled: toolsOn,
       toolHints: activeTools.map((t) => `${t.name}: ${t.description}`),
@@ -775,357 +823,366 @@ export function HomeScreen() {
     setDraft('');
   };
 
-  const clockStr = nowTick.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  const dateStr = nowTick.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+  const dayNum = nowTick.getDate();
+  const daySub = nowTick.toLocaleDateString('en-GB', { weekday: 'short', month: 'short' });
   const isGeminiPinned = settings.provider === 'gemini' && activeModel === PINNED_GEMINI_MODEL;
+  const batterySaverOn = Boolean(flags['battery.lowPowerMode']);
+  const allow3d = !batterySaverOn || flags['battery.keep3d'] !== false;
+  const characterMode = typeof values['appearance.characterMode'] === 'string'
+    ? values['appearance.characterMode']
+    : 'portrait';
+  const showPortrait = characterMode === 'portrait';
+  const show3d = !showPortrait && useAvatar3d && allow3d;
+
+  const statusLine =
+    orbState === 'listening'
+      ? 'Sun rahi hoon…'
+      : orbState === 'thinking'
+        ? 'Soch rahi hoon…'
+        : orbState === 'speaking'
+          ? 'Bol rahi hai…'
+          : orbState === 'error'
+            ? 'Awaaz ya jawab me dikkat aayi'
+            : wakeDot
+              ? wakeLabel
+              : `Ready · ${orbHint}`;
+
+  const runQuickPill = (action: string) => {
+    if (action.startsWith('route:')) {
+      navigate(action.slice(6));
+      return;
+    }
+    if (action.startsWith('chat:')) {
+      pushToChatAndNavigate(action.slice(5));
+    }
+  };
 
   return (
-    <div className="cyber-home">
-      {/* Full-bleed neon companion portrait background */}
-      <div className="cyber-hero-bg" data-state={orbState} aria-hidden="true">
-        {!showOrbMode ? (
-          <img src="./vani-hero.webp" alt="" className={`cyber-hero-img ${dancing ? 'orb-dance' : ''}`} />
-        ) : useAvatar3d ? (
-          <Avatar3D
-            styleId={settings.orbStyle}
-            state={orbState}
-            mood={settings.mood}
-            rms={dictation.listening ? dictation.rms : null}
-            size={280}
-            reduceMotion={settings.reduceMotion}
-          />
-        ) : (
-          <Orb state={orbState} styleId={settings.orbStyle} size={260} />
-        )}
-        <div className="cyber-hero-vignette" />
-      </div>
-
-      {/* Top HUD bar */}
-      <header className="cyber-top">
-        <div className="flex items-center gap-2 min-w-0">
+    <div className="screen screen-with-nav flex flex-col">
+      {/* Top Header — exact Frost neumorphic layout */}
+      <header className="flex items-center justify-between gap-2.5 mb-3">
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
-            className="cyber-logo-badge"
-            onClick={() => setShowOrbMode((v) => !v)}
-            aria-label="Toggle portrait or orb mode"
-            title="Switch Portrait / Orb"
+            className="icon-btn shrink-0"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="Open menu"
           >
-            V
+            <Menu size={19} />
           </button>
           <div className="min-w-0">
-            <div className="font-extrabold text-[1.1rem] tracking-wide leading-none flex items-center gap-1.5">
-              <span>VANI</span>
+            <div className="flex items-center gap-1.5">
+              <h1 className="text-[1.45rem] font-extrabold leading-none" style={{ letterSpacing: '-0.03em' }}>
+                Vani
+              </h1>
               <button
                 type="button"
                 onClick={() => setFlag('voice.liveMode', !liveMode)}
                 className="pill"
                 aria-pressed={liveMode}
                 style={{
-                  height: 18, padding: '0 6px', fontSize: '0.58rem', cursor: 'pointer',
-                  border: '1px solid rgba(56,189,248,0.55)',
-                  background: liveMode ? 'rgba(56,189,248,0.28)' : 'rgba(15,23,42,0.55)',
-                  color: '#e0f2fe',
+                  height: 22,
+                  padding: '0 8px',
+                  fontSize: '0.64rem',
+                  cursor: 'pointer',
+                  background: liveMode ? 'var(--accent-soft)' : 'var(--surface)',
+                  color: liveMode ? 'var(--accent)' : 'var(--muted)',
+                  borderColor: liveMode ? 'var(--accent)' : 'var(--border)',
                 }}
               >
-                <Radio size={9} /> {liveMode ? 'Live' : '1-Turn'}
+                <Radio size={10} /> {liveMode ? 'Live' : '1-Turn'}
               </button>
             </div>
-            <div className="text-[0.66rem] leading-tight" style={{ color: '#bae6fd' }}>
-              Your AI Companion
-            </div>
-            <div className="text-[0.6rem] italic opacity-85">Always with you…</div>
+            <button
+              type="button"
+              className="tiny flex items-center gap-1 mt-0.5 truncate"
+              style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}
+              aria-label={settings.wakeEnabled ? 'Wake word band karo' : 'Wake word on karo'}
+              aria-pressed={settings.wakeEnabled}
+              onClick={() => setSetting('wakeEnabled', !settings.wakeEnabled)}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${wakeDot ? 'pulse' : ''}`}
+                style={{ background: wakeDot ? '#22c55e' : 'var(--muted)' }}
+              />
+              <span className="truncate">{wakeLabel}</span>
+            </button>
           </div>
         </div>
 
-        <div className="flex flex-col items-end gap-1 shrink-0">
-          <div className="cyber-status-pill cyber-glass">
-            <span
-              className="w-2 h-2 rounded-full"
-              style={{ background: online ? '#22c55e' : '#f59e0b', boxShadow: online ? '0 0 8px #22c55e' : 'none' }}
-            />
-            <span>{online ? 'Online' : 'Offline'}</span>
-            <Wifi size={12} style={{ color: online ? '#4ade80' : '#fbbf24' }} />
-          </div>
-          <div className="text-right leading-tight">
-            <div className="font-bold text-[0.76rem] tabular-nums">{clockStr}</div>
-            <div className="text-[0.58rem]" style={{ color: '#cbd5e1' }}>{dateStr}</div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            className="icon-btn icon-btn-sm"
+            onClick={() => void toggleBackgroundService()}
+            aria-label="Toggle background voice mode"
+            aria-pressed={bgRunning}
+            title={bgRunning ? 'Background ON' : 'Start background mode'}
+            style={{
+              width: 34,
+              height: 34,
+              color: bgRunning ? '#16a34a' : undefined,
+              borderColor: bgRunning ? '#86efac' : undefined,
+            }}
+          >
+            <PictureInPicture2 size={15} />
+          </button>
+          <div className="flex items-center relative">
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => navigate('notifications')}
+              aria-label="Notifications"
+              style={{ width: 38, height: 38, marginRight: -10, zIndex: 1 }}
+            >
+              <Bell size={16} />
+            </button>
+            <HeaderAvatar size={48} />
           </div>
         </div>
       </header>
 
-      {/* Main Stage: Left Rail + Right Overlay Glass Panels */}
-      {!fullScreen ? (
-        <div className="cyber-stage">
-          <nav className="cyber-rail" aria-label="Quick module rail">
-            <button type="button" className="cyber-rail-btn cyber-glass" data-active="true" onClick={() => navigate('home')}>
-              <Home size={16} />
-              <span>Home</span>
-            </button>
-            <button type="button" className="cyber-rail-btn cyber-glass" onClick={() => navigate('settings/skills')}>
-              <Bot size={16} />
-              <span>Skills</span>
-            </button>
-            <button type="button" className="cyber-rail-btn cyber-glass" onClick={() => navigate('settings/plugins')}>
-              <Puzzle size={16} />
-              <span>Plugins</span>
-            </button>
-            <button type="button" className="cyber-rail-btn cyber-glass" onClick={() => navigate('tools/rag')}>
-              <Brain size={16} />
-              <span>Memory</span>
-            </button>
-            <button type="button" className="cyber-rail-btn cyber-glass" onClick={() => navigate('settings')}>
-              <Settings size={16} />
-              <span>Settings</span>
-            </button>
-            <button type="button" className="cyber-rail-btn cyber-glass" onClick={() => navigate('voice-studio')}>
-              <Crown size={16} style={{ color: '#fbbf24' }} />
-              <span>Voices</span>
-            </button>
-          </nav>
-
-          <div className="cyber-overlay-col">
-            {/* Greeting + Live Status / Model Lock */}
-            <div className="flex flex-col items-end gap-1.5 w-full">
-              <div className="flex items-start gap-1.5 justify-end w-full">
-                <img src="./vani-avatar.webp" alt="Vani" className="cyber-mini-avatar" />
-                <div className="cyber-bubble cyber-glass">
-                  <div className="font-bold">Hello {displayName}! ♥</div>
-                  <div style={{ color: '#dbeafe' }}>I am VANI. How can I help you today?</div>
-                </div>
-              </div>
-
-              {/* Compact Gemini 2.5 Flash Pin + Wake toggle */}
-              <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                <button
-                  type="button"
-                  className="cyber-glass px-2 py-0.5 rounded-full text-[0.58rem] font-bold flex items-center gap-1"
-                  style={{ color: isGeminiPinned ? '#7dd3fc' : '#fde68a', cursor: 'pointer' }}
-                  onClick={() => {
-                    if (isGeminiPinned) navigate('settings/brain');
-                    else {
-                      setSetting('provider', 'gemini');
-                      setSetting('models', { ...settings.models, gemini: PINNED_GEMINI_MODEL });
-                    }
-                  }}
-                >
-                  <Sparkles size={9} />
-                  {isGeminiPinned ? 'Gemini 2.5 Flash ✓' : `Pin ${PINNED_GEMINI_MODEL}`}
-                </button>
-                <button
-                  type="button"
-                  className="cyber-glass px-2 py-0.5 rounded-full text-[0.58rem] font-bold flex items-center gap-1"
-                  aria-label={settings.wakeEnabled ? 'Wake word band karo' : 'Wake word on karo'}
-                  aria-pressed={settings.wakeEnabled}
-                  style={{ color: wakeDot ? '#4ade80' : '#cbd5e1', cursor: 'pointer' }}
-                  onClick={() => setSetting('wakeEnabled', !settings.wakeEnabled)}
-                >
-                  <span className={`w-1.5 h-1.5 rounded-full ${wakeDot ? 'pulse' : ''}`} style={{ background: wakeDot ? '#4ade80' : '#64748b' }} />
-                  {wakeLabel}
-                </button>
-              </div>
-
-              {/* Live Voice / Transcript / Reply Bubbles */}
-              {dictation.listening && showTranscript && dictation.partial && (
-                <div className="cyber-bubble cyber-bubble-user" aria-live="polite" data-testid="home-partial">
-                  “{dictation.partial}”
-                </div>
-              )}
-
-              {(liveUserText || liveReplyText || liveError) && (
-                <div className="w-full flex flex-col items-end gap-1.5" data-testid="home-live-card" style={{ maxHeight: 195, overflowY: 'auto' }}>
-                  {liveUserText && (
-                    <div className="cyber-bubble cyber-bubble-user">{liveUserText}</div>
-                  )}
-                  {liveReplyText && (
-                    <div className="flex items-start gap-1.5 justify-end w-full">
-                      <img src="./vani-avatar.webp" alt="Vani" className="cyber-mini-avatar" />
-                      <div className="cyber-bubble cyber-glass" style={{ whiteSpace: 'pre-wrap' }}>
-                        {liveReplyText}
-                      </div>
-                    </div>
-                  )}
-                  {liveChips.length > 0 && (
-                    <div className="flex gap-1 flex-wrap justify-end">
-                      {liveChips.map((c, i) => (
-                        <span key={`${c.name}-${i}`} className="cyber-glass px-2 py-0.5 rounded-full text-[0.58rem]">
-                          {c.label}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {liveError && !liveReplyText.includes(liveError.message) && (
-                    <div className="cyber-bubble cyber-glass flex items-center gap-2" role="alert" style={{ borderColor: '#f43f5e', color: '#fecdd3' }}>
-                      <span>{liveError.message}</span>
-                      {liveError.code === 'no_key' && (
-                        <button type="button" className="btn btn-sm btn-primary shrink-0" onClick={() => navigate('settings/brain')}>
-                          <KeyRound size={11} /> Key
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {settings.wakeEnabled && wake.error && (
-                <div className="cyber-bubble cyber-glass flex items-start gap-1.5" role="alert" style={{ borderColor: '#f43f5e' }}>
-                  <TriangleAlert size={12} className="shrink-0 mt-0.5" style={{ color: '#fb7185' }} />
-                  <span>{wake.error}</span>
-                </div>
-              )}
-
-              {speakNotice && !dictation.listening && !liveError && (
-                <div className="cyber-bubble cyber-glass" role="alert" style={{ color: '#fde68a' }}>
-                  {commandMode ? 'Wake word ke baad kuch sunai nahi diya — dobara bolo.' : speakNotice}
-                </div>
-              )}
-            </div>
-
-            {/* Bottom-right: Special Features (when idle) + Waveform + 4 Expression Mood Buttons */}
-            <div className="flex flex-col items-end gap-1.5 w-full">
-              {!liveReplyText && !liveUserText && !dictation.listening && (
-                <div className="cyber-glass rounded-2xl px-2.5 py-2 text-[0.62rem] max-w-[205px] w-full">
-                  <div className="font-bold text-[0.68rem] mb-1 flex items-center gap-1" style={{ color: '#fde047' }}>
-                    ★ My Special Features:
-                  </div>
-                  <div className="grid gap-0.5">
-                    {SPECIAL_FEATURES.map((feat) => (
-                      <div key={feat} className="flex items-center gap-1.5 leading-tight" style={{ color: '#e2e8f0' }}>
-                        <span className="text-[0.62rem]" style={{ color: '#4ade80' }}>✔</span>
-                        <span className="truncate">{feat}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-2 w-full">
-                <span className="cyber-script-accent text-[0.72rem]">Always with you… ♥</span>
-              </div>
-
-              <div className="w-[155px] h-5">
-                <Waveform active={dictation.listening || tts.speaking} level={dictation.listening ? dictation.rms : null} height={20} />
-              </div>
-
-              <div className="text-[0.65rem] font-bold" style={{ color: orbState === 'error' ? '#fb7185' : '#bae6fd' }}>
-                {orbState === 'idle' ? `Ready, ${displayName}` : ORB_STATE_LABEL[orbState]} · {orbHint}
-              </div>
-
-              <div className="cyber-mood-row" role="group" aria-label="Vani mood expressions">
-                {EXPRESSION_BTNS.map((ex) => (
-                  <button
-                    key={ex.id}
-                    type="button"
-                    className="cyber-mood-btn cyber-glass"
-                    data-active={settings.mood === ex.id}
-                    onClick={() => setSetting('mood', ex.id)}
-                  >
-                    <span className="text-[1rem] leading-none">{ex.emoji}</span>
-                    <span>{ex.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+      {/* Tinted BYOK / Model Status Banner (zero fake paywall) */}
+      <div className="home-banner-pill mb-3">
+        <Lock size={15} className="accent shrink-0" />
+        <div className="flex-1 min-w-0">
+          <div className="text-[0.76rem] font-extrabold leading-tight truncate">
+            {hasKey ? `BYOK active · ${providerLabel}` : `Free mode · ${providerLabel} key add karo`}
+          </div>
+          <div className="tiny truncate">
+            {isGeminiPinned ? 'Gemini 2.5 Flash ✓ · Offline tools ready' : `${activeModel} · Offline tools ready`}
           </div>
         </div>
-      ) : (
-        <div className="flex-1" />
-      )}
-
-      {/* Compact glass message bar */}
-      {!fullScreen && (
-        <form
-          className="cyber-input-bar cyber-glass"
-          onSubmit={(e) => { e.preventDefault(); pushToChatAndNavigate(draft); }}
+        <button
+          type="button"
+          className="chip shrink-0"
+          data-active="true"
+          style={{ padding: '6px 11px', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+          onClick={() => {
+            if (hasKey && !isGeminiPinned && settings.provider === 'gemini') {
+              setSetting('models', { ...settings.models, gemini: PINNED_GEMINI_MODEL });
+            } else {
+              navigate('settings/brain');
+            }
+          }}
         >
-          <input
-            placeholder={dictation.listening ? 'Sun rahi hoon… bol do' : `${providerLabel} (${activeModel}) se kuch bhi poochho…`}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            aria-label="Message Vani"
-            enterKeyHint="send"
-          />
-          <button
-            type="button"
-            className="text-[0.62rem] font-bold px-2 py-1 rounded-full"
-            style={{ background: 'rgba(56,189,248,0.18)', color: '#bae6fd', border: 0, cursor: 'pointer' }}
-            onClick={() => navigate('chat')}
-          >
-            Chat
-          </button>
-          <button
-            type="submit"
-            className="grid place-items-center rounded-full"
-            style={{
-              width: 30, height: 30, border: 0, cursor: 'pointer',
-              background: draft.trim() ? 'linear-gradient(135deg, #38bdf8, #a855f7)' : 'rgba(255,255,255,0.12)',
-              color: '#fff',
-            }}
-            aria-label="Send"
-            disabled={!draft.trim()}
-          >
-            <Send size={13} />
-          </button>
-        </form>
-      )}
+          {hasKey ? 'Brain' : 'Key daalo'}
+        </button>
+      </div>
 
-      {/* Bottom Neon Glass Control Dock */}
-      <footer className="cyber-dock cyber-glass" aria-label="Main voice dock">
-        <button type="button" className="cyber-dock-btn" onClick={replayLastReply} aria-label="Play last reply">
-          <span className="cyber-dock-icon"><Play size={15} /></span>
-          <span>Play</span>
-        </button>
-        <button type="button" className="cyber-dock-btn" onClick={stopLiveSession} aria-label="Stop speaking or listening">
-          <span className="cyber-dock-icon"><Square size={14} fill="currentColor" /></span>
-          <span>Stop</span>
-        </button>
-        <button type="button" className="cyber-dock-btn" onClick={clearLiveOverlay} aria-label="Clear reply">
-          <span className="cyber-dock-icon"><Trash2 size={15} /></span>
-          <span>Clear</span>
-        </button>
-
-        <div className="cyber-mic-wrap">
-          <button
-            type="button"
-            className="cyber-mic-fab nav-mic-fab"
-            data-live={dictation.listening || liveActive}
-            aria-label={dictation.listening || liveActive ? 'Stop listening' : 'Speak to Vani'}
-            onClick={toggleVoice}
-          >
-            {dictation.listening || liveActive ? <Square size={22} fill="currentColor" /> : <Mic size={26} strokeWidth={2.2} />}
-          </button>
-          <span className="text-[0.6rem] font-bold mt-1" style={{ color: '#e0f2fe' }}>
-            {dictation.listening ? 'Listening…' : liveActive ? 'Live ON' : 'Tap to Speak'}
-          </span>
+      {/* Greeting + Mood/Energy Pill */}
+      <div className="flex items-start justify-between gap-2 px-0.5">
+        <div className="min-w-0">
+          <div className="text-[1.1rem] font-semibold muted leading-tight">{greeting(hour)},</div>
+          <div className="text-[1.68rem] font-extrabold leading-tight truncate" style={{ letterSpacing: '-0.03em' }}>
+            {displayName}
+          </div>
+          <div className="tiny mt-0.5 flex items-center gap-1.5" style={{ color: orbState === 'error' ? 'var(--danger)' : 'var(--accent)' }}>
+            <span className="font-semibold">{statusLine}</span>
+            {batterySaverOn && <span className="pill" style={{ padding: '1px 6px', fontSize: '0.6rem' }}>Saver</span>}
+          </div>
         </div>
 
         <button
           type="button"
-          className="cyber-dock-btn"
-          onClick={() => void toggleBackgroundService()}
-          aria-label="Toggle background voice mode"
-          aria-pressed={bgRunning}
+          className="chip shrink-0 flex items-center gap-1.5"
+          style={{ padding: '7px 12px', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}
+          onClick={() => setMoodSheet(true)}
+          aria-label="Mood aur energy badlo"
         >
-          <span
-            className="cyber-dock-icon"
-            style={{ borderColor: bgRunning ? '#4ade80' : undefined, color: bgRunning ? '#4ade80' : undefined }}
-          >
-            <PictureInPicture2 size={15} />
-          </span>
-          <span>{bgRunning ? 'BG ON' : 'Float'}</span>
+          <Zap size={13} className="accent" />
+          <span>{mood.name}</span>
         </button>
-        <button type="button" className="cyber-dock-btn" onClick={() => setFullScreen((v) => !v)} aria-label="Toggle full screen">
-          <span className="cyber-dock-icon">{fullScreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</span>
-          <span>{fullScreen ? 'Exit' : 'Full'}</span>
-        </button>
-        <button type="button" className="cyber-dock-btn" onClick={() => setDrawerOpen(true)} aria-label="More modules">
-          <span className="cyber-dock-icon"><MoreHorizontal size={16} /></span>
-          <span>More</span>
-        </button>
-      </footer>
+      </div>
 
-      {!hasKey && !fullScreen && (
-        <div className="sr-only">{providerLabel} key not set</div>
-      )}
+      {/* Live Speech / Reply Overlay Card when active */}
+      {(dictation.listening && showTranscript && dictation.partial) || liveUserText || liveReplyText || liveError || (settings.wakeEnabled && wake.error) || (speakNotice && !dictation.listening && !liveError) ? (
+        <div className="card card-tight mt-2.5 grid gap-1.5" data-testid="home-live-card" style={{ borderRadius: 18 }}>
+          {dictation.listening && showTranscript && dictation.partial && (
+            <div className="text-[0.84rem] font-semibold accent" aria-live="polite" data-testid="home-partial">
+              “{dictation.partial}”
+            </div>
+          )}
+          {liveUserText && <div className="tiny font-semibold">Tum: {liveUserText}</div>}
+          {liveReplyText && (
+            <div className="text-[0.86rem] leading-snug" style={{ whiteSpace: 'pre-wrap' }}>
+              {liveReplyText}
+            </div>
+          )}
+          {liveChips.length > 0 && (
+            <div className="flex gap-1 flex-wrap">
+              {liveChips.map((c, i) => (
+                <span key={`${c.name}-${i}`} className="pill" style={{ padding: '2px 7px', fontSize: '0.62rem' }}>
+                  {c.label}
+                </span>
+              ))}
+            </div>
+          )}
+          {liveError && !liveReplyText.includes(liveError.message) && (
+            <div className="flex items-center gap-2 text-[0.78rem]" role="alert" style={{ color: 'var(--danger)' }}>
+              <span className="flex-1">{liveError.message}</span>
+              {liveError.code === 'no_key' && (
+                <button type="button" className="btn btn-sm btn-primary shrink-0" onClick={() => navigate('settings/brain')}>
+                  <KeyRound size={11} /> Key
+                </button>
+              )}
+            </div>
+          )}
+          {settings.wakeEnabled && wake.error && (
+            <div className="flex items-start gap-1.5 text-[0.76rem]" role="alert" style={{ color: 'var(--danger)' }}>
+              <TriangleAlert size={13} className="shrink-0 mt-0.5" />
+              <span>{wake.error}</span>
+            </div>
+          )}
+          {speakNotice && !dictation.listening && !liveError && (
+            <div className="tiny" role="alert" style={{ color: 'var(--warn)' }}>
+              {commandMode ? 'Wake word ke baad kuch sunai nahi diya — dobara bolo.' : speakNotice}
+            </div>
+          )}
+          <div className="flex items-center justify-end gap-1.5 pt-0.5">
+            <button type="button" className="chip" style={{ padding: '4px 9px', fontSize: '0.68rem' }} onClick={replayLastReply} aria-label="Play last reply">
+              <Play size={11} /> Play
+            </button>
+            <button type="button" className="chip" style={{ padding: '4px 9px', fontSize: '0.68rem' }} onClick={stopLiveSession} aria-label="Stop speaking or listening">
+              <Square size={10} fill="currentColor" /> Stop
+            </button>
+            <button type="button" className="chip" style={{ padding: '4px 9px', fontSize: '0.68rem' }} onClick={clearLiveOverlay} aria-label="Clear reply">
+              <Trash2 size={11} /> Clear
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Center Avatar Stage — Vani portrait / Orb / 3D */}
+      <div className="home-frost-stage flex-1">
+        <div className="home-frost-glow" aria-hidden="true" />
+        <button
+          type="button"
+          onClick={toggleVoice}
+          aria-label={dictation.listening || liveActive ? 'Stop listening' : 'Speak to Vani'}
+          style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', position: 'relative' }}
+        >
+          {showPortrait ? (
+            <img
+              src="./vani-hero.webp"
+              alt="Vani companion"
+              className={`home-frost-portrait ${dancing ? 'orb-dance' : ''}`}
+            />
+          ) : show3d ? (
+            <Avatar3D
+              styleId={settings.orbStyle}
+              state={orbState}
+              mood={settings.mood}
+              rms={dictation.listening ? dictation.rms : null}
+              size={224}
+              reduceMotion={settings.reduceMotion}
+            />
+          ) : (
+            <Orb styleId={settings.orbStyle} state={orbState} size={212} intensity={1.08} />
+          )}
+        </button>
+
+        {(dictation.listening || tts.speaking) && (
+          <div className="w-[150px] h-5 mt-2">
+            <Waveform active={dictation.listening || tts.speaking} level={dictation.listening ? dictation.rms : null} height={20} />
+          </div>
+        )}
+      </div>
+
+      {/* 3 Quick Pills: Gaane · Padhai · Journal */}
+      <div className="flex justify-center gap-2 mb-1">
+        {QUICK_PILLS.map((pill) => {
+          const Icon = pill.icon;
+          return (
+            <button
+              key={pill.label}
+              type="button"
+              className="chip"
+              style={{ padding: '7px 14px', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer' }}
+              onClick={() => runQuickPill(pill.action)}
+            >
+              <Icon size={14} className="accent" />
+              <span>{pill.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 3 Mini Info Cards: Mausam · Aaj · Mood */}
+      <div className="home-mini-grid">
+        <button type="button" className="home-mini-card" onClick={() => void refreshWeather()}>
+          <div className="tiny flex items-center gap-1 font-semibold">
+            <CloudSun size={12} className="accent" /> Mausam
+          </div>
+          <div className="text-[1.18rem] font-extrabold leading-tight mt-1">
+            {weatherInfo ? weatherInfo.temp : weatherBusy ? '…' : 'Tap'}
+          </div>
+          <div className="tiny truncate">
+            {weatherInfo ? `${weatherInfo.label} · ${weatherInfo.humidity}` : 'Weather load karo'}
+          </div>
+        </button>
+
+        <button type="button" className="home-mini-card" onClick={() => navigate('tools/reminders')}>
+          <div className="tiny flex items-center gap-1 font-semibold">
+            <Sparkles size={12} className="accent" /> Aaj
+          </div>
+          <div className="text-[1.18rem] font-extrabold leading-tight mt-1">{dayNum}</div>
+          <div className="tiny truncate">{daySub}</div>
+        </button>
+
+        <button type="button" className="home-mini-card" onClick={() => setMoodSheet(true)}>
+          <div className="tiny flex items-center gap-1 font-semibold">
+            <Zap size={12} className="accent" /> Mood
+          </div>
+          <div className="text-[0.98rem] font-extrabold leading-tight mt-1 truncate">{mood.name}</div>
+          <div className="tiny truncate">{mood.hint}</div>
+        </button>
+      </div>
+
+      {/* Capsule Composer */}
+      <form
+        className="card card-tight flex items-center gap-2 mb-1"
+        style={{ borderRadius: 999, padding: '6px 8px 6px 12px' }}
+        onSubmit={(e) => { e.preventDefault(); pushToChatAndNavigate(draft); }}
+      >
+        <button
+          type="button"
+          className="icon-btn icon-btn-sm shrink-0"
+          style={{ width: 32, height: 32 }}
+          aria-label="Scan or attach file"
+          onClick={() => navigate('scan')}
+        >
+          <Paperclip size={15} />
+        </button>
+        <input
+          className="flex-1 min-w-0"
+          style={{ border: 0, background: 'transparent', outline: 'none', color: 'var(--text)', font: 'inherit', fontSize: '0.88rem' }}
+          placeholder={dictation.listening ? 'Sun rahi hoon… bol do' : 'Vani se kuch bhi poochho…'}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          aria-label="Message Vani"
+          enterKeyHint="send"
+        />
+        <button
+          type="submit"
+          className="grid place-items-center rounded-full shrink-0"
+          style={{
+            width: 34,
+            height: 34,
+            border: 0,
+            cursor: 'pointer',
+            background: draft.trim() ? 'linear-gradient(135deg, var(--accent-2), var(--accent))' : 'var(--surface-2)',
+            color: draft.trim() ? '#fff' : 'var(--muted)',
+          }}
+          aria-label="Send"
+          disabled={!draft.trim()}
+        >
+          <Send size={15} />
+        </button>
+      </form>
+
+      {/* Keep reference unused lint clean */}
+      <span className="sr-only">{ORB_STATE_LABEL[orbState]} · {mayaVoice.voiceName}</span>
 
       <AppDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} />
       <Sheet open={moodSheet} onClose={() => setMoodSheet(false)} title="Aaj ka mood">

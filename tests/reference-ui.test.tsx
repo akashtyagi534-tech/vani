@@ -114,17 +114,17 @@ afterEach(async () => {
 });
 
 describe('v0.9.0 Reference UI & Flows', () => {
-  it('defaults to cyber neon companion theme and falls back to cyber on unknown theme ids', async () => {
-    expect(DEFAULT_THEME).toBe('cyber');
-    expect(getTheme('unknown-id').id).toBe('cyber');
+  it('defaults to soft ice-blue frost theme and falls back to frost on unknown theme ids', async () => {
+    expect(DEFAULT_THEME).toBe('frost');
+    expect(getTheme('unknown-id').id).toBe('frost');
     await boot('home');
-    expect(document.documentElement.getAttribute('data-theme')).toBe('cyber');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('frost');
   });
 
   it('opens the slide-out drawer, filters items, and navigates to Persona', async () => {
     const el = await boot('home');
     await act(async () => {
-      el.querySelector<HTMLButtonElement>('button[aria-label="More modules"]')!.click();
+      el.querySelector<HTMLButtonElement>('button[aria-label="Open menu"]')!.click();
     });
     expect(el.querySelector('[role="dialog"][aria-label="Vani menu"]')).not.toBeNull();
     const search = el.querySelector<HTMLInputElement>('input[placeholder="Settings me dhundo"]')!;
@@ -143,7 +143,7 @@ describe('v0.9.0 Reference UI & Flows', () => {
 
   it('shows Notifications announcement and clears it on Sab hatao', async () => {
     const el = await boot('notifications');
-    expect(el.textContent).toContain('Vani Ultra 2.9.0');
+    expect(el.textContent).toContain('Vani Ultra 3.4.0');
     expect(el.textContent).toContain('1 notification');
     await act(async () => { buttonByText(el, /Sab hatao/).click(); });
     expect(el.textContent).toContain('Sab saaf hai');

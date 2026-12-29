@@ -93,41 +93,42 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-describe('v3.3.0 Cyber Companion HUD & unified drawer', () => {
-  it('renders the Cyber Companion Home HUD: VANI branding, online status, left rail, hero, mood buttons and dock', async () => {
+describe('v3.4.0 Frost Companion Home & unified drawer', () => {
+  it('renders the Frost Home: menu, Vani branding, BYOK banner, greeting, quick pills, mini cards and composer', async () => {
     const el = await boot('home');
 
-    expect(el.textContent).toContain('VANI');
-    expect(el.textContent).toContain('Your AI Companion');
-    expect(el.textContent).toContain('My Special Features');
-    expect(el.querySelectorAll('.cyber-rail .cyber-rail-btn').length).toBe(6);
-    expect(el.querySelectorAll('.cyber-mood-row .cyber-mood-btn').length).toBe(4);
-    expect(el.querySelectorAll('.cyber-dock .cyber-dock-btn').length).toBe(6);
-    expect(el.querySelector('button[aria-label="Play last reply"]')).not.toBeNull();
-    expect(el.querySelector('button[aria-label="Stop speaking or listening"]')).not.toBeNull();
-    expect(el.querySelector('button[aria-label="Clear reply"]')).not.toBeNull();
+    expect(el.textContent).toContain('Vani');
+    expect(el.textContent).toContain('Gaane');
+    expect(el.textContent).toContain('Padhai');
+    expect(el.textContent).toContain('Journal');
+    expect(el.textContent).toContain('Mausam');
+    expect(el.textContent).toContain('Aaj');
+    expect(el.textContent).toContain('Mood');
+    expect(el.querySelectorAll('.home-mini-grid .home-mini-card').length).toBe(3);
+    expect(el.querySelector('button[aria-label="Open menu"]')).not.toBeNull();
+    expect(el.querySelector('button[aria-label="Notifications"]')).not.toBeNull();
     expect(el.querySelector('button[aria-label="Toggle background voice mode"]')).not.toBeNull();
-    expect(el.querySelector('button[aria-label="Toggle full screen"]')).not.toBeNull();
-    expect(el.querySelector('button[aria-label="More modules"]')).not.toBeNull();
     expect(el.querySelector('input[aria-label="Message Vani"]')).not.toBeNull();
+    expect(el.querySelector('.bottom-nav')).not.toBeNull();
     expect(el.textContent).toContain('Gemini 2.5 Flash ✓');
   });
 
-  it('keeps live voice / wake controls intact on the Cyber Home HUD', async () => {
+  it('keeps live voice / wake controls intact on Frost Home', async () => {
     const el = await boot('home');
     expect(el.querySelector('button[aria-label="Wake word on karo"]')).not.toBeNull();
     expect(el.textContent).toContain('Wake off');
     expect(el.querySelector('button.nav-mic-fab[aria-label="Speak to Vani"]')).not.toBeNull();
   });
 
-  it('switches into 3D bust Orb mode when logo toggle is tapped', async () => {
+  it('renders 3D bust Avatar3D when appearance.characterMode is 3d', async () => {
     const base = readyData();
-    const el = await boot('home', { ...base, flags: { ...base.flags, 'ui.avatar3d': true } });
-    await act(async () => {
-      el.querySelector<HTMLButtonElement>('button[aria-label="Toggle portrait or orb mode"]')!.click();
+    const el = await boot('home', {
+      ...base,
+      flags: { ...base.flags, 'ui.avatar3d': true },
+      values: { ...base.values, 'appearance.characterMode': '3d' },
     });
-    expect(el.querySelectorAll('.cyber-hero-bg canvas').length).toBeGreaterThanOrEqual(1);
-    expect(el.textContent).toContain('Ready,');
+    expect(el.querySelectorAll('.home-frost-stage canvas').length).toBeGreaterThanOrEqual(1);
+    expect(el.textContent).toContain('Ready');
   });
 
   it('uses the big-title top bar with avatar bubble on custom settings pages', async () => {
@@ -140,7 +141,7 @@ describe('v3.3.0 Cyber Companion HUD & unified drawer', () => {
   it('opens the restyled drawer with logo tile, KAAM-KAAJ / SYSTEM / AUR groups and pill items', async () => {
     const el = await boot('home');
     await act(async () => {
-      el.querySelector<HTMLButtonElement>('button[aria-label="More modules"]')!.click();
+      el.querySelector<HTMLButtonElement>('button[aria-label="Open menu"]')!.click();
     });
     const panel = el.querySelector('.drawer-panel');
     expect(panel).not.toBeNull();
@@ -152,7 +153,7 @@ describe('v3.3.0 Cyber Companion HUD & unified drawer', () => {
     expect(groups).toEqual(['KAAM-KAAJ', 'SYSTEM', 'AUR']);
     expect(panel!.textContent).not.toContain('VANI ULTRA (10 MODULES)');
     expect(panel!.querySelectorAll('.drawer-item').length).toBeGreaterThanOrEqual(20);
-    expect(panel!.querySelector('.drawer-foot')?.textContent).toContain('v3.3.0');
+    expect(panel!.querySelector('.drawer-foot')?.textContent).toContain('v3.4.0');
   });
 
   it('renders Look & Voice Style presets as a horizontal card strip with orb thumbnails and working apply + preview actions', async () => {

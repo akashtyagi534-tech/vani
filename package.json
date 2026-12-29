@@ -1,6 +1,6 @@
 {
   "name": "vani",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "private": true,
   "type": "module",
   "description": "Vani \u2014 voice-first AI assistant for Android (clean-room, BYOK)",

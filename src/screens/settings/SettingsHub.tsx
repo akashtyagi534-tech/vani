@@ -45,7 +45,7 @@ export function SettingsHub() {
           style={{ height: 46, borderRadius: 15 }}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Setting dhoondo… (theme, brain, battery, sos)"
+          placeholder="Settings me dhundo"
           aria-label="Search settings"
           enterKeyHint="search"
         />

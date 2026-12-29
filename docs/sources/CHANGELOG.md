@@ -1,5 +1,12 @@
 # Vani Changelog
 
+## v3.4.0 (2026-12-29) — Frost UI Parity, Girlfriend Mode, Voice Engine Picker & Optional APIs
+- **Soft Ice-Blue Frost Theme Restored as Default:** `DEFAULT_THEME` switched back to `frost` (11 themes total; `cyber` preserved in Appearance).
+- **Home Screen Frost Parity:** Menu button, bold `Vani` + Live pill, background toggle + Bell + overlapping avatar bubble, tinted BYOK/Gemini 2.5 Flash banner (zero fake minute limit), greeting + mood pill, glowing stage (`vani-hero.webp` / `Orb` / `Avatar3D`), 3 quick pills (`Gaane`, `Padhai`, `Journal`), 3 mini cards (`Mausam` live Open-Meteo, `Aaj`, `Mood`), capsule composer, and `BottomNav`.
+- **Secret Settings → Girlfriend Mode:** `Friendly`, `Romantic`, and `Intense (18+)` with explicit 18+ checkbox + 2-step confirmation modal, strict non-explicit safety boundaries, session-level minor-safety auto-lock to `Friendly`, and hard voice-command mutation block (`src/lib/relationshipMode.ts`).
+- **Voice Engine Picker (`Normal` / `Advanced Agentic`):** `Vani Swift`, `Vani Soul` (`Thoda dheema`), `Vani Mind` + `Awaaz` tabs (`Maya` 13, `Friday` 13, `Venom` 17 bundled `.ogg` previews with Hinglish labels & equalizer + `Jarvis`/`Asur`/`Kaal` clean-room TTS presets).
+- **New Settings Pages & Upgrades:** `Advanced` hub, `Optional` (Keystore-backed Google Places, Tavily & Brave Search wired into `webSearch.ts` with Wikipedia/DDG fallback, image-gen provider keys), `Behaviour` (Island/Gol orb overlay style, eye status, edge glow, media mode, boot-on-start, terminal), expanded `Battery saver` & `Event triggers`, and `VaniForegroundService` Hinglish `"Chalu karo"` / `"Band karo"` notification actions.
+
 ## v3.3.0 — 2026-12-29 (UI parity: soft ice-blue neumorphic skin, reference-style Home, avatar bubble header, pill drawer & preset strip)
 
 - **Frost skin (`src/index.css`):** Icier blue `#dbe5f5 → #cfdcf2` backdrop with CSS-only petals/bokeh, round neumorphic icon buttons, pill-style buttons/chips/inputs/cards, 800-weight 20–24 px page titles (`TopBar`), neumorphic bottom nav with a soft-blue active tab and 58 px mic FAB, and a rounded drawer with pill items. All new tokens are scoped to `[data-theme='frost']` overrides so the nine other themes keep their look.

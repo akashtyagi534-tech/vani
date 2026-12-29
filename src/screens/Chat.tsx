@@ -14,6 +14,16 @@ import { buildSystemPrompt } from '../lib/ai/providers';
 import { missingKeyError, toAiError } from '../lib/ai/errors';
 import { getMood } from '../lib/moods';
 import { styleToneHint } from '../lib/stylePresets';
+import {
+  GF_AGE_CONFIRMED_KEY,
+  GF_MODE_ACTIVE_KEY,
+  VOICE_MODE_BLOCKED_REPLY,
+  isMinorSafetyTrigger,
+  isVoiceModeChangeBlocked,
+  relationshipPromptBlock,
+  resolveEffectiveRelationshipMode,
+} from '../lib/relationshipMode';
+import { VOICE_NORMAL_PROFILE_KEY, getVoiceNormalProfile } from '../lib/voice/mayaVoices';
 import { getDeviceBridge, getActiveToolsWithPlugins, nowPromptBlock, runTool, type ToolContext } from '../lib/tools';
 import { buildSkillIndexPrompt } from '../lib/skills/engine';
 import { LoaderCircle } from 'lucide-react';
@@ -227,17 +237,45 @@ export function ChatScreen() {
       return;
     }
 
+    const latestUserText = history[history.length - 1]?.text ?? '';
+    if (isVoiceModeChangeBlocked(latestUserText)) {
+      dispatch({
+        type: 'END_REPLY',
+        conversationId: convId,
+        messageId: assistantId,
+        patch: { pending: false },
+      });
+      dispatch({
+        type: 'APPEND_REPLY',
+        conversationId: convId,
+        messageId: assistantId,
+        delta: VOICE_MODE_BLOCKED_REPLY,
+      });
+      return;
+    }
+
     const controller = new AbortController();
     abortRef.current = controller;
     streamRef.current = { convId, msgId: assistantId };
     setStreamingConvId(convId);
     const toolsOn = data.flags['tools.enabled'] !== false;
     const activeTools = toolsOn ? getActiveToolsWithPlugins(data.agents, data.installedPlugins) : [];
+    const minorLocked = history.some((t) => isMinorSafetyTrigger(t.text));
+    const gfMode = resolveEffectiveRelationshipMode({
+      active: data.values[GF_MODE_ACTIVE_KEY],
+      ageConfirmed: Boolean(data.flags[GF_AGE_CONFIRMED_KEY]),
+      minorLocked,
+    });
+    const normalProfile = getVoiceNormalProfile(data.values[VOICE_NORMAL_PROFILE_KEY]);
+    const combinedStyleHint = [styleToneHint(data.values['style.preset']), normalProfile.toneHint]
+      .filter(Boolean)
+      .join(' ');
     const system = buildSystemPrompt({
       userName: settings.userName,
       memories: data.memories.map((m) => m.text),
       moodHint: getMood(settings.mood).hint,
-      styleHint: styleToneHint(data.values['style.preset']),
+      styleHint: combinedStyleHint,
+      relationshipHint: relationshipPromptBlock(gfMode, { minorLocked }),
       nowLine: nowPromptBlock(Date.now()),
       toolsEnabled: toolsOn,
       toolHints: activeTools.map((t) => `${t.name}: ${t.description}`),

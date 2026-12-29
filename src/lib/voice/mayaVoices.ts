@@ -11,11 +11,94 @@
  */
 
 export type MayaPersonaGroup = 'maya' | 'friday' | 'venom';
+export type VoiceCharacterTab = MayaPersonaGroup | 'jarvis' | 'asur' | 'kaal';
+
+export type VoiceEngineTabId = 'normal' | 'agentic';
+export type VoiceNormalProfileId = 'swift' | 'soul' | 'mind';
+
+export const VOICE_ENGINE_TAB_KEY = 'voice.engineTab';
+export const VOICE_NORMAL_PROFILE_KEY = 'voice.normalProfile';
+
+export type VoiceNormalProfileMeta = {
+  id: VoiceNormalProfileId;
+  title: string;
+  subtitle: string;
+  badge?: string;
+  geminiModel: string;
+  pitchBoost: number;
+  rateScale: number;
+  toneHint: string;
+};
+
+export const VOICE_NORMAL_PROFILES: readonly VoiceNormalProfileMeta[] = [
+  {
+    id: 'swift',
+    title: 'Vani Swift',
+    subtitle: 'Sabse tez',
+    geminiModel: 'gemini-2.5-flash',
+    pitchBoost: 0,
+    rateScale: 1.0,
+    toneHint: 'Crisp, fast, natural spoken replies.',
+  },
+  {
+    id: 'soul',
+    title: 'Vani Soul',
+    subtitle: 'Asli emotions',
+    badge: 'Thoda dheema',
+    geminiModel: 'gemini-2.5-flash',
+    pitchBoost: 0.04,
+    rateScale: 0.94,
+    toneHint: 'Expressive, warm, emotionally present companion tone with gentle natural pauses.',
+  },
+  {
+    id: 'mind',
+    title: 'Vani Mind',
+    subtitle: 'Tez dimaag',
+    geminiModel: 'gemini-2.5-pro',
+    pitchBoost: -0.02,
+    rateScale: 0.98,
+    toneHint: 'Thoughtful, structured, sharp reasoning while staying concise for speech.',
+  },
+] as const;
+
+export function getVoiceNormalProfile(raw: unknown): VoiceNormalProfileMeta {
+  return VOICE_NORMAL_PROFILES.find((p) => p.id === raw) ?? VOICE_NORMAL_PROFILES[0];
+}
+
+export type ExtraVoiceProfile = {
+  id: string;
+  group: 'jarvis' | 'asur' | 'kaal';
+  voiceName: string;
+  styleLabel: string;
+  pitch: number;
+  rate: number;
+};
+
+/** Clean-room TTS prosody presets for non-Maya characters (zero bundled OGG files claimed). */
+export const EXTRA_PERSONA_PROFILES: readonly ExtraVoiceProfile[] = [
+  { id: 'jarvis_classic', group: 'jarvis', voiceName: 'Classic', styleLabel: 'Santulit & Tez', pitch: 0.94, rate: 1.04 },
+  { id: 'jarvis_calm', group: 'jarvis', voiceName: 'Calm', styleLabel: 'Shaant & Saaf', pitch: 0.9, rate: 0.97 },
+  { id: 'asur_deep', group: 'asur', voiceName: 'Deep', styleLabel: 'Gehri & Bhaari', pitch: 0.72, rate: 0.9 },
+  { id: 'asur_fierce', group: 'asur', voiceName: 'Fierce', styleLabel: 'Tez & Damdaar', pitch: 0.78, rate: 1.02 },
+  { id: 'kaal_shadow', group: 'kaal', voiceName: 'Shadow', styleLabel: 'Gambheer', pitch: 0.68, rate: 0.88 },
+  { id: 'kaal_echo', group: 'kaal', voiceName: 'Echo', styleLabel: 'Thahri hui', pitch: 0.74, rate: 0.92 },
+] as const;
+
+export const VOICE_CHARACTER_TABS: readonly { id: VoiceCharacterTab; label: string; hasSamples: boolean }[] = [
+  { id: 'maya', label: 'Maya', hasSamples: true },
+  { id: 'friday', label: 'Friday', hasSamples: true },
+  { id: 'venom', label: 'Venom', hasSamples: true },
+  { id: 'jarvis', label: 'Jarvis', hasSamples: false },
+  { id: 'asur', label: 'Asur', hasSamples: false },
+  { id: 'kaal', label: 'Kaal', hasSamples: false },
+] as const;
 
 export type MayaVoicePreset = {
   id: string;
   group: MayaPersonaGroup;
   voiceName: string;
+  /** Friendly Hinglish display name (matches Voice Engine picker). */
+  styleLabel: string;
   label: string;
   file: string;
   url: string;
@@ -46,9 +129,45 @@ export type VoiceGuideClipId = (typeof VOICE_GUIDE_CLIPS)[number];
 
 export const MAYA_VOICE_STORAGE_KEY = 'vani.voice.mayaPreset.v1';
 
+const MAYA_STYLE_LABELS: Record<string, string> = {
+  Aoede: 'Halki-phulki',
+  Kore: 'Damdaar',
+  Leda: 'Jawaan',
+  Zephyr: 'Chamakdaar',
+  Laomedeia: 'Josheeli',
+  Despina: 'Mulaayam',
+  Erinome: 'Saaf',
+  Callirrhoe: 'Befikar',
+  Autonoe: 'Roshan',
+  Gacrux: 'Mature',
+  Pulcherrima: 'Bebaak',
+  Sulafat: 'Garmjoshi bhari',
+  Vindemiatrix: 'Komal',
+};
+
+const VENOM_STYLE_LABELS: Record<string, string> = {
+  Achernar: 'Saaf & Gehri',
+  Achird: 'Dostana',
+  Algenib: 'Rakhwali',
+  Algieba: 'Bhaari',
+  Alnilam: 'Sakt',
+  Charon: 'Gambheer',
+  Enceladus: 'Saans bhari',
+  Fenrir: 'Jazbaati',
+  Iapetus: 'Saaf',
+  Orus: 'Sthir',
+  Puck: 'Chanchal',
+  Rasalgethi: 'Samajhdar',
+  Sadachbia: 'Chust',
+  Sadaltager: 'Gyani',
+  Schedar: 'Santulit',
+  Umbriel: 'Shaant',
+  Zubenelgenubi: 'Bindaas',
+};
+
 const MAYA_NAMES = [
-  'Aoede', 'Autonoe', 'Callirrhoe', 'Despina', 'Erinome', 'Gacrux', 'Kore',
-  'Laomedeia', 'Leda', 'Pulcherrima', 'Sulafat', 'Vindemiatrix', 'Zephyr',
+  'Aoede', 'Kore', 'Leda', 'Zephyr', 'Laomedeia', 'Despina', 'Erinome',
+  'Callirrhoe', 'Autonoe', 'Gacrux', 'Pulcherrima', 'Sulafat', 'Vindemiatrix',
 ] as const;
 
 const VENOM_NAMES = [
@@ -65,6 +184,7 @@ const GROUP_PROSODY: Record<MayaPersonaGroup, { pitch: number; rate: number }> =
 
 function buildGroup(group: MayaPersonaGroup, names: readonly string[]): MayaVoicePreset[] {
   const base = GROUP_PROSODY[group];
+  const labels = group === 'venom' ? VENOM_STYLE_LABELS : MAYA_STYLE_LABELS;
   return names.map((voiceName, idx) => {
     const file = `${group}_${voiceName}.ogg`;
     const tilt = ((idx % 5) - 2) * 0.025;
@@ -72,6 +192,7 @@ function buildGroup(group: MayaPersonaGroup, names: readonly string[]): MayaVoic
       id: `${group}_${voiceName}`,
       group,
       voiceName,
+      styleLabel: labels[voiceName] ?? voiceName,
       label: `${group[0].toUpperCase()}${group.slice(1)} · ${voiceName}`,
       file,
       url: `./maya-voices/voices/${file}`,

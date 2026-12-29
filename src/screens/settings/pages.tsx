@@ -12,6 +12,7 @@ import { FONTS, THEMES, getTheme, type FontChoice } from '../../lib/themes';
 import { ORB_STYLES, type OrbState, type OrbStyleId } from '../../lib/orbs';
 import { AGENTS, AGENT_GROUPS, MOODS } from '../../lib/moods';
 import { SettingsPageShell } from './Page';
+import { VoiceEnginePicker } from './VoiceEnginePicker';
 import { MODEL_CATALOG, PROVIDER_LABELS, defaultModel, resolveModel } from '../../lib/ai/catalog';
 import { testConnection } from '../../lib/ai/client';
 import { toAiError } from '../../lib/ai/errors';
@@ -588,6 +589,8 @@ export function VoicePage() {
 
   return (
     <SettingsPageShell title="Voice Engine">
+      <VoiceEnginePicker />
+
       <div className="card text-center" style={{ background: 'linear-gradient(160deg, var(--accent-soft), transparent 70%)' }}>
         <div className="eyebrow">Awaaz ka jaadu</div>
         <div className="h-[52px] mt-3">
@@ -1193,9 +1196,40 @@ export function AppearancePage() {
   const states: OrbState[] = ['idle', 'listening', 'thinking', 'speaking'];
 
   const previewLabel = useMemo(() => states.find((s) => s === previewState) ?? 'idle', [previewState]);
+  const characterMode = typeof values['appearance.characterMode'] === 'string' ? values['appearance.characterMode'] : 'portrait';
 
   return (
     <SettingsPageShell title="Appearance">
+      <Section title="Vani kaisi dikhe" hint="Home par Portrait, Orb ya 3D character chuno">
+        <div className="grid gap-2">
+          {([
+            { id: 'portrait', title: 'Portrait (Vani)', sub: 'Vani companion portrait glow stage ke saath' },
+            { id: 'orb', title: 'Orb', sub: 'Chamakta orb, tumhare chune hue style aur colour me' },
+            { id: '3d', title: '3D character', sub: 'Animated 3D-shaded human bust / custom .glb avatar' },
+          ] as const).map((opt) => {
+            const active = characterMode === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                className={active ? 'radio-card-active' : 'radio-card'}
+                onClick={() => {
+                  setValue('appearance.characterMode', opt.id);
+                  setFlag('ui.avatar3d', opt.id === '3d');
+                }}
+                aria-pressed={active}
+              >
+                <div className="min-w-0">
+                  <div className="font-extrabold text-[0.95rem]">{opt.title}</div>
+                  <div className="tiny mt-0.5" style={{ color: active ? 'rgba(255,255,255,0.88)' : undefined }}>{opt.sub}</div>
+                </div>
+                <span className="radio-dot shrink-0">{active && <Check size={13} />}</span>
+              </button>
+            );
+          })}
+        </div>
+      </Section>
+
       {/* live preview */}
       <div className="card text-center overflow-hidden" style={{ background: 'linear-gradient(170deg, var(--accent-soft), transparent 65%)' }}>
         <div className="mx-auto" style={{ width: 196, height: 196 }}>
@@ -1219,7 +1253,7 @@ export function AppearancePage() {
         </div>
       </div>
 
-      <Section title="Theme" hint="10 original looks — tap karke turant try karo">
+      <Section title="Theme" hint="11 original looks — Frost default, Cyber neon bhi available">
         <div className="grid grid-cols-2 gap-2.5">
           {THEMES.map((t) => {
             const active = settings.theme === t.id;

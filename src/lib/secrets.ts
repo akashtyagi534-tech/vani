@@ -153,6 +153,26 @@ export async function clearSecrets(driver: SecretDriver = activeSecretDriver()):
   for (const p of PROVIDER_IDS) await driver.remove(NATIVE_PREFIX + p);
 }
 
+export type OptionalSecretId = 'googlePlaces' | 'tavily' | 'brave' | 'imageOpenai' | 'imageTogether';
+const OPTIONAL_PREFIX = 'optional.';
+
+export async function loadOptionalSecret(
+  id: OptionalSecretId,
+  driver: SecretDriver = activeSecretDriver(),
+): Promise<string> {
+  return (await driver.get(OPTIONAL_PREFIX + id)) ?? '';
+}
+
+export async function saveOptionalSecret(
+  id: OptionalSecretId,
+  value: string,
+  driver: SecretDriver = activeSecretDriver(),
+): Promise<void> {
+  const clean = value.trim();
+  if (clean) await driver.set(OPTIONAL_PREFIX + id, clean);
+  else await driver.remove(OPTIONAL_PREFIX + id);
+}
+
 /**
  * Move Phase 1 keys (which lived in localStorage `vani.app.v1`) into the active secure store.
  * Missing providers are filled individually; keys already present in secure storage win.

@@ -4,6 +4,7 @@
  * Executes real Vani tools (`runTool`) and never fabricates results.
  */
 import { runTool, type ToolContext, type ToolOutcome } from '../tools';
+import { isVoiceModeChangeBlocked, VOICE_MODE_BLOCKED_REPLY } from '../relationshipMode';
 
 export type OfflineIntent = {
   tool: string;
@@ -134,6 +135,13 @@ export async function runOfflineCommand(
   text: string,
   ctx: ToolContext,
 ): Promise<{ handled: boolean; intent?: OfflineIntent; outcome?: ToolOutcome }> {
+  if (isVoiceModeChangeBlocked(text)) {
+    return {
+      handled: true,
+      intent: { tool: 'secret_mode_guard', label: 'secret settings', args: {} },
+      outcome: { ok: false, summary: VOICE_MODE_BLOCKED_REPLY },
+    };
+  }
   const intent = matchOfflineIntent(text);
   if (!intent) return { handled: false };
   const outcome = await runTool(intent.tool, intent.args, ctx);

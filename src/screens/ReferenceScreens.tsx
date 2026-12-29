@@ -30,15 +30,15 @@ import { speakText } from '../lib/voice';
 type LocalNotice = { id: string; title: string; body: string; when: string };
 
 const VANI_ANNOUNCEMENT: LocalNotice = {
-  id: 'vani-v290',
-  title: 'Vani Ultra 2.9.0: Hey Vani Recording Studio, SAF Model/GLB Importers, 402 Hard-Skip & Filament Prep',
+  id: 'vani-v340',
+  title: 'Vani Ultra 3.4.0: Frost UI Parity, Girlfriend Mode, Voice Engine & Optional APIs',
   body: [
-    'In-App Hey Vani Studio (#/wakeword-studio): Phone par hi consented 16 kHz mono WAV positive/negative clips record karo (speaker-ID SHA-256 disjoint split), Colab ZIP export karo, aur trained model.tflite Android SAF se import/validate/test karo.',
-    'Custom 3D .glb Avatar Import + Filament 1.82.0: Persona settings me apna CC0/CC-BY .glb validate (25 MB cap, glTF 2.0, morph targets, license checkbox) aur native Filament viewer se preview karo. Stylized 3D human bust default/fallback rahega.',
-    '402 Credits Hard-Skip & INT8 Precision: HTTP 402 providers session ke liye bina retry stall ke turant skip honge; VaniWakeWordEngine quantization double-precision aur NaN/Inf clamping ke saath hardened.',
-    'Android 15/16 16 KB ELF Audit: Sabhi 6 arm64-v8a .so libs (plus Filament 1.82.0 & gltfio 1.82.0) 16 KB page-size aligned verified.',
+    'Soft Ice-Blue Frost UI (default): Poora Home, Settings Hub, Voice Engine, Secret Settings, Battery Saver, Behaviour aur Event Triggers naye neumorphic Frost design me (Cyber neon bhi Appearance me available hai).',
+    'Secret Settings → Girlfriend Mode: Friendly, Romantic aur Intense (18+ double confirmation + strict non-explicit safety + minor-safety auto-lock + voice-change block).',
+    'Voice Engine (Normal / Advanced Agentic): Vani Swift, Vani Soul (Thoda dheema), Vani Mind + Awaaz tabs (Maya 13, Friday 13, Venom 17 real .ogg previews + Jarvis/Asur/Kaal TTS profiles).',
+    'Optional Integrations & Battery Saver: Keystore-backed Google Places, Tavily & Brave Search API keys (Wikipedia + DuckDuckGo free fallback ke saath) aur Battery Saver controls.',
   ].join('\n\n'),
-  when: 'Aaj · v2.9.0',
+  when: 'Aaj · v3.4.0',
 };
 
 export function NotificationsScreen() {

@@ -296,21 +296,21 @@ describe('App shell (jsdom smoke)', () => {
   it('redirects back to home when onboarding is already done', async () => {
     const el = await boot('onboarding', readyData());
     expect(el.textContent).not.toContain('STEP 1/5');
-    expect(el.querySelector('.cyber-dock')).not.toBeNull();
+    expect(el.querySelector('.home-mini-grid')).not.toBeNull();
     expect(window.location.hash).toBe('#/home');
   });
 
-  it('renders home with cyber companion HUD, mood expressions, theme tokens and dock', async () => {
+  it('renders home with frost layout, quick pills, mini cards, theme tokens and bottom nav', async () => {
     const data = readyData();
     data.settings = { ...data.settings, userName: 'Aakash', theme: 'aurora', orbStyle: 'solar' };
     const el = await boot('home', data);
     expect(el.textContent).toContain('Aakash');
-    expect(el.textContent).toContain('My Special Features');
+    expect(el.textContent).toContain('Gaane');
     expect(el.querySelector('canvas')).not.toBeNull();
-    expect(el.querySelectorAll('.cyber-dock .cyber-dock-btn').length).toBe(6);
-    expect(el.querySelectorAll('.cyber-mood-row .cyber-mood-btn').length).toBe(4);
+    expect(el.querySelectorAll('.home-mini-grid .home-mini-card').length).toBe(3);
+    expect(el.querySelector('.bottom-nav')).not.toBeNull();
     expect(document.documentElement.getAttribute('data-theme')).toBe('aurora');
-    // canvas drawing was actually exercised (Waveform / Orb)
+    // canvas drawing was actually exercised (HeaderAvatar / Orb)
     expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalled();
   });
 
@@ -555,8 +555,8 @@ describe('App shell (jsdom smoke)', () => {
     }
   }, 20_000);
 
-  it('renders all 32 settings pages', async () => {
-    expect(PAGES.length).toBe(32);
+  it('renders all 35 settings pages', async () => {
+    expect(PAGES.length).toBe(35);
     const data = readyData();
     for (const p of PAGES) {
       const el = await boot(`settings/${p.id}`, data);
@@ -610,10 +610,15 @@ describe('App shell (jsdom smoke)', () => {
     expect(el.textContent).toContain('Ye page nahi mila');
   });
 
-  it('opens the secret settings page only after the passcode', async () => {
+  it('opens the secret settings page directly to Girlfriend mode and gates Experiments with passcode', async () => {
     const data = readyData();
     data.secretUnlocked = false;
     const el = await boot('settings/secret', data);
+    expect(el.textContent).toContain('Girlfriend mode');
+    expect(el.textContent).toContain('Har level me kya allowed hai');
+    await act(async () => {
+      buttonByText(el, /Experimental zone kholo/).click();
+    });
     const input = el.querySelector<HTMLInputElement>('input[aria-label="Secret passcode"]');
     expect(input).not.toBeNull();
     const unlockBtn = () => Array.from(el.querySelectorAll('button')).find((b) => /Unlock karo/i.test(b.textContent || ''))!;
@@ -668,7 +673,7 @@ describe('Real voice UI (jsdom + fake engines)', () => {
     expect(speech.requestCalls).toBe(0);
     expect(el.querySelector('button[aria-label="Stop listening"]')).not.toBeNull();
     expect(el.querySelector('button.nav-mic-fab[data-live="true"]')).not.toBeNull();
-    expect(el.textContent).toContain('sun rahi hoon');
+    expect(el.textContent?.toLowerCase()).toContain('sun rahi hoon');
 
     await act(async () => {
       speech.emit({ type: 'rms', value: 0.6 });
@@ -757,7 +762,7 @@ describe('Real voice UI (jsdom + fake engines)', () => {
     // Wake loop paused itself; Home started a normal dictation session for the command.
     expect(speech.startCalls).toHaveLength(2);
     expect(el.querySelector('button[aria-label="Stop listening"]')).not.toBeNull();
-    expect(el.textContent).toContain('main sun rahi hoon');
+    expect(el.textContent?.toLowerCase()).toContain('sun rahi hoon');
 
     await act(async () => {
       speech.emit({ type: 'partial', text: 'chai banao' });
