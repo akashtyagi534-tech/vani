@@ -19,7 +19,16 @@ import {
   type TtsVoice,
 } from './types';
 
-export type TtsAdapterMode = 'android-system' | 'openai-compat-server' | 'hunter-tts-lab';
+export type TtsAdapterMode =
+  | 'android-system'
+  | 'sherpa-piper-offline'
+  | 'openai-compat-server'
+  | 'hunter-tts-lab';
+
+export type OfflineNeuralVoiceId =
+  | 'piper_hi_priyamvada_int8'
+  | 'piper_hi_pratham_int8'
+  | 'piper_en_lessac_int8';
 
 export type TtsAdapterConfig = {
   mode: TtsAdapterMode;
@@ -29,9 +38,11 @@ export type TtsAdapterConfig = {
   model: string;
   /** Optional voice name / Hunter voice ID. */
   voice: string;
+  /** Offline Sherpa-ONNX Piper voice pack ID (used when `mode === 'sherpa-piper-offline'`). */
+  neuralVoiceId?: OfflineNeuralVoiceId;
   /** Language code sent to Hunter TTS Lab (`hi`, `en`, etc.). */
   language?: string;
-  /** When true, low-RAM / offline / HTTP errors transparently fall back to Android TTS. */
+  /** When true, low-RAM / offline / missing voice errors transparently fall back to Android TTS. */
   autoFallback: boolean;
   /** Per-chunk synthesis timeout in milliseconds. */
   timeoutMs: number;
@@ -45,6 +56,7 @@ export const DEFAULT_TTS_ADAPTER_CONFIG: TtsAdapterConfig = {
   serverUrl: '',
   model: 'voxcpm2',
   voice: 'alloy',
+  neuralVoiceId: 'piper_hi_priyamvada_int8',
   language: 'hi',
   autoFallback: true,
   timeoutMs: 12_000,
@@ -169,12 +181,19 @@ export function loadTtsAdapterConfig(storage: Storage | null = safeStorage()): T
     if (!raw) return { ...DEFAULT_TTS_ADAPTER_CONFIG };
     const p = JSON.parse(raw) as Partial<TtsAdapterConfig>;
     const mode: TtsAdapterMode =
-      p.mode === 'openai-compat-server' || p.mode === 'hunter-tts-lab' ? p.mode : 'android-system';
+      p.mode === 'sherpa-piper-offline' || p.mode === 'openai-compat-server' || p.mode === 'hunter-tts-lab'
+        ? p.mode
+        : 'android-system';
+    const neuralVoiceId: OfflineNeuralVoiceId =
+      p.neuralVoiceId === 'piper_hi_pratham_int8' || p.neuralVoiceId === 'piper_en_lessac_int8'
+        ? p.neuralVoiceId
+        : 'piper_hi_priyamvada_int8';
     return {
       mode,
       serverUrl: typeof p.serverUrl === 'string' ? p.serverUrl.trim().slice(0, 300) : '',
       model: typeof p.model === 'string' && p.model.trim() ? p.model.trim().slice(0, 80) : DEFAULT_TTS_ADAPTER_CONFIG.model,
       voice: typeof p.voice === 'string' && p.voice.trim() ? p.voice.trim().slice(0, 80) : DEFAULT_TTS_ADAPTER_CONFIG.voice,
+      neuralVoiceId,
       language: typeof p.language === 'string' && p.language.trim() ? p.language.trim().slice(0, 12) : 'hi',
       autoFallback: p.autoFallback !== false,
       timeoutMs: typeof p.timeoutMs === 'number' && Number.isFinite(p.timeoutMs)
@@ -562,12 +581,21 @@ export type HybridEngineStatus = {
  * Modular hybrid TTS engine wrapping the platform fallback engine (`VaniTtsPlugin`
  * or browser `speechSynthesis`) with optional chunked remote OpenAI-compatible TTS.
  */
+export type NeuralTtsDriverLike = {
+  isAvailable(): boolean;
+  getStatus(): Promise<{ voices: Record<string, { ready: boolean }> }>;
+  speak(opts: { text: string; voiceId: string; id: string; speed?: number; queue?: 'flush' | 'add' }): Promise<{ started: boolean }>;
+  stop(): Promise<unknown>;
+  subscribe(listener: (ev: TtsEvent) => void): () => void;
+};
+
 export function createHybridTtsEngine(opts: {
   fallback: TtsEngine;
   getConfig: () => TtsAdapterConfig;
   getApiKey?: () => Promise<string>;
   fetchImpl?: FetchLike;
   player?: AudioPlayerLike;
+  neuralTts?: NeuralTtsDriverLike;
   isLowMemory?: () => boolean;
   onStatus?: (status: HybridEngineStatus) => void;
 }): TtsEngine {
@@ -576,6 +604,7 @@ export function createHybridTtsEngine(opts: {
   let runSeq = 0;
   let activeAbort: AbortController | null = null;
   let fallbackUnsub: (() => void) | null = null;
+  let neuralUnsub: (() => void) | null = null;
 
   const emit = (ev: TtsEvent) => {
     for (const fn of Array.from(listeners)) {
@@ -588,8 +617,8 @@ export function createHybridTtsEngine(opts: {
   };
 
   const ensureFallbackSub = () => {
-    if (fallbackUnsub) return;
-    fallbackUnsub = opts.fallback.subscribe((ev) => emit(ev));
+    if (!fallbackUnsub) fallbackUnsub = opts.fallback.subscribe((ev) => emit(ev));
+    if (!neuralUnsub && opts.neuralTts) neuralUnsub = opts.neuralTts.subscribe((ev) => emit(ev));
   };
 
   const report = (status: HybridEngineStatus) => {
@@ -615,6 +644,46 @@ export function createHybridTtsEngine(opts: {
       ensureFallbackSub();
       const cfg = opts.getConfig();
       const lowMem = opts.isLowMemory?.() ?? false;
+
+      if (cfg.mode === 'sherpa-piper-offline') {
+        const voiceId = cfg.neuralVoiceId ?? 'piper_hi_priyamvada_int8';
+        let fallbackReason = lowMem
+          ? 'Low-memory fallback to Android System TTS.'
+          : `Offline voice pack (${voiceId}) not downloaded/extracted — using Android System TTS.`;
+        if (opts.neuralTts?.isAvailable() && !lowMem) {
+          try {
+            const st = await opts.neuralTts.getStatus();
+            if (st.voices?.[voiceId]?.ready) {
+              const id = speakOpts.id ?? `ntts-${++runSeq}`;
+              report({ activeBackend: 'sherpa-piper-offline', online: false, lowMemory: false, lastFallbackReason: null });
+              await opts.neuralTts.speak({
+                text: speakOpts.text,
+                voiceId,
+                id,
+                speed: speakOpts.rate,
+                queue: speakOpts.queue,
+              });
+              return;
+            }
+          } catch (err) {
+            fallbackReason = err instanceof Error ? err.message : 'Offline neural TTS failed.';
+          }
+        } else if (!opts.neuralTts?.isAvailable() && !lowMem) {
+          fallbackReason = 'Offline neural TTS requires Android runtime.';
+        }
+        if (!cfg.autoFallback) {
+          emit({ type: 'error', id: speakOpts.id, code: 'tts_failed', message: fallbackReason });
+          throw new VoiceError('tts_failed', fallbackReason);
+        }
+        report({
+          activeBackend: 'android-system',
+          online: false,
+          lowMemory: lowMem,
+          lastFallbackReason: fallbackReason,
+        });
+        return opts.fallback.speak(speakOpts);
+      }
+
       const isRemoteMode = cfg.mode === 'openai-compat-server' || cfg.mode === 'hunter-tts-lab';
       const hasValidUrl = cfg.mode === 'hunter-tts-lab'
         ? Boolean(normalizeBaseOrigin(cfg.serverUrl))
@@ -707,6 +776,9 @@ export function createHybridTtsEngine(opts: {
       activeAbort?.abort();
       activeAbort = null;
       player.stop();
+      if (opts.neuralTts?.isAvailable()) {
+        try { await opts.neuralTts.stop(); } catch { /* ignore */ }
+      }
       await opts.fallback.stop();
     },
     subscribe(listener) {

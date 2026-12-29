@@ -251,9 +251,10 @@ public class VaniNeuralTtsPlugin extends Plugin {
         if (archiveNameFor(voiceId) == null) voiceId = "piper_hi_priyamvada_int8";
         String utteranceId = call.getString("id", "ntts-" + System.currentTimeMillis());
         float speed = Math.min(2.0f, Math.max(0.5f, call.getFloat("speed", 1.0f)));
+        boolean append = "add".equals(call.getString("queue", "flush"));
         final String targetVoice = voiceId;
-        final long mySeq = speakSeq.incrementAndGet();
-        stopTrackImmediate();
+        final long mySeq = append ? speakSeq.get() : speakSeq.incrementAndGet();
+        if (!append) stopTrackImmediate();
         call.resolve(new JSObject().put("started", true).put("id", utteranceId));
 
         executor.execute(() -> {

@@ -1,5 +1,13 @@
 # Vani Changelog
 
+## v2.6.0 — 2026-12-29 (App-Wide Offline Piper TTS, Streaming Queue Fix, NFC Devanagari UTF-8 Fix, Wake-Word Collector & Repo Hygiene)
+
+- **App-Wide Offline Neural Piper TTS (`ttsAdapter.ts`, `tts.ts`, `VoicePage`, `VaniNeuralTtsPlugin.java`):** Added `'sherpa-piper-offline'` mode with voice pack selector (`piper_hi_priyamvada_int8`, `piper_hi_pratham_int8`, `piper_en_lessac_int8`) so Chat and Home Live Voice can speak offline through Sherpa-ONNX 1.13.8. Added `queue: 'add'` sequential playback support in `VaniNeuralTtsPlugin.java` so streaming sentence-by-sentence replies no longer cut off the active sentence, while `stop()` / `'flush'` barge-in still cancels immediately. Enforced `autoFallback: false` rejection and automatic Android System TTS fallback on missing packs or low-RAM devices.
+- **NFC HCE Devanagari UTF-8 APDU Overflow Fix (`VaniHceService.java`):** Replaced UTF-16 `substring(0, 180)` with UTF-8 character-boundary `truncateUtf8(payload, 240)` so Hindi/Devanagari payloads (3 bytes/char) never overflow the 255-byte short APDU response limit.
+- **ProGuard R8 Keep Rules (`android/app/proguard-rules.pro`):** Added explicit `-keep` rules for `org.apache.commons.compress.compressors.bzip2.**` and `org.apache.commons.compress.archivers.tar.**` so `.tar.bz2` extraction classes remain un-obfuscated in R8 release builds.
+- **Wake-Word Dataset Collector (`scripts/wakeword/collect_dataset.py`, `scripts/wakeword/README.md`):** Added pure-stdlib consented dataset validator/importer enforcing `--consent-confirmed`, 16 kHz mono PCM16, 0.5–4.0s duration, RMS silence/clipping filters, SHA-256 deduplication, and deterministic train/val/test `dataset_manifest.json` generation. Trained `hey_vani.tflite` remains honestly `NOT IMPLEMENTED` until real recordings and GPU training are supplied.
+- **Repo Hygiene (`.gitignore`):** Removed accidentally committed `__pycache__/*.pyc` files from `d9f3329` and added `__pycache__/` + `*.py[cod]` ignore rules.
+
 ## v2.5.0 — 2026-12-29 (Offline Neural Piper TTS via Sherpa-ONNX 1.13.8, AudioRecord Init Fixes, JVM DSP Check & Node 24 CI)
 
 - **Offline Neural TTS (`VaniNeuralTtsPlugin.java`, `sherpa-onnx-static-link-onnxruntime-1.13.8.aar`):** Integrated official Apache-2.0 statically linked Sherpa-ONNX (zero duplicate `libonnxruntime.so` on `arm64-v8a` / `armeabi-v7a`, SHA-256 `b22c3fc1b6a45666d28892bb2f7694beeb77a8362d7ebd77c1a5431ec9435471`) with Apache Commons Compress `1.28.0` Tar-Slip-safe `.tar.bz2` extraction and `AudioTrack` PCM streaming + immediate barge-in `stop()`.

@@ -24,15 +24,15 @@ import { speakText } from '../lib/voice';
 type LocalNotice = { id: string; title: string; body: string; when: string };
 
 const VANI_ANNOUNCEMENT: LocalNotice = {
-  id: 'vani-v250',
-  title: 'Vani Ultra 2.5.0: Offline Neural Piper TTS (Sherpa-ONNX), DSP Verification & Mic Init Fixes',
+  id: 'vani-v260',
+  title: 'Vani Ultra 2.6.0: App-Wide Offline Piper TTS, NFC Devanagari UTF-8 Fix & Wake-Word Collector',
   body: [
-    'Offline Neural TTS (Apache-2.0 Sherpa-ONNX 1.13.8 + MIT Piper int8): Downloadable 20 MB Hindi Female (Priyamvada), Hindi Male (Pratham) aur English (Lessac) voices — Tar-Slip-safe .tar.bz2 extract + AudioTrack PCM playback + instant Stop barge-in.',
-    'AudioRecord Bug Fixes: VaniVoskPlugin aur VaniSpeakerIdPlugin me missing STATE_INITIALIZED aur RECORDSTATE_RECORDING guards add kiye gaye.',
-    'JVM DSP Verified: Fft512 + MelFilterbank JDK 21 par real multi-harmonic 16 kHz signal aur silence par verified (zero NaN/Inf, exact [64x299] normalized shape).',
-    'CI Modernized: GitHub Actions upgraded to pnpm/action-setup@v6 + actions/upload-artifact@v7 (Node 24 native, zero deprecation warnings) aur SHA-256 verified sherpa-onnx download.',
+    'App-Wide Offline Neural TTS: Settings → Voice Engine me ab "Offline Piper (Sherpa)" mode seedha Chat aur Home Live Voice ke liye select ho sakta hai (automatic fallback to Android System TTS if voice pack not extracted or low-RAM).',
+    'NFC HCE Devanagari Fix: VaniHceService ab UTF-8 byte-boundary truncation (max 240 bytes) karta hai taaki Hindi text 255-byte short APDU limit cross na kare.',
+    'Wake-Word Dataset Collector: scripts/wakeword/collect_dataset.py (consent check, 16 kHz mono PCM16 validation, RMS silence/clipping filter, SHA-256 dedup & manifest).',
+    'Repo Hygiene & R8 Keep: Accidentally committed __pycache__/*.pyc files removed, .gitignore updated, aur commons-compress bzip2/tar ProGuard rules pinned.',
   ].join('\n\n'),
-  when: 'Aaj · v2.5.0',
+  when: 'Aaj · v2.6.0',
 };
 
 export function NotificationsScreen() {

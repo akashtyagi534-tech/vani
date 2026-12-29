@@ -31,3 +31,7 @@ credentials.txt
 # Local build artifacts
 artifacts/
 android/app/libs/*.aar
+
+# Python bytecode
+__pycache__/
+*.py[cod]

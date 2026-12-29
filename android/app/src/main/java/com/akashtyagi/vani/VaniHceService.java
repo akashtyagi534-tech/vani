@@ -36,12 +36,20 @@ public class VaniHceService extends HostApduService {
 
         String payload = sp.getString(KEY_NFC_PAYLOAD, "Vani Card");
         if (payload == null) payload = "Vani Card";
-        if (payload.length() > 180) payload = payload.substring(0, 180);
-        byte[] data = payload.getBytes(StandardCharsets.UTF_8);
+        byte[] data = truncateUtf8(payload, 240);
         byte[] resp = Arrays.copyOf(data, data.length + 2);
         resp[data.length] = SW_OK[0];
         resp[data.length + 1] = SW_OK[1];
         return resp;
+    }
+
+    /** Truncate UTF-8 safely on a character boundary so Devanagari never exceeds short APDU limits. */
+    static byte[] truncateUtf8(String text, int maxBytes) {
+        byte[] full = text.getBytes(StandardCharsets.UTF_8);
+        if (full.length <= maxBytes) return full;
+        int end = maxBytes;
+        while (end > 0 && (full[end] & 0xC0) == 0x80) end--;
+        return Arrays.copyOf(full, end);
     }
 
     @Override

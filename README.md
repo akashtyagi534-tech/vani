@@ -3,9 +3,17 @@
 Clean-room Android app (`com.akashtyagi.vani`) built with **React 19 + TypeScript + Vite + Tailwind CSS v4 + Capacitor 9**.
 Vani is voice-first, works in Hinglish, and is **BYOK** (bring your own key): you add your own Gemini, Groq or OpenRouter key in Settings → Brain. No keys are hardcoded, bundled or shipped.
 
-> Status: **Vani Ultra (`v2.5.0`) complete** — adds **offline neural Piper TTS** via statically linked **Sherpa-ONNX 1.13.8** (`Apache-2.0`, zero `libonnxruntime.so` conflict) with 3 byte-verified **MIT `int8` downloadable voice packs** (Hindi Priyamvada/Pratham + English Lessac, ~20 MB each), **`AudioRecord.STATE_INITIALIZED` bug fixes** in Vosk & SpeakerNet, **JDK 21 DSP verification**, and Node 24 GitHub Actions (`upload-artifact@v7`, `pnpm/action-setup@v6`). See [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
+> Status: **Vani Ultra (`v2.6.0`) complete** — wires **offline neural Piper TTS** (`sherpa-onnx-static-link-onnxruntime-1.13.8.aar`, `Apache-2.0`) **app-wide** into Chat and Home Live Voice with queued sentence streaming + instant barge-in, fixes the **NFC HCE Devanagari UTF-8 APDU overflow**, pins **`commons-compress` R8 keep rules**, adds a pure-stdlib consented **wake-word dataset collector** (`scripts/wakeword/collect_dataset.py`), and cleans up committed `__pycache__/*.pyc` files. See [docs/sources/CHANGELOG.md](docs/sources/CHANGELOG.md).
 
-## Vani Ultra features (new in `2.5.0`)
+## Vani Ultra features (new in `2.6.0`)
+
+- **App-Wide Offline Neural Piper TTS (`ttsAdapter.ts`, `tts.ts`, `VoicePage`, `VaniNeuralTtsPlugin.java`)**: Select `Offline Piper (Sherpa)` in Settings → Voice Engine with `piper_hi_priyamvada_int8`, `piper_hi_pratham_int8`, or `piper_en_lessac_int8`, sequential `queue: 'add'` sentence streaming, instant `flush`/`stop()` barge-in, `autoFallback: false` error handling, and automatic fallback to Android System TTS if unextracted or low-RAM.
+- **NFC HCE Devanagari Fix (`VaniHceService.java`)**: `truncateUtf8(payload, 240)` cuts strictly on UTF-8 character boundaries so Hindi text never overflows the 255-byte short APDU limit.
+- **R8 Keep Rules (`proguard-rules.pro`)**: Preserves `commons-compress` `bzip2` and `tar` extractor packages in release builds.
+- **Consented Wake-Word Collector (`scripts/wakeword/collect_dataset.py`)**: Pure-stdlib 16 kHz mono PCM16 validator with `--consent-confirmed` gate, RMS/clipping filters, SHA-256 dedup, and `dataset_manifest.json` splits.
+- **Repo Hygiene**: Removed tracked `__pycache__/*.pyc` artifacts and updated `.gitignore`.
+
+## Vani Ultra features (in `2.5.0`)
 
 - **Offline Neural TTS (`VaniNeuralTtsPlugin.java`)**: `sherpa-onnx-static-link-onnxruntime-1.13.8.aar` + `commons-compress:1.28.0` Tar-Slip-safe `.tar.bz2` extractor + `AudioTrack` PCM streaming & instant `stop()` barge-in.
 - **3 Verified MIT `int8` Piper Voice Packs (`src/lib/models/manager.ts`)**: `piper_hi_priyamvada_int8` (20.1 MB), `piper_hi_pratham_int8` (20.0 MB), and `piper_en_lessac_int8` (20.0 MB) — downloaded on demand with verified SHA-256.

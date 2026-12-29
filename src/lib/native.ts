@@ -459,7 +459,7 @@ export interface VaniNeuralTtsPlugin {
     voices: Record<string, { downloaded: boolean; ready: boolean }>;
   }>;
   extractVoice(opts: { id: string }): Promise<{ ready: boolean; id: string; dir: string }>;
-  speak(opts: { text: string; voiceId?: string; id?: string; speed?: number }): Promise<{ started: boolean; id: string }>;
+  speak(opts: { text: string; voiceId?: string; id?: string; speed?: number; queue?: 'flush' | 'add' }): Promise<{ started: boolean; id: string }>;
   stop(): Promise<{ stopped: boolean }>;
   deleteVoice(opts: { id: string }): Promise<{ deleted: boolean; id: string }>;
   addListener(

@@ -11,13 +11,22 @@ A reliable offline Hindi/English wake-word model requires consented recordings a
 - **Noise (`--noise`):** Fan, street traffic, TV, kitchen, and silence clips for SNR 5–20 dB augmentation.
 - All speakers must consent to dataset usage.
 
-## Run on a PC / GPU Workstation
+## Step 1 — Validate & Import Consented Clips
+```bash
+python3 scripts/wakeword/collect_dataset.py \
+  --source ./raw_recordings/spk01_pos \
+  --label pos --speaker spk01 --accent hi-IN \
+  --dataset-dir ./data_wakeword --consent-confirmed
+```
+Repeats cleanly for `--label neg` and `--label noise`. Rejects wrong sample rates, silence, clipping, and duplicates, and writes `data_wakeword/dataset_manifest.json` with balanced `train`/`val`/`test` splits.
+
+## Step 2 — Run Training on a PC / GPU Workstation
 ```bash
 pip install tensorflow soundfile numpy
 python3 scripts/wakeword/train_hey_vani.py \
-  --positives ./data/pos \
-  --negatives ./data/neg \
-  --noise ./data/noise \
+  --positives ./data_wakeword/pos \
+  --negatives ./data_wakeword/neg \
+  --noise ./data_wakeword/noise \
   --out ./dist_wakeword/model.tflite
 ```
 

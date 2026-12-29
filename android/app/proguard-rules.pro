@@ -33,5 +33,7 @@
 -dontwarn com.sun.jna.**
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -dontwarn com.k2fsa.sherpa.onnx.**
+-keep class org.apache.commons.compress.compressors.bzip2.** { *; }
+-keep class org.apache.commons.compress.archivers.tar.** { *; }
 -dontwarn org.apache.commons.compress.**
 -keep class com.akashtyagi.vani.** { *; }

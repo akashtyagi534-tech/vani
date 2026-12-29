@@ -1,4 +1,5 @@
 import {
+  VaniNeuralTts,
   VaniTts,
   isNativeAndroid,
   type NativeTtsEvent,
@@ -344,6 +345,26 @@ export function activeTtsEngine(): TtsEngine {
     fallback: base,
     getConfig: () => loadTtsAdapterConfig(),
     getApiKey: () => loadRemoteTtsApiKey(),
+    neuralTts: {
+      isAvailable: () => isNativeAndroid(),
+      getStatus: () => VaniNeuralTts.getStatus(),
+      speak: (o) => VaniNeuralTts.speak(o),
+      stop: () => VaniNeuralTts.stop(),
+      subscribe: (listener) => {
+        let removed = false;
+        let handle: { remove: () => Promise<void> } | null = null;
+        void VaniNeuralTts.addListener('neuralTtsEvent', (ev) => {
+          if (removed) return;
+          if (ev.type === 'start') listener({ type: 'start', id: ev.id });
+          else if (ev.type === 'done') listener({ type: 'done', id: ev.id });
+          else listener({ type: 'error', id: ev.id, code: 'tts_failed', message: ev.message });
+        }).then((h) => { handle = h; }).catch(() => {});
+        return () => {
+          removed = true;
+          void handle?.remove().catch(() => {});
+        };
+      },
+    },
     onStatus: (s) => {
       lastHybridStatus = s;
     },

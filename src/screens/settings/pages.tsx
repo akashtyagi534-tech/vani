@@ -19,7 +19,7 @@ import {
   TTS_ADAPTER_CATALOG, VOICE_LANGS, activeTtsEngine, cleanVoiceLangPref, getHybridTtsStatus, idleTimeoutMs,
   loadRemoteTtsApiKey, loadTtsAdapterConfig, normalizeBaseOrigin, normalizeTtsEndpoint, resetHybridTtsEngine,
   resolveVoiceLang, saveRemoteTtsApiKey, saveTtsAdapterConfig, speakText, stopSpeaking, testRemoteTtsEndpoint,
-  useDictation, useTts, type TtsAdapterConfig, type TtsAdapterMode, type TtsVoice,
+  useDictation, useTts, type OfflineNeuralVoiceId, type TtsAdapterConfig, type TtsAdapterMode, type TtsVoice,
 } from '../../lib/voice';
 
 const TINTS: { hex: string | null; name: string }[] = [
@@ -740,6 +740,7 @@ export function VoicePage() {
           <div className="flex flex-wrap gap-2">
             {([
               { id: 'android-system', label: 'Android System TTS' },
+              { id: 'sherpa-piper-offline', label: 'Offline Piper (Sherpa)' },
               { id: 'openai-compat-server', label: 'OpenAI /v1 Bridge' },
               { id: 'hunter-tts-lab', label: 'Hunter TTS Lab API' },
             ] as { id: TtsAdapterMode; label: string }[]).map((opt) => (
@@ -759,7 +760,24 @@ export function VoicePage() {
               Fallback active: {getHybridTtsStatus()?.lastFallbackReason}
             </div>
           )}
-          {adapterCfg.mode !== 'android-system' && (
+          {adapterCfg.mode === 'sherpa-piper-offline' && (
+            <div className="grid gap-2">
+              <select
+                className="input"
+                value={adapterCfg.neuralVoiceId || 'piper_hi_priyamvada_int8'}
+                onChange={(e) => updateAdapter({ neuralVoiceId: e.target.value as OfflineNeuralVoiceId })}
+                aria-label="Offline Piper voice pack"
+              >
+                <option value="piper_hi_priyamvada_int8">Hindi Female — Priyamvada int8 (20.1 MB MIT)</option>
+                <option value="piper_hi_pratham_int8">Hindi Male — Pratham int8 (20.0 MB MIT)</option>
+                <option value="piper_en_lessac_int8">English — Lessac int8 (20.0 MB MIT)</option>
+              </select>
+              <div className="tiny">
+                Download &amp; extract voice pack in Settings → Voice Models / Ultra Features. Automatically falls back to Android System TTS if not extracted or on low-RAM devices.
+              </div>
+            </div>
+          )}
+          {adapterCfg.mode !== 'android-system' && adapterCfg.mode !== 'sherpa-piper-offline' && (
             <div className="grid gap-2">
               <input
                 className="input"
