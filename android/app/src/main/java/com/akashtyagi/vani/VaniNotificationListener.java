@@ -184,7 +184,7 @@ public class VaniNotificationListener extends NotificationListenerService {
             out.put("artist", artist);
             out.put("album", album);
             out.put("pkg", safeStr(picked.getPackageName()));
-        } catch (SecurityException | RuntimeException ignored) {
+        } catch (RuntimeException ignored) {
             // Notification listener not granted or restricted on OEM ROM.
         } catch (Exception ignored) {
         }
