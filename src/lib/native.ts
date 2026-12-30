@@ -98,6 +98,18 @@ export type NativeToolPermissionMap = { notifications?: NativeSpeechPermissionSt
 export type NativeDeviceStatus = {
   battery: number;
   charging: boolean;
+  temperatureC?: number;
+  voltageMv?: number;
+  health?: string;
+  batteryStatus?: string;
+  pluggedSource?: string;
+  storageTotalMb?: number;
+  storageFreeMb?: number;
+  brightness?: number;
+  canWriteSettings?: boolean;
+  isMusicActive?: boolean;
+  alarmVolumePercent?: number;
+  ringVolumePercent?: number;
   online: boolean;
   network: string;
   volume?: number;
@@ -117,9 +129,12 @@ export type NativeReminder = {
 
 export interface VaniToolsPlugin {
   deviceStatus(): Promise<NativeDeviceStatus>;
-  setVolume(options: { level?: number; action?: string }): Promise<{ level: number; max: number; percent: number }>;
+  setVolume(options: { level?: number; action?: string; stream?: 'music' | 'alarm' | 'ring' | 'notification' }): Promise<{ level: number; max: number; percent: number; stream?: string }>;
+  setBrightness(options: { level?: number; action?: 'up' | 'down' | 'max' | 'min' }): Promise<{ ok: boolean; brightness?: number; needsPermission?: boolean; opened?: string }>;
   setRinger(options: { mode: string }): Promise<{ ringer: string }>;
   mediaControl(options: { action: string }): Promise<{ action: string; ok: boolean }>;
+  openCamera(options?: { facing?: 'front' | 'back'; mode?: 'photo' | 'video' }): Promise<{ ok: boolean; facing: string; mode: string }>;
+  copyToClipboard(options: { text: string }): Promise<{ ok: boolean }>;
   vibrate(options: { ms?: number }): Promise<{ ms: number }>;
   openApp(options: { name: string }): Promise<{ opened: string }>;
   openUrl(options: { url: string }): Promise<{ url: string }>;
@@ -169,6 +184,40 @@ export type SettingsTarget =
   | 'app_notifications'
   | 'app';
 
+export type NativeSystemEventPrefs = {
+  userName: string;
+  chargerConnected: boolean;
+  chargerDisconnected: boolean;
+  batteryLow: boolean;
+  batteryCritical: boolean;
+  batteryFull: boolean;
+  headphonesIn: boolean;
+  headphonesOut: boolean;
+  btConnect: boolean;
+  btDisconnect: boolean;
+  speakNativeFallback: boolean;
+  cooldownSec: number;
+};
+
+export type NativeSystemEventPayload = {
+  type: string;
+  title: string;
+  message: string;
+  ts: number;
+  battery?: number;
+  source?: string;
+  shouldSpeak?: boolean;
+};
+
+export type NativeNowPlaying = {
+  available: boolean;
+  playing: boolean;
+  title?: string;
+  artist?: string;
+  album?: string;
+  pkg?: string;
+};
+
 export interface VaniAutomationPlugin {
   getPermissionStatus(): Promise<NativeAutomationPermissionStatus>;
   openSystemSettings(options: { target: SettingsTarget }): Promise<{ opened: string }>;
@@ -192,15 +241,28 @@ export interface VaniAutomationPlugin {
   setTimer(options: { seconds: number; message?: string }): Promise<{ ok: boolean }>;
   shareText(options: { text: string; title?: string }): Promise<{ ok: boolean }>;
   listInstalledApps(): Promise<{ apps: { label: string; pkg: string }[] }>;
-  scrollScreen(options: { direction: 'up' | 'down' }): Promise<{ ok: boolean }>;
+  scrollScreen(options: { direction: 'up' | 'down' | 'left' | 'right' }): Promise<{ ok: boolean }>;
   openRecents(): Promise<{ ok: boolean }>;
   openNotificationsShade(): Promise<{ ok: boolean }>;
+  openQuickSettings(): Promise<{ ok: boolean }>;
+  takeScreenshot(): Promise<{ ok: boolean; reason?: string }>;
+  listVisibleActions(): Promise<{ actions: { label: string; kind: string }[] }>;
+  stopAutomation(): Promise<{ stopped: boolean }>;
+  getNowPlaying(): Promise<NativeNowPlaying>;
+  getSystemEventPrefs(): Promise<NativeSystemEventPrefs>;
+  setSystemEventPrefs(options: Partial<NativeSystemEventPrefs>): Promise<NativeSystemEventPrefs>;
+  getSystemEventHistory(): Promise<{ items: NativeSystemEventPayload[] }>;
+  clearSystemEventHistory(): Promise<{ ok: boolean }>;
   replyNotification(options: { key: string; text: string }): Promise<{ ok: boolean }>;
   dialPhone(options: { number: string }): Promise<{ ok: boolean; number?: string }>;
   composeSms(options: { number: string; body?: string }): Promise<{ ok: boolean }>;
   composeEmail(options: { to: string; subject?: string; body?: string }): Promise<{ ok: boolean }>;
   openDeviceSetting(options: { target: string }): Promise<{ opened: string }>;
   findMyPhone(options?: { stop?: boolean }): Promise<{ ringing: boolean }>;
+  addListener(
+    eventName: 'systemEvent',
+    listenerFunc: (event: NativeSystemEventPayload) => void,
+  ): Promise<{ remove: () => Promise<void> }>;
   getHardwareCapabilities(): Promise<{
     nfcSupported: boolean;
     nfcEnabled: boolean;

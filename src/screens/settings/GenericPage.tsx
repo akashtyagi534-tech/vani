@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Check, ListFilter, PencilLine, Settings2, TriangleAlert } from 'lucide-react';
 import { useApp } from '../../store/AppStore';
 import { Section, Sheet, SliderRow, ToggleRow } from '../../ui/kit';
+import { VaniAutomation, isNativeAndroid } from '../../lib/native';
 import { GENERIC_PAGES, PAGES, PAGE_ROWS, type SimpleRowSpec } from './registry';
 import { SettingsPageShell } from './Page';
 
@@ -72,7 +73,26 @@ export function GenericSettingsPage({ pageId }: { pageId: string }) {
           title={row.title}
           sub={row.sub}
           on={Boolean(data.flags[row.id] ?? row.def ?? false)}
-          onChange={(v) => setFlag(row.id, v)}
+          onChange={(v) => {
+            setFlag(row.id, v);
+            if (isNativeAndroid()) {
+              const map: Record<string, string> = {
+                'trg.charging': 'chargerConnected',
+                'trg.chargingDisconnect': 'chargerDisconnected',
+                'trg.batteryLow20': 'batteryLow',
+                'trg.lowBattery': 'batteryCritical',
+                'trg.batteryFull': 'batteryFull',
+                'trg.headphonesIn': 'headphonesIn',
+                'trg.headphonesOut': 'headphonesOut',
+                'trg.btConnect': 'btConnect',
+                'trg.btDisconnect': 'btDisconnect',
+              };
+              const nativeKey = map[row.id];
+              if (nativeKey) {
+                void VaniAutomation.setSystemEventPrefs({ [nativeKey]: v }).catch(() => {});
+              }
+            }
+          }}
         />
       );
     }

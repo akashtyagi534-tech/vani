@@ -1,10 +1,14 @@
 package com.akashtyagi.vani;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.GestureDescription;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Path;
+import android.os.Build;
 import android.os.Bundle;
+import android.util.DisplayMetrics;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.util.ArrayList;
@@ -13,6 +17,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * Opt-in AccessibilityService for Vani.
@@ -23,6 +30,7 @@ import java.util.Set;
 public class VaniAccessibilityService extends AccessibilityService {
     private static volatile VaniAccessibilityService instance;
     private static volatile boolean paymentGuardEnabled = true;
+    private static final AtomicBoolean automationCancelled = new AtomicBoolean(false);
 
     private static final Set<String> PAYMENT_PACKAGES = new HashSet<>(Arrays.asList(
         "com.google.android.apps.nbu.paisa.user",
@@ -50,6 +58,18 @@ public class VaniAccessibilityService extends AccessibilityService {
 
     public static boolean isPaymentGuardEnabled() {
         return paymentGuardEnabled;
+    }
+
+    public static void stopAutomation() {
+        automationCancelled.set(true);
+    }
+
+    public static void resetAutomationCancel() {
+        automationCancelled.set(false);
+    }
+
+    public static boolean isAutomationCancelled() {
+        return automationCancelled.get();
     }
 
     @Override
@@ -99,17 +119,50 @@ public class VaniAccessibilityService extends AccessibilityService {
 
     private void collectText(AccessibilityNodeInfo node, StringBuilder out, int depth) {
         if (node == null || depth > 24 || out.length() > 8000) return;
-        CharSequence t = node.getText();
-        CharSequence d = node.getContentDescription();
-        if (t != null && t.length() > 0) {
-            out.append(t).append('\n');
-        } else if (d != null && d.length() > 0) {
-            out.append(d).append('\n');
+        if (!node.isPassword()) {
+            CharSequence t = node.getText();
+            CharSequence d = node.getContentDescription();
+            if (t != null && t.length() > 0) {
+                out.append(t).append('\n');
+            } else if (d != null && d.length() > 0) {
+                out.append(d).append('\n');
+            }
         }
         int count = node.getChildCount();
         for (int i = 0; i < count; i++) {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) collectText(child, out, depth + 1);
+        }
+    }
+
+    public JSONArray listVisibleActions() {
+        JSONArray arr = new JSONArray();
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null || isBlockedByPaymentGuard(root)) return arr;
+        collectActions(root, arr, 0);
+        return arr;
+    }
+
+    private void collectActions(AccessibilityNodeInfo node, JSONArray out, int depth) {
+        if (node == null || depth > 20 || out.length() >= 40) return;
+        if (!node.isPassword() && (node.isClickable() || node.isScrollable() || node.isEditable()) && node.isEnabled()) {
+            CharSequence t = node.getText();
+            CharSequence d = node.getContentDescription();
+            String label = (t != null && t.length() > 0) ? t.toString().trim()
+                : (d != null && d.length() > 0) ? d.toString().trim() : "";
+            if (!label.isEmpty() && label.length() <= 80) {
+                JSONObject o = new JSONObject();
+                try {
+                    o.put("label", label);
+                    o.put("kind", node.isEditable() ? "input" : node.isScrollable() ? "scroll" : "tap");
+                    out.put(o);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        int count = node.getChildCount();
+        for (int i = 0; i < count && out.length() < 40; i++) {
+            collectActions(node.getChild(i), out, depth + 1);
         }
     }
 
@@ -195,16 +248,58 @@ public class VaniAccessibilityService extends AccessibilityService {
         return performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS);
     }
 
-    public boolean scrollScreen(String direction) {
-        AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null || isBlockedByPaymentGuard(root)) return false;
-        boolean forward = !"up".equalsIgnoreCase(direction) && !"backward".equalsIgnoreCase(direction);
-        int action = forward ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
-        AccessibilityNodeInfo scroller = findFirstScrollable(root, action, 0);
-        if (scroller != null) {
-            return scroller.performAction(action);
+    public boolean openQuickSettings() {
+        return performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS);
+    }
+
+    public boolean takeScreenshot() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            return performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT);
         }
         return false;
+    }
+
+    public boolean scrollScreen(String direction) {
+        if (automationCancelled.getAndSet(false)) return false;
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null || isBlockedByPaymentGuard(root)) return false;
+        String dir = direction == null ? "down" : direction.trim().toLowerCase(Locale.ROOT);
+        if ("left".equals(dir) || "right".equals(dir)) {
+            return dispatchHorizontalSwipe("left".equals(dir));
+        }
+        boolean forward = !"up".equals(dir) && !"backward".equals(dir);
+        int action = forward ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
+        AccessibilityNodeInfo scroller = findFirstScrollable(root, action, 0);
+        if (scroller != null && scroller.performAction(action)) {
+            return true;
+        }
+        return dispatchVerticalSwipe(forward);
+    }
+
+    private boolean dispatchHorizontalSwipe(boolean scrollLeft) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        float y = dm.heightPixels * 0.5f;
+        float startX = scrollLeft ? dm.widthPixels * 0.80f : dm.widthPixels * 0.20f;
+        float endX = scrollLeft ? dm.widthPixels * 0.20f : dm.widthPixels * 0.80f;
+        Path path = new Path();
+        path.moveTo(startX, y);
+        path.lineTo(endX, y);
+        GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(path, 0, 260);
+        return dispatchGesture(new GestureDescription.Builder().addStroke(stroke).build(), null, null);
+    }
+
+    private boolean dispatchVerticalSwipe(boolean scrollDown) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        float x = dm.widthPixels * 0.5f;
+        float startY = scrollDown ? dm.heightPixels * 0.72f : dm.heightPixels * 0.30f;
+        float endY = scrollDown ? dm.heightPixels * 0.28f : dm.heightPixels * 0.72f;
+        Path path = new Path();
+        path.moveTo(x, startY);
+        path.lineTo(x, endY);
+        GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(path, 0, 280);
+        return dispatchGesture(new GestureDescription.Builder().addStroke(stroke).build(), null, null);
     }
 
     private AccessibilityNodeInfo findFirstScrollable(AccessibilityNodeInfo node, int action, int depth) {

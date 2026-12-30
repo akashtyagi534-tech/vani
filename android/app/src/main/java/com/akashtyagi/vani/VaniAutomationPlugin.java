@@ -28,15 +28,55 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.List;
+import org.json.JSONObject;
 
 /**
- * Native Android integration bridge for Vani v0.7.0.
+ * Native Android integration bridge for Vani.
  * Exposes real OS permission status, settings deep links, AccessibilityService macro actions,
- * NotificationListenerService buffer, ForegroundService controls, torch, alarm/timer, share and app list.
+ * NotificationListenerService buffer, MediaSession now-playing, ForegroundService controls,
+ * torch, alarm/timer, share, app list, and lifecycle-safe VaniSystemEventsReceiver bridge.
  */
 @CapacitorPlugin(name = "VaniAutomation")
 public class VaniAutomationPlugin extends Plugin {
     private static volatile Ringtone activeFinderRing;
+    private VaniSystemEventsReceiver dynamicEventsReceiver;
+
+    @Override
+    public void load() {
+        super.load();
+        Context ctx = getContext();
+        if (ctx == null) return;
+        VaniSystemEventsReceiver.setEventListener(payload -> {
+            try {
+                notifyListeners("systemEvent", new JSObject(payload.toString()));
+            } catch (Exception ignored) {
+            }
+        });
+        try {
+            dynamicEventsReceiver = new VaniSystemEventsReceiver();
+            ContextCompat.registerReceiver(
+                ctx.getApplicationContext(),
+                dynamicEventsReceiver,
+                VaniSystemEventsReceiver.buildDynamicFilter(ctx),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            );
+        } catch (Exception ignored) {
+            dynamicEventsReceiver = null;
+        }
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        VaniSystemEventsReceiver.setEventListener(null);
+        if (dynamicEventsReceiver != null && getContext() != null) {
+            try {
+                getContext().getApplicationContext().unregisterReceiver(dynamicEventsReceiver);
+            } catch (Exception ignored) {
+            }
+            dynamicEventsReceiver = null;
+        }
+        super.handleOnDestroy();
+    }
 
     @PluginMethod
     public void getPermissionStatus(PluginCall call) {
@@ -438,6 +478,109 @@ public class VaniAutomationPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void openQuickSettings(PluginCall call) {
+        VaniAccessibilityService svc = VaniAccessibilityService.getInstance();
+        if (svc == null) {
+            call.reject("Accessibility service not enabled.");
+            return;
+        }
+        JSObject out = new JSObject();
+        out.put("ok", svc.openQuickSettings());
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void takeScreenshot(PluginCall call) {
+        VaniAccessibilityService svc = VaniAccessibilityService.getInstance();
+        if (svc == null) {
+            call.reject("Accessibility service not enabled.");
+            return;
+        }
+        boolean ok = svc.takeScreenshot();
+        JSObject out = new JSObject();
+        out.put("ok", ok);
+        if (!ok && Build.VERSION.SDK_INT < 30) {
+            out.put("reason", "Screenshot action requires Android 11 (API 30) or higher.");
+        }
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void listVisibleActions(PluginCall call) {
+        VaniAccessibilityService svc = VaniAccessibilityService.getInstance();
+        if (svc == null) {
+            call.reject("Accessibility service not enabled.");
+            return;
+        }
+        JSObject out = new JSObject();
+        try {
+            out.put("actions", new JSArray(svc.listVisibleActions().toString()));
+        } catch (Exception e) {
+            out.put("actions", new JSArray());
+        }
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void stopAutomation(PluginCall call) {
+        VaniAccessibilityService.stopAutomation();
+        JSObject out = new JSObject();
+        out.put("stopped", true);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void getNowPlaying(PluginCall call) {
+        try {
+            JSObject out = new JSObject(VaniNotificationListener.getNowPlaying(getContext()).toString());
+            call.resolve(out);
+        } catch (Exception e) {
+            JSObject out = new JSObject();
+            out.put("available", false);
+            out.put("playing", false);
+            call.resolve(out);
+        }
+    }
+
+    @PluginMethod
+    public void getSystemEventPrefs(PluginCall call) {
+        try {
+            call.resolve(new JSObject(VaniSystemEventsReceiver.getPrefsJson(getContext()).toString()));
+        } catch (Exception e) {
+            call.reject("Could not read event prefs: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void setSystemEventPrefs(PluginCall call) {
+        try {
+            VaniSystemEventsReceiver.updatePrefs(getContext(), new JSONObject(call.getData().toString()));
+            call.resolve(new JSObject(VaniSystemEventsReceiver.getPrefsJson(getContext()).toString()));
+        } catch (Exception e) {
+            call.reject("Could not save event prefs: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void getSystemEventHistory(PluginCall call) {
+        JSObject out = new JSObject();
+        try {
+            out.put("items", new JSArray(VaniSystemEventsReceiver.getHistory(getContext()).toString()));
+        } catch (Exception e) {
+            out.put("items", new JSArray());
+        }
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void clearSystemEventHistory(PluginCall call) {
+        VaniSystemEventsReceiver.clearHistory(getContext());
+        JSObject out = new JSObject();
+        out.put("ok", true);
+        call.resolve(out);
+    }
+
+    @PluginMethod
     public void replyNotification(PluginCall call) {
         String key = call.getString("key", "");
         String text = call.getString("text", "");
@@ -544,6 +687,48 @@ public class VaniAutomationPlugin extends Plugin {
             case "apps": action = Settings.ACTION_APPLICATION_SETTINGS; break;
             case "location": action = Settings.ACTION_LOCATION_SOURCE_SETTINGS; break;
             case "privacy": action = Settings.ACTION_PRIVACY_SETTINGS; break;
+            case "security": action = Settings.ACTION_SECURITY_SETTINGS; break;
+            case "storage": action = Settings.ACTION_INTERNAL_STORAGE_SETTINGS; break;
+            case "app_permissions":
+                Intent appInfo = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));
+                appInfo.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try {
+                    getContext().startActivity(appInfo);
+                    JSObject okOut = new JSObject();
+                    okOut.put("opened", "app_permissions");
+                    call.resolve(okOut);
+                } catch (Exception e) {
+                    call.reject("Could not open app permissions: " + e.getMessage());
+                }
+                return;
+            case "write_settings":
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    Intent ws = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));
+                    ws.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try {
+                        getContext().startActivity(ws);
+                        JSObject okOut = new JSObject();
+                        okOut.put("opened", "write_settings");
+                        call.resolve(okOut);
+                    } catch (Exception e) {
+                        call.reject("Could not open write settings: " + e.getMessage());
+                    }
+                    return;
+                }
+                action = Settings.ACTION_DISPLAY_SETTINGS;
+                break;
+            case "downloads":
+                Intent dl = new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS);
+                dl.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try {
+                    getContext().startActivity(dl);
+                    JSObject okOut = new JSObject();
+                    okOut.put("opened", "downloads");
+                    call.resolve(okOut);
+                } catch (Exception e) {
+                    call.reject("Downloads app unavailable: " + e.getMessage());
+                }
+                return;
             case "accessibility": action = Settings.ACTION_ACCESSIBILITY_SETTINGS; break;
             case "notifications": action = Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS; break;
             default: action = Settings.ACTION_SETTINGS; break;

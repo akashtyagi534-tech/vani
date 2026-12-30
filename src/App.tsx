@@ -190,6 +190,11 @@ function Router() {
         else if (sub === 'files') page = <FilesTool />;
         else if (sub === 'whiteboard') page = <WhiteboardTool />;
         else if (sub === 'reports') page = <ReportsTool />;
+        else if (sub === 'reminders') page = (
+          <Suspense fallback={<RouteLoading />}>
+            <AutomationCenterScreen />
+          </Suspense>
+        );
         else page = <NotFound route={route} />;
         break;
       case 'settings':

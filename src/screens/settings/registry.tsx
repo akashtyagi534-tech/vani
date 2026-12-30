@@ -110,7 +110,10 @@ export const PAGE_ROWS: Record<string, SimpleRowSpec[]> = {
     },
   ],
   triggers: [
-    { kind: 'toggle', id: 'trg.lowBattery', title: 'Battery critical (10%)', sub: 'Har discharge me ek baar charging reminder', def: true },
+    { kind: 'toggle', id: 'trg.lowBattery', title: 'Battery critical (10%)', sub: 'Har discharge me ek baar urgent charging reminder', def: true },
+    { kind: 'toggle', id: 'trg.batteryLow20', title: 'Battery low (20%)', sub: '20% par Hinglish voice alert (native receiver)', def: true },
+    { kind: 'toggle', id: 'trg.batteryFull', title: 'Battery full (100%)', sub: 'Fully charged hone par alert (native receiver)', def: true },
+    { kind: 'toggle', id: 'trg.chargingDisconnect', title: 'Charging disconnect hone par', sub: 'Charger nikalne par alert (native receiver)', def: true },
     { kind: 'toggle', id: 'trg.batterySaverOn', title: 'Battery saver on', sub: 'Phone saver me jaane par alert', def: false },
     { kind: 'toggle', id: 'trg.batterySaverOff', title: 'Battery saver off', sub: 'Normal power wapas aane par alert', def: false },
     { kind: 'toggle', id: 'trg.headphonesIn', title: 'Headphones lage', sub: 'Audio wired/headset par switch hone par', def: false },

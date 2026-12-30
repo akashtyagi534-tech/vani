@@ -6,14 +6,18 @@ import {
 import { Section, Toggle } from '../../ui/kit';
 import { SettingsPageShell } from './Page';
 import {
-  VaniAudioEngine, VaniAutomation, VaniModels, VaniTts, isNativeAndroid,
+  VaniAudioEngine, VaniAutomation, VaniModels, VaniTools, VaniTts, isNativeAndroid,
   type NativeAudioEngineStatus, type NativeAudioTelemetryEvent, type NativeAutomationPermissionStatus,
-  type NativeDiagnosticsResult, type NativeNotificationItem, type SettingsTarget,
+  type NativeDeviceStatus, type NativeDiagnosticsResult, type NativeNotificationItem,
+  type NativeSystemEventPayload, type NativeSystemEventPrefs, type SettingsTarget,
 } from '../../lib/native';
 import { BUILTIN_MACROS, executeMacro, type MacroDef, type MacroRunResult } from '../../lib/macros/engine';
 import { EXCLUDED_PROPRIETARY_ASSETS, OPEN_SOURCE_MODELS, formatBytes } from '../../lib/models/manager';
 import { VOICE_GUIDE_COPY, evaluateVoiceSample, resolveGuideLang } from '../../lib/voice/guardian';
-import { getHybridTtsStatus, loadSttMode, loadTtsAdapterConfig } from '../../lib/voice';
+import {
+  clearCommandHistory, getFailedCommands, getHybridTtsStatus, getSkillExecutionHistory,
+  loadCommandHistory, loadSttMode, loadTtsAdapterConfig,
+} from '../../lib/voice';
 import { loadUsageLedger, summarizeUsage } from '../../lib/ai/usage';
 import { useApp } from '../../store/AppStore';
 
@@ -29,6 +33,21 @@ export function AutomationMacrosPage() {
   const [macroParam, setMacroParam] = useState('');
   const [macroResult, setMacroResult] = useState<MacroRunResult | null>(null);
   const [runningMacro, setRunningMacro] = useState(false);
+  const [eventPrefs, setEventPrefs] = useState<NativeSystemEventPrefs>({
+    userName: 'Akash',
+    chargerConnected: true,
+    chargerDisconnected: true,
+    batteryLow: true,
+    batteryCritical: true,
+    batteryFull: true,
+    headphonesIn: false,
+    headphonesOut: false,
+    btConnect: false,
+    btDisconnect: false,
+    speakNativeFallback: false,
+    cooldownSec: 120,
+  });
+  const [eventHistory, setEventHistory] = useState<NativeSystemEventPayload[]>([]);
 
   const refresh = async () => {
     if (!native) {
@@ -40,6 +59,22 @@ export function AutomationMacrosPage() {
       setNotice('');
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Status check failed.');
+    }
+    try { setEventPrefs(await VaniAutomation.getSystemEventPrefs()); } catch { /* ignore */ }
+    try {
+      const h = await VaniAutomation.getSystemEventHistory();
+      setEventHistory(h.items ?? []);
+    } catch { /* ignore */ }
+  };
+
+  const updateEventPref = async (patch: Partial<NativeSystemEventPrefs>) => {
+    const next = { ...eventPrefs, ...patch };
+    setEventPrefs(next);
+    if (!native) return;
+    try {
+      setEventPrefs(await VaniAutomation.setSystemEventPrefs(patch));
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Event preference save nahi hui.');
     }
   };
 
@@ -228,6 +263,46 @@ export function AutomationMacrosPage() {
           >
             <AlarmClock size={14} /> 1m Timer
           </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => {
+              if (!native) setNotice('Quick Settings sirf Android app me khulta hai.');
+              else void VaniAutomation.openQuickSettings().then((r) => setNotice(r.ok ? 'Quick Settings opened.' : 'Accessibility enable karo.')).catch((e: Error) => setNotice(e.message));
+            }}
+          >
+            Quick Settings
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => {
+              if (!native) setNotice('Screenshot sirf Android 11+ phone par available hai.');
+              else void VaniAutomation.takeScreenshot().then((r) => setNotice(r.ok ? 'Screenshot captured.' : (r.reason || 'Accessibility enable karo.'))).catch((e: Error) => setNotice(e.message));
+            }}
+          >
+            Screenshot
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => {
+              if (!native) setNotice('Now Playing sirf Android app me milta hai.');
+              else void VaniAutomation.getNowPlaying().then((r) => setNotice(r.available ? `${r.playing ? 'Playing' : 'Paused'}: ${r.title || r.pkg} ${r.artist ? '— ' + r.artist : ''}` : 'Active MediaSession nahi mila (Notification Access check karo).')).catch((e: Error) => setNotice(e.message));
+            }}
+          >
+            Now Playing
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => {
+              if (!native) setNotice('Automation stop signal sent (preview).');
+              else void VaniAutomation.stopAutomation().then(() => setNotice('Automation stop signal sent.'));
+            }}
+          >
+            <Square size={13} /> Stop Automation
+          </button>
         </div>
         {screenPreview && (
           <pre className="card card-tight mt-2 text-[0.78rem] whitespace-pre-wrap break-words" style={{ fontFamily: 'var(--font-mono)' }}>
@@ -240,6 +315,66 @@ export function AutomationMacrosPage() {
               <div key={n.key} className="card card-tight text-[0.8rem]">
                 <div className="font-semibold">{n.title}</div>
                 <div className="tiny">{n.text} · {n.pkg}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Section>
+
+      <Section title="Battery & Device Announcements" hint="Lifecycle-safe Android BroadcastReceiver (no polling)">
+        <div className="card grid gap-2.5">
+          <div className="flex items-center gap-2">
+            <label className="tiny shrink-0" htmlFor="evt-name">Announcement naam:</label>
+            <input
+              id="evt-name"
+              className="input"
+              style={{ height: 34, fontSize: '0.82rem' }}
+              value={eventPrefs.userName}
+              onChange={(e) => void updateEventPref({ userName: e.target.value })}
+              placeholder="Akash"
+            />
+          </div>
+          {(
+            [
+              ['chargerConnected', 'Charger connected', 'e.g. "Akash, phone charging par lag gaya hai."'],
+              ['chargerDisconnected', 'Charger disconnected', 'e.g. "Akash, charging disconnect ho gayi hai."'],
+              ['batteryLow', 'Battery low (20%)', 'e.g. "Akash, battery 20 percent reh gayi hai."'],
+              ['batteryCritical', 'Battery critical (10%)', 'Urgent charge reminder'],
+              ['batteryFull', 'Battery full (100%)', 'e.g. "Akash, phone fully charged ho gaya hai."'],
+              ['headphonesIn', 'Headphones connected', 'Wired headset plugged in'],
+              ['headphonesOut', 'Headphones disconnected', 'Wired headset removed'],
+              ['btConnect', 'Bluetooth connected', 'Requires BLUETOOTH_CONNECT on Android 12+'],
+              ['btDisconnect', 'Bluetooth disconnected', 'Requires BLUETOOTH_CONNECT on Android 12+'],
+              ['speakNativeFallback', 'Background native TTS fallback', 'Opt-in one-shot OS TTS when app is closed'],
+            ] as const
+          ).map(([key, title, sub]) => (
+            <div key={key} className="flex items-center justify-between gap-2 py-0.5">
+              <div className="min-w-0">
+                <div className="text-[0.84rem] font-semibold">{title}</div>
+                <div className="tiny">{sub}</div>
+              </div>
+              <Toggle on={Boolean(eventPrefs[key])} onChange={(v) => void updateEventPref({ [key]: v })} label={title} />
+            </div>
+          ))}
+        </div>
+        {eventHistory.length > 0 && (
+          <div className="card card-tight mt-2 grid gap-1.5">
+            <div className="flex items-center justify-between">
+              <span className="tiny font-bold">Recent System Events ({eventHistory.length})</span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  if (!native) return;
+                  void VaniAutomation.clearSystemEventHistory().then(() => setEventHistory([]));
+                }}
+              >
+                <Trash2 size={12} /> Clear
+              </button>
+            </div>
+            {eventHistory.slice(0, 8).map((ev, idx) => (
+              <div key={`${ev.type}-${ev.ts}-${idx}`} className="tiny">
+                <strong>{ev.title}:</strong> {ev.message}
               </div>
             ))}
           </div>
@@ -564,12 +699,16 @@ export function SystemStatusPage() {
   const native = isNativeAndroid();
   const [os, setOs] = useState<NativeAutomationPermissionStatus | null>(null);
   const [audio, setAudio] = useState<NativeAudioEngineStatus | null>(null);
+  const [devStatus, setDevStatus] = useState<NativeDeviceStatus | null>(null);
   const [voiceLangs, setVoiceLangs] = useState<{ hi: boolean; en: boolean; bn: boolean } | null>(null);
+  const [cmdTick, setCmdTick] = useState(0);
 
   const load = async () => {
+    setCmdTick((n) => n + 1);
     if (!native) return;
     try { setOs(await VaniAutomation.getPermissionStatus()); } catch { /* ignore */ }
     try { setAudio(await VaniAudioEngine.getStatus()); } catch { /* ignore */ }
+    try { setDevStatus(await VaniTools.deviceStatus()); } catch { /* ignore */ }
     try {
       const r = await VaniTts.getVoices();
       const locs = r.voices.map((v) => v.locale.toLowerCase());
@@ -591,7 +730,32 @@ export function SystemStatusPage() {
   const sttMode = loadSttMode();
   const usageLedger = loadUsageLedger();
   const usageSummary = summarizeUsage(usageLedger);
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const cmdHistory = cmdTick >= 0 ? loadCommandHistory() : [];
+  const skillHistory = cmdTick >= 0 ? getSkillExecutionHistory() : [];
+  const failedHistory = cmdTick >= 0 ? getFailedCommands() : [];
   const items: StatusItem[] = [
+    {
+      name: isOffline ? 'Network Mode: OFFLINE (Local-First Active)' : 'Network Mode: ONLINE (Local-First Active)',
+      tone: isOffline ? 'partial' : 'working',
+      detail: isOffline
+        ? 'Internet offline hai. Class 1 device commands & Class 2 local knowledge/skills bina internet aur bina API key ke chal rahe hain.'
+        : 'Class 1 device commands (torch, battery, volume, brightness, media, nav, apps) ab bhi seedha LOCAL chalte hain — zero unnecessary cloud calls.',
+    },
+    ...(devStatus
+      ? [
+          {
+            name: 'Device Capabilities & Sensors (Live)',
+            tone: 'working' as StatusTone,
+            detail: `Battery ${devStatus.battery}%${devStatus.charging ? ` (charging${devStatus.pluggedSource && devStatus.pluggedSource !== 'none' ? ` · ${devStatus.pluggedSource.toUpperCase()}` : ''})` : ''}`
+              + `${typeof devStatus.temperatureC === 'number' ? ` · ${devStatus.temperatureC}°C` : ''}`
+              + `${devStatus.health ? ` · Health: ${devStatus.health}` : ''}`
+              + `${typeof devStatus.storageFreeMb === 'number' && typeof devStatus.storageTotalMb === 'number' ? ` · Storage: ${(devStatus.storageFreeMb / 1024).toFixed(1)}/${(devStatus.storageTotalMb / 1024).toFixed(1)} GB free` : ''}`
+              + `${typeof devStatus.brightness === 'number' ? ` · Brightness: ${devStatus.brightness}%` : ''}`
+              + ` · SDK ${devStatus.sdk} (${devStatus.model}).`,
+          },
+        ]
+      : []),
     {
       name: 'STT Engine (Android Speech / Offline Vosk)',
       tone: sttMode === 'vosk-offline' ? 'partial' : 'working',
@@ -729,6 +893,64 @@ export function SystemStatusPage() {
           </div>
         ))}
       </div>
+
+      <Section title="Local Command History" hint={`${cmdHistory.length} total · ${skillHistory.length} skills · ${failedHistory.length} failed`}>
+        <div className="card grid gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="tiny">
+              Zero cloud dependency for Class 1/2 entries. Secrets never stored.
+            </span>
+            {cmdHistory.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-sm shrink-0"
+                onClick={() => {
+                  clearCommandHistory();
+                  setCmdTick((n) => n + 1);
+                }}
+              >
+                <Trash2 size={12} /> Clear
+              </button>
+            )}
+          </div>
+          {cmdHistory.length === 0 ? (
+            <div className="tiny muted">Abhi koi local command run nahi hui hai.</div>
+          ) : (
+            <div className="grid gap-1.5">
+              {cmdHistory.slice(0, 12).map((c) => (
+                <div key={c.id} className="tiny">
+                  <strong>{c.ok ? '✓' : '✕'} [{c.executionClass}]</strong> “{c.input}” → {c.label} ({Math.round(c.confidence * 100)}%)
+                  <div className="muted">{c.summary}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Section>
+
+      {skillHistory.length > 0 && (
+        <Section title="Skill Execution History" hint={`${skillHistory.length} run(s)`}>
+          <div className="card grid gap-1.5">
+            {skillHistory.slice(0, 8).map((c) => (
+              <div key={c.id} className="tiny">
+                <strong>{c.skillName || c.label}:</strong> “{c.input}” — {c.ok ? 'ok' : 'blocked/failed'}
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
+
+      {failedHistory.length > 0 && (
+        <Section title="Failed Command Report" hint={`${failedHistory.length} issue(s)`}>
+          <div className="card grid gap-1.5">
+            {failedHistory.slice(0, 8).map((c) => (
+              <div key={c.id} className="tiny" style={{ color: 'var(--warn)' }}>
+                <strong>{c.label}:</strong> “{c.input}” — {c.summary}
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
     </SettingsPageShell>
   );
 }

@@ -3,6 +3,18 @@ import { isNativeAndroid, VaniTools, type NativeReminder } from '../native';
 export type DeviceStatus = {
   battery: number;
   charging: boolean;
+  temperatureC?: number;
+  voltageMv?: number;
+  health?: string;
+  batteryStatus?: string;
+  pluggedSource?: string;
+  storageTotalMb?: number;
+  storageFreeMb?: number;
+  brightness?: number;
+  canWriteSettings?: boolean;
+  isMusicActive?: boolean;
+  alarmVolumePercent?: number;
+  ringVolumePercent?: number;
   online: boolean;
   network: string;
   volume?: number;
@@ -25,7 +37,7 @@ export type NotificationState = 'granted' | 'denied' | 'unsupported';
 export interface DeviceBridge {
   readonly kind: 'native' | 'web';
   status(): Promise<DeviceStatus>;
-  setVolume(input: { level?: number; action?: string }): Promise<{ level: number; max: number; percent: number }>;
+  setVolume(input: { level?: number; action?: string; stream?: 'music' | 'alarm' | 'ring' | 'notification' }): Promise<{ level: number; max: number; percent: number; stream?: string }>;
   setRinger(mode: string): Promise<{ ringer: string }>;
   mediaControl(action: string): Promise<{ action: string }>;
   vibrate(ms: number): Promise<{ ms: number }>;
@@ -74,6 +86,18 @@ export function createNativeDeviceBridge(): DeviceBridge {
       return {
         battery: Number(s?.battery ?? 0),
         charging: Boolean(s?.charging),
+        temperatureC: typeof s?.temperatureC === 'number' ? s.temperatureC : undefined,
+        voltageMv: typeof s?.voltageMv === 'number' ? s.voltageMv : undefined,
+        health: typeof s?.health === 'string' ? s.health : undefined,
+        batteryStatus: typeof s?.batteryStatus === 'string' ? s.batteryStatus : undefined,
+        pluggedSource: typeof s?.pluggedSource === 'string' ? s.pluggedSource : undefined,
+        storageTotalMb: typeof s?.storageTotalMb === 'number' ? s.storageTotalMb : undefined,
+        storageFreeMb: typeof s?.storageFreeMb === 'number' ? s.storageFreeMb : undefined,
+        brightness: typeof s?.brightness === 'number' ? s.brightness : undefined,
+        canWriteSettings: typeof s?.canWriteSettings === 'boolean' ? s.canWriteSettings : undefined,
+        isMusicActive: typeof s?.isMusicActive === 'boolean' ? s.isMusicActive : undefined,
+        alarmVolumePercent: typeof s?.alarmVolumePercent === 'number' ? s.alarmVolumePercent : undefined,
+        ringVolumePercent: typeof s?.ringVolumePercent === 'number' ? s.ringVolumePercent : undefined,
         online: Boolean(s?.online),
         network: String(s?.network ?? 'unknown'),
         volume: typeof s?.volume === 'number' ? s.volume : undefined,
@@ -89,8 +113,9 @@ export function createNativeDeviceBridge(): DeviceBridge {
         const res = await VaniTools.setVolume({
           ...(typeof input.level === 'number' ? { level: input.level } : {}),
           ...(input.action ? { action: input.action } : {}),
+          ...(input.stream ? { stream: input.stream } : {}),
         });
-        return { level: Number(res?.level ?? 0), max: Number(res?.max ?? 1), percent: Number(res?.percent ?? 0) };
+        return { level: Number(res?.level ?? 0), max: Number(res?.max ?? 1), percent: Number(res?.percent ?? 0), stream: res?.stream };
       } catch (err) {
         throw new Error(errText(err, 'Volume change nahi ho paya.'));
       }

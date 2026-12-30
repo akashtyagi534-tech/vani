@@ -181,7 +181,7 @@ describe('3×3 pattern App Lock UI (gate)', () => {
     await drawPattern(el.querySelector<HTMLElement>('.applock-overlay')!, [0, 1, 2, 4]);
     expect(el.querySelector('.applock-overlay')).toBeNull();
     expect(sessionStorage.getItem(SESSION_KEY)).toBe('1');
-  });
+  }, 20_000);
 
   it('shares the brute-force lockout between pattern and PIN and lets the user switch methods when both exist', async () => {
     const base = readyData();

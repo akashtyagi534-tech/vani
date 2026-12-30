@@ -68,6 +68,13 @@ public class VaniReminderReceiver extends BroadcastReceiver {
             // still try to notify with the fallback title
         }
 
+        VaniSystemEventsReceiver.recordExternalEvent(
+            context,
+            "reminder_fired",
+            title,
+            body.isEmpty() ? ("Reminder: " + title) : (title + " — " + body)
+        );
+
         try {
             NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;

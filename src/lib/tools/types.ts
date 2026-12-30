@@ -46,6 +46,7 @@ export type ToolContext = {
   installedPlugins?: Record<string, InstalledPluginState>;
   ragSearch?: (query: string, limit?: number) => string;
   ragAddNote?: (title: string, text: string) => void;
+  memories?: string[];
 };
 
 export type ToolDefinition = {

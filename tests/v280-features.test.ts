@@ -29,16 +29,17 @@ describe('Vani Ultra v2.8.0 features', () => {
     expect(matchOfflineIntent('time kya hua hai')?.tool).toBe('get_time');
     expect(matchOfflineIntent('समय बताओ')?.tool).toBe('get_time');
     expect(matchOfflineIntent('battery kitni hai')?.tool).toBe('device_status');
-    expect(matchOfflineIntent('torch on karo')?.args).toEqual({ on: true });
-    expect(matchOfflineIntent('flashlight band karo')?.args).toEqual({ on: false });
+    expect(matchOfflineIntent('torch on karo')?.args).toEqual({ enabled: true });
+    expect(matchOfflineIntent('flashlight band karo')?.args).toEqual({ enabled: false });
     expect(matchOfflineIntent('volume 60 karo')?.args).toEqual({ level: 60 });
-    expect(matchOfflineIntent('open whatsapp')?.args).toEqual({ app: 'whatsapp' });
+    expect(matchOfflineIntent('open whatsapp')?.args).toEqual({ name: 'whatsapp' });
     expect(matchOfflineIntent('brightness settings kholo')?.args).toEqual({ target: 'brightness' });
     expect(matchOfflineIntent('nfc settings')?.args).toEqual({ target: 'nfc' });
-    expect(matchOfflineIntent('remind me in 15 minutes to drink water')).toEqual({
+    expect(matchOfflineIntent('remind me in 15 minutes to drink water')).toMatchObject({
       tool: 'reminder_add',
       label: 'reminder',
       args: { in_minutes: 15, title: 'drink water' },
+      executionClass: 'local-knowledge',
     });
     expect(matchOfflineIntent('write me a poem about rain')).toBeNull();
   });

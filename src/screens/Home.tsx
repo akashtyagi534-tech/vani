@@ -33,9 +33,7 @@ import {
 import {
   GF_AGE_CONFIRMED_KEY,
   GF_MODE_ACTIVE_KEY,
-  VOICE_MODE_BLOCKED_REPLY,
   isMinorSafetyTrigger,
-  isVoiceModeChangeBlocked,
   relationshipPromptBlock,
   resolveEffectiveRelationshipMode,
 } from '../lib/relationshipMode';
@@ -81,12 +79,21 @@ export function HomeScreen() {
   const [weatherInfo, setWeatherInfo] = useState<{ temp: string; label: string; humidity: string } | null>(null);
   const [weatherBusy, setWeatherBusy] = useState(false);
   const [nowTick, setNowTick] = useState(() => new Date());
+  const [isNetOffline, setIsNetOffline] = useState(
+    () => typeof navigator !== 'undefined' && navigator.onLine === false,
+  );
   const liveRetryRef = useRef(0);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowTick(new Date()), 30_000);
+    const onOnline = () => setIsNetOffline(false);
+    const onOffline = () => setIsNetOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
     return () => {
       window.clearInterval(id);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
     };
   }, []);
 
@@ -272,55 +279,67 @@ export function HomeScreen() {
       device: getDeviceBridge(),
       installedSkills: cur.installedSkills,
       installedPlugins: cur.installedPlugins,
+      memories: cur.memories.map((m) => m.text),
     };
 
     const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
-    if (!key || isOffline) {
-      setLiveThinking(true);
-      void runOfflineCommand(trimmed, toolCtx).then((off) => {
+
+    // Vani Ultra 4.0: ALWAYS try deterministic local Class 1 / Class 2 execution FIRST,
+    // even when internet is ON and a cloud AI key is configured (zero wasted cloud calls).
+    setLiveThinking(true);
+    void runOfflineCommand(trimmed, toolCtx, { allowSkillFallback: !key || isOffline }).then((off) => {
+      if (off.handled && off.intent && off.outcome) {
         setLiveThinking(false);
-        if (off.handled && off.intent && off.outcome) {
-          const reply = off.outcome.summary;
-          setLiveReplyText(reply);
-          setLiveChips([{ name: off.intent.tool, label: off.intent.label, ok: off.outcome.ok && !off.outcome.blocked }]);
-          dispatch({
-            type: 'APPEND_REPLY',
-            conversationId: convId,
-            messageId: assistantId,
-            delta: reply,
-          });
-          dispatch({
-            type: 'END_REPLY',
-            conversationId: convId,
-            messageId: assistantId,
-            patch: { pending: false },
-          });
-          dispatch({
-            type: 'LOG_DECISION',
-            entry: {
-              id: makeId('log'),
-              ts: Date.now(),
-              kind: off.outcome.blocked ? 'blocked' : off.outcome.ok ? 'action' : 'info',
-              title: `${off.intent.label} (offline)`,
-              why: reply,
-              tool: off.intent.tool,
-            },
-          });
-          if (liveActiveRef.current) awaitingLiveTtsRef.current = true;
-          void enqueueSpeechChunk({
-            sessionId: assistantId,
-            text: reply,
-            lang: voiceLang,
-            rate: cur.settings.ttsRate,
-            pitch: cur.settings.pitch,
-            voice: savedVoice || undefined,
-          }).catch(() => { awaitingLiveTtsRef.current = false; });
-          finishSpeechQueue(assistantId);
-          return;
-        }
+        const reply = off.outcome.summary;
+        const modeTag = off.executionClass === 'local-knowledge' ? 'Local Knowledge' : 'Local';
+        setLiveReplyText(reply);
+        setLiveChips([
+          { name: off.intent.tool, label: `${off.intent.label} · ${modeTag}`, ok: off.outcome.ok && !off.outcome.blocked },
+        ]);
+        dispatch({
+          type: 'APPEND_REPLY',
+          conversationId: convId,
+          messageId: assistantId,
+          delta: reply,
+        });
+        dispatch({
+          type: 'END_REPLY',
+          conversationId: convId,
+          messageId: assistantId,
+          patch: {
+            pending: false,
+            tools: [{ name: off.intent.tool, label: off.intent.label, ok: off.outcome.ok && !off.outcome.blocked }],
+          },
+        });
+        dispatch({
+          type: 'LOG_DECISION',
+          entry: {
+            id: makeId('log'),
+            ts: Date.now(),
+            kind: off.outcome.blocked ? 'blocked' : off.outcome.ok ? 'action' : 'info',
+            title: `${off.intent.label} (${modeTag.toLowerCase()})`,
+            why: reply,
+            tool: off.intent.tool,
+          },
+        });
+        if (liveActiveRef.current) awaitingLiveTtsRef.current = true;
+        void enqueueSpeechChunk({
+          sessionId: assistantId,
+          text: reply,
+          lang: voiceLang,
+          rate: cur.settings.ttsRate,
+          pitch: cur.settings.pitch,
+          voice: savedVoice || undefined,
+        }).catch(() => { awaitingLiveTtsRef.current = false; });
+        finishSpeechQueue(assistantId);
+        return;
+      }
+
+      if (!key || isOffline) {
+        setLiveThinking(false);
         const err = !key
           ? missingKeyError(PROVIDER_LABELS[provider])
-          : { code: 'offline', message: 'Internet offline hai — offline commands (time, battery, torch, volume, open app, reminder) bina key ke chalte hain.' };
+          : { code: 'offline', message: 'Internet offline hai — live research ya cloud AI abhi nahi chal sakta. Local commands (torch, battery, volume, brightness, media, camera, back, scroll, apps, reminders) bina internet ke chalte hain.' };
         dispatch({
           type: 'END_REPLY',
           conversationId: convId,
@@ -330,28 +349,13 @@ export function HomeScreen() {
         setLiveError({ code: err.code, message: err.message });
         liveActiveRef.current = false;
         setLiveActive(false);
-      });
-      return;
-    }
+        return;
+      }
 
-    if (isVoiceModeChangeBlocked(trimmed)) {
-      const guardId = makeId('guard');
-      setLiveUserText(trimmed);
-      setLiveReplyText(VOICE_MODE_BLOCKED_REPLY);
-      setLiveError(null);
-      if (liveActiveRef.current) awaitingLiveTtsRef.current = true;
-      void enqueueSpeechChunk({
-        sessionId: guardId,
-        text: VOICE_MODE_BLOCKED_REPLY,
-        lang: voiceLang,
-        rate: settings.ttsRate,
-        pitch: settings.pitch,
-        voice: savedVoice || undefined,
-      }).catch(() => { awaitingLiveTtsRef.current = false; });
-      finishSpeechQueue(guardId);
-      return;
-    }
+      startOnlineTurn();
+    });
 
+    const startOnlineTurn = () => {
     const existingConv = cur.conversations.find((c) => c.id === convId);
     const history = [
       ...(existingConv?.messages ?? [])
@@ -508,6 +512,7 @@ export function HomeScreen() {
           patch: { pending: false, errorCode: aiErr.code, error: aiErr.message },
         });
       });
+    };
   };
 
   const dictation = useDictation({
@@ -629,6 +634,49 @@ export function HomeScreen() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tts.speaking, liveActive, settings.bargeIn, dictation.listening]);
+
+  // Listen to native battery/charging/headset/Bluetooth system events while foregrounded.
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    let alive = true;
+    let handle: { remove: () => Promise<void> } | null = null;
+    void VaniAutomation.addListener('systemEvent', (ev) => {
+      if (!alive || !ev?.message) return;
+      setLiveReplyText(ev.message);
+      setLiveChips([{ name: ev.type, label: ev.title || 'System Event', ok: true }]);
+      dispatch({
+        type: 'LOG_DECISION',
+        entry: {
+          id: makeId('log'),
+          ts: ev.ts || Date.now(),
+          kind: 'info',
+          title: ev.title || 'System Event',
+          why: ev.message,
+          tool: ev.type,
+        },
+      });
+      if (ev.shouldSpeak && !dictation.listening) {
+        const sid = makeId('sys');
+        void enqueueSpeechChunk({
+          sessionId: sid,
+          text: ev.message,
+          lang: voiceLang,
+          rate: dataRef.current.settings.ttsRate,
+          pitch: dataRef.current.settings.pitch,
+          voice: savedVoice || undefined,
+        }).catch(() => {});
+        finishSpeechQueue(sid);
+      }
+    }).then((h) => {
+      if (alive) handle = h;
+      else void h.remove();
+    }).catch(() => {});
+    return () => {
+      alive = false;
+      void handle?.remove().catch(() => {});
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Seamless Maya loop: subscribe directly to TTS controller (never misses rapid true->false transitions batched by React 19).
   useEffect(() => {
@@ -952,10 +1000,18 @@ export function HomeScreen() {
         <Lock size={15} className="accent shrink-0" />
         <div className="flex-1 min-w-0">
           <div className="text-[0.76rem] font-extrabold leading-tight truncate">
-            {hasKey ? `BYOK active · ${providerLabel}` : `Free mode · ${providerLabel} key add karo`}
+            {isNetOffline
+              ? 'Offline Mode · Local commands ON'
+              : hasKey
+                ? `Online · ${providerLabel} BYOK`
+                : `Online · Local commands free`}
           </div>
           <div className="tiny truncate">
-            {isGeminiPinned ? 'Gemini 2.5 Flash ✓ · Offline tools ready' : `${activeModel} · Offline tools ready`}
+            {isNetOffline
+              ? 'Torch, battery, volume, media & skills bina internet'
+              : isGeminiPinned
+                ? 'Gemini 2.5 Flash ✓ · Local-first router active'
+                : `${activeModel} · Local-first router active`}
           </div>
         </div>
         <button
@@ -1148,7 +1204,7 @@ export function HomeScreen() {
           </div>
         </button>
 
-        <button type="button" className="home-mini-card" onClick={() => navigate('tools/reminders')}>
+        <button type="button" className="home-mini-card" onClick={() => navigate('automation')}>
           <div className="tiny flex items-center gap-1 font-semibold">
             <Sparkles size={12} className="accent" /> Aaj
           </div>

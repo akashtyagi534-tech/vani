@@ -29,7 +29,7 @@ import { buildSkillIndexPrompt } from '../lib/skills/engine';
 import { LoaderCircle } from 'lucide-react';
 import {
   SentenceStreamBuffer, enqueueSpeechChunk, finishSpeechQueue, idleTimeoutMs, resolveVoiceLang,
-  speakText, stopSpeaking as stopTtsPlayback, useDictation, useTts,
+  runOfflineCommand, speakText, stopSpeaking as stopTtsPlayback, useDictation, useTts,
   type Dictation,
 } from '../lib/voice';
 
@@ -226,6 +226,73 @@ export function ChatScreen() {
       message: { id: assistantId, role: 'vani', text: '', ts: Date.now(), provider, model, pending: true },
     });
 
+    const latestUserText = history[history.length - 1]?.text ?? '';
+    const autoSpeak = settings.autoSpeak;
+    const agentEnabled = (id: string) => data.flags['tools.enabled'] !== false && data.agents[id] !== false;
+    const toolCtx: ToolContext = {
+      agentEnabled,
+      saveMemory: (text, tag) => {
+        dispatch({ type: 'ADD_MEMORY', note: { id: makeId('mem'), text, tag, createdAt: Date.now() } });
+      },
+      addStudyCard: (question, answer) => {
+        dispatch({
+          type: 'ADD_STUDY_CARD',
+          card: { id: makeId('card'), question, answer, known: false, createdAt: Date.now() },
+        });
+      },
+      device: getDeviceBridge(),
+      installedSkills: data.installedSkills,
+      installedPlugins: data.installedPlugins,
+      memories: data.memories.map((m) => m.text),
+    };
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+
+    const finishWithOffline = async (): Promise<boolean> => {
+      const off = await runOfflineCommand(latestUserText, toolCtx, { allowSkillFallback: !key || isOffline });
+      if (!off.handled || !off.intent || !off.outcome) return false;
+      const modeTag = off.executionClass === 'local-knowledge' ? 'Local Knowledge' : 'Local';
+      dispatch({
+        type: 'APPEND_REPLY',
+        conversationId: convId,
+        messageId: assistantId,
+        delta: off.outcome.summary,
+      });
+      dispatch({
+        type: 'END_REPLY',
+        conversationId: convId,
+        messageId: assistantId,
+        patch: {
+          pending: false,
+          tools: [{ name: off.intent.tool, label: `${off.intent.label} · ${modeTag}`, ok: off.outcome.ok && !off.outcome.blocked }],
+        },
+      });
+      dispatch({
+        type: 'LOG_DECISION',
+        entry: {
+          id: makeId('log'),
+          ts: Date.now(),
+          kind: off.outcome.blocked ? 'blocked' : off.outcome.ok ? 'action' : 'info',
+          title: `${off.intent.label} (${modeTag.toLowerCase()})`,
+          why: off.outcome.summary,
+          tool: off.intent.tool,
+        },
+      });
+      if (autoSpeak && off.outcome.summary.trim()) {
+        if (continuousRef.current && continuousConvRef.current === convId) awaitingTtsRef.current = true;
+        void enqueueSpeechChunk({
+          sessionId: assistantId,
+          text: off.outcome.summary,
+          lang: voiceLang,
+          rate: settings.ttsRate,
+          pitch: settings.pitch,
+          voice: savedVoice || undefined,
+        }).catch(() => { awaitingTtsRef.current = false; });
+        finishSpeechQueue(assistantId);
+      }
+      return true;
+    };
+
+    const runOnlineReply = () => {
     if (!key) {
       const err = missingKeyError(PROVIDER_LABELS[provider]);
       dispatch({
@@ -237,7 +304,20 @@ export function ChatScreen() {
       return;
     }
 
-    const latestUserText = history[history.length - 1]?.text ?? '';
+    if (isOffline) {
+      dispatch({
+        type: 'END_REPLY',
+        conversationId: convId,
+        messageId: assistantId,
+        patch: {
+          pending: false,
+          errorCode: 'offline',
+          error: 'Internet offline hai — live research/cloud AI abhi available nahi. Local commands (torch, battery, volume, media, camera, apps, reminders) offline chalte hain.',
+        },
+      });
+      return;
+    }
+
     if (isVoiceModeChangeBlocked(latestUserText)) {
       dispatch({
         type: 'END_REPLY',
@@ -281,23 +361,6 @@ export function ChatScreen() {
       toolHints: activeTools.map((t) => `${t.name}: ${t.description}`),
       skillsPrompt: buildSkillIndexPrompt(data.installedSkills),
     });
-    const autoSpeak = settings.autoSpeak;
-    const agentEnabled = (id: string) => data.flags['tools.enabled'] !== false && data.agents[id] !== false;
-    const toolCtx: ToolContext = {
-      agentEnabled,
-      saveMemory: (text, tag) => {
-        dispatch({ type: 'ADD_MEMORY', note: { id: makeId('mem'), text, tag, createdAt: Date.now() } });
-      },
-      addStudyCard: (question, answer) => {
-        dispatch({
-          type: 'ADD_STUDY_CARD',
-          card: { id: makeId('card'), question, answer, known: false, createdAt: Date.now() },
-        });
-      },
-      device: getDeviceBridge(),
-      installedSkills: data.installedSkills,
-      installedPlugins: data.installedPlugins,
-    };
     let chips: ChatToolChip[] = [];
     const speechBuf = new SentenceStreamBuffer();
     let queuedAnySpeech = false;
@@ -422,6 +485,12 @@ export function ChatScreen() {
           });
         }
       });
+    };
+
+    // Vani Ultra 4.0: Run deterministic local Class 1 / Class 2 commands FIRST (even when online & key set).
+    void finishWithOffline().then((handled) => {
+      if (!handled) runOnlineReply();
+    });
   };
 
   // Auto-answer when the newest message in the active chat is an unanswered user turn

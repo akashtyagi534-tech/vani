@@ -3,7 +3,13 @@ package com.akashtyagi.vani;
 import android.app.Notification;
 import android.app.PendingIntent;
 import android.app.RemoteInput;
+import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.MediaSessionManager;
+import android.media.session.PlaybackState;
 import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
@@ -144,5 +150,48 @@ public class VaniNotificationListener extends NotificationListenerService {
             BUFFER.clear();
             REPLY_ACTIONS.clear();
         }
+    }
+
+    public static JSONObject getNowPlaying(Context ctx) {
+        JSONObject out = new JSONObject();
+        try {
+            out.put("available", false);
+            out.put("playing", false);
+            VaniNotificationListener svc = instance;
+            if (!connected || svc == null || ctx == null) return out;
+            MediaSessionManager msm = (MediaSessionManager) ctx.getSystemService(Context.MEDIA_SESSION_SERVICE);
+            if (msm == null) return out;
+            ComponentName cn = new ComponentName(ctx.getPackageName(), VaniNotificationListener.class.getName());
+            List<MediaController> controllers = msm.getActiveSessions(cn);
+            if (controllers == null || controllers.isEmpty()) return out;
+            MediaController picked = controllers.get(0);
+            for (MediaController mc : controllers) {
+                PlaybackState ps = mc.getPlaybackState();
+                if (ps != null && ps.getState() == PlaybackState.STATE_PLAYING) {
+                    picked = mc;
+                    break;
+                }
+            }
+            MediaMetadata md = picked.getMetadata();
+            PlaybackState ps = picked.getPlaybackState();
+            boolean isPlaying = ps != null && ps.getState() == PlaybackState.STATE_PLAYING;
+            String title = md != null ? safeStr(md.getString(MediaMetadata.METADATA_KEY_TITLE)) : "";
+            String artist = md != null ? safeStr(md.getString(MediaMetadata.METADATA_KEY_ARTIST)) : "";
+            String album = md != null ? safeStr(md.getString(MediaMetadata.METADATA_KEY_ALBUM)) : "";
+            out.put("available", !title.isEmpty() || !artist.isEmpty());
+            out.put("playing", isPlaying);
+            out.put("title", title);
+            out.put("artist", artist);
+            out.put("album", album);
+            out.put("pkg", safeStr(picked.getPackageName()));
+        } catch (SecurityException | RuntimeException ignored) {
+            // Notification listener not granted or restricted on OEM ROM.
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    private static String safeStr(String s) {
+        return s == null ? "" : s.trim();
     }
 }

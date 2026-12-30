@@ -9,7 +9,7 @@ import { appendPluginLog } from '../plugins/PluginLoader';
 import type { InstalledPluginState } from '../plugins/types';
 import { formatRagCitations, loadRagStore, addDocument, saveRagStore, searchRag } from '../rag/engine';
 import { BUILTIN_MACROS, executeMacro } from '../macros/engine';
-import { VaniAutomation, isNativeAndroid } from '../native';
+import { VaniAutomation, VaniTools, isNativeAndroid } from '../native';
 
 function objectSchema(properties: Record<string, unknown>, required: string[] = []): Record<string, unknown> {
   return { type: 'object', properties, ...(required.length ? { required } : {}) };
@@ -65,10 +65,14 @@ const RINGER_LABEL: Record<string, string> = {
 
 const MEDIA_LABEL: Record<string, string> = {
   play: 'play',
+  resume: 'resume',
   pause: 'pause',
+  stop: 'stop',
   toggle: 'play/pause',
   next: 'next track',
   previous: 'previous track',
+  seek_forward: 'seek forward',
+  seek_backward: 'seek backward',
 };
 
 const MEMORY_TAGS = ['preference', 'date', 'person', 'note'];
@@ -102,8 +106,18 @@ export const TOOLS: ToolDefinition[] = [
     async execute(_args, ctx) {
       const s = await ctx.device.status();
       const bits: string[] = [];
-      if (s.battery >= 0) bits.push(`Battery ${s.battery}%${s.charging ? ' (charging)' : ''}`);
-      else bits.push('Battery info available nahi');
+      if (s.battery >= 0) {
+        const chargeTxt = s.charging
+          ? ` (charging${s.pluggedSource && s.pluggedSource !== 'none' ? ` · ${s.pluggedSource.toUpperCase()}` : ''})`
+          : '';
+        bits.push(`Battery ${s.battery}%${chargeTxt}`);
+      } else bits.push('Battery info available nahi');
+      if (typeof s.temperatureC === 'number') bits.push(`Temp ${s.temperatureC}°C`);
+      if (s.health && s.health !== 'unknown') bits.push(`Health ${s.health}`);
+      if (typeof s.storageFreeMb === 'number' && typeof s.storageTotalMb === 'number' && s.storageTotalMb > 0) {
+        bits.push(`Storage ${(s.storageFreeMb / 1024).toFixed(1)}/${(s.storageTotalMb / 1024).toFixed(1)} GB free`);
+      }
+      if (typeof s.brightness === 'number') bits.push(`Brightness ${s.brightness}%`);
       bits.push(s.online ? `Internet on${s.network && s.network !== 'unknown' ? ` (${s.network})` : ''}` : 'Internet offline');
       if (typeof s.volumePercent === 'number') bits.push(`Volume ${s.volumePercent}%`);
       if (s.ringer) bits.push(`Ringer ${RINGER_LABEL[s.ringer] ?? s.ringer}`);
@@ -116,17 +130,22 @@ export const TOOLS: ToolDefinition[] = [
     agent: 'phone',
     label: 'volume',
     description:
-      'Change the media volume. Use "level" (0-100) or "action" (up, down, mute, max).',
+      'Change volume for music/alarm/ring/notification. Use "level" (0-100) or "action" (up, down, mute, max), optional "stream".',
     parameters: objectSchema(
       {
-        level: { type: 'integer', minimum: 0, maximum: 100, description: 'Target media volume percentage (0-100).' },
+        level: { type: 'integer', minimum: 0, maximum: 100, description: 'Target volume percentage (0-100).' },
         action: { type: 'string', enum: ['up', 'down', 'mute', 'max'], description: 'Relative volume action.' },
+        stream: { type: 'string', enum: ['music', 'alarm', 'ring', 'notification'], description: 'Audio stream (default music).' },
       },
       [],
     ),
     async execute(args, ctx) {
-      const action = strArg(args, 'action').toLowerCase();
+      const action = strArg(args, 'action').toLowerCase()
+        || (numArg(args, 'delta') !== null ? ((numArg(args, 'delta') as number) >= 0 ? 'up' : 'down') : '');
       const levelRaw = numArg(args, 'level');
+      const streamRaw = strArg(args, 'stream').toLowerCase();
+      const stream = (['music', 'alarm', 'ring', 'notification'].includes(streamRaw) ? streamRaw : undefined) as
+        | 'music' | 'alarm' | 'ring' | 'notification' | undefined;
       if (!action && levelRaw === null) {
         return { ok: false, summary: 'Volume ke liye level (0-100) ya action (up/down/mute/max) batao.' };
       }
@@ -134,8 +153,13 @@ export const TOOLS: ToolDefinition[] = [
         return { ok: false, summary: `“${action}” volume action nahi hai — up, down, mute ya max use karo.` };
       }
       const level = levelRaw === null ? undefined : Math.max(0, Math.min(100, Math.round(levelRaw)));
-      const res = await ctx.device.setVolume({ ...(level !== undefined ? { level } : {}), ...(action ? { action } : {}) });
-      return { ok: true, summary: `Media volume ab ${res.percent}% hai.`, data: res };
+      const res = await ctx.device.setVolume({
+        ...(level !== undefined ? { level } : {}),
+        ...(action ? { action } : {}),
+        ...(stream ? { stream } : {}),
+      });
+      const label = stream ? `${stream.charAt(0).toUpperCase()}${stream.slice(1)} volume` : 'Media volume';
+      return { ok: true, summary: `${label} ab ${res.percent}% hai.`, data: res };
     },
   },
   {
@@ -160,15 +184,15 @@ export const TOOLS: ToolDefinition[] = [
     name: 'media_control',
     agent: 'music',
     label: 'media',
-    description: 'Control whatever music or media is playing: play, pause, toggle, next or previous.',
+    description: 'Control whatever music or media is playing: play, resume, pause, stop, toggle, next, previous, seek_forward or seek_backward.',
     parameters: objectSchema(
-      { action: { type: 'string', enum: ['play', 'pause', 'toggle', 'next', 'previous'], description: 'Playback action.' } },
+      { action: { type: 'string', enum: ['play', 'resume', 'pause', 'stop', 'toggle', 'next', 'previous', 'seek_forward', 'seek_backward'], description: 'Playback action.' } },
       ['action'],
     ),
     async execute(args, ctx) {
       const action = strArg(args, 'action').toLowerCase();
-      if (!['play', 'pause', 'toggle', 'next', 'previous'].includes(action)) {
-        return { ok: false, summary: 'Media action play, pause, toggle, next ya previous hona chahiye.' };
+      if (!['play', 'resume', 'pause', 'stop', 'toggle', 'next', 'previous', 'seek_forward', 'seek_backward'].includes(action)) {
+        return { ok: false, summary: 'Media action play, resume, pause, stop, toggle, next, previous, seek_forward ya seek_backward hona chahiye.' };
       }
       const res = await ctx.device.mediaControl(action);
       return {
@@ -199,7 +223,7 @@ export const TOOLS: ToolDefinition[] = [
       'Open an installed app by name. Known names: youtube, whatsapp, telegram, imo, maps, settings, spotify, gmail, chrome, phone, messages, clock, calendar, playstore, instagram, camera.',
     parameters: objectSchema({ name: { type: 'string', description: 'App name or alias, e.g. youtube.' } }, ['name']),
     async execute(args, ctx) {
-      const name = strArg(args, 'name').toLowerCase();
+      const name = (strArg(args, 'name') || strArg(args, 'app')).toLowerCase();
       if (!name) return { ok: false, summary: 'App ka naam batao (jaise youtube, whatsapp, settings).' };
       const res = await ctx.device.openApp(name);
       return { ok: true, summary: `“${res.opened}” app khol diya.`, data: res };
@@ -525,7 +549,7 @@ export const TOOLS: ToolDefinition[] = [
     parameters: objectSchema({ enabled: { type: 'boolean' } }, ['enabled']),
     async execute(args) {
       if (!isNativeAndroid()) return { ok: false, summary: 'Flashlight sirf Android phone par available hai.' };
-      const enabled = args.enabled === true;
+      const enabled = typeof args.enabled === 'boolean' ? args.enabled : args.on === true;
       const res = await VaniAutomation.setTorch({ enabled });
       return { ok: true, summary: res.enabled ? 'Flashlight ON kar di.' : 'Flashlight OFF kar di.' };
     },
@@ -587,13 +611,187 @@ export const TOOLS: ToolDefinition[] = [
     name: 'scroll_screen',
     agent: 'phone',
     label: 'scroll',
-    description: 'Scroll the active Android screen up or down (requires Accessibility Service).',
-    parameters: objectSchema({ direction: { type: 'string', enum: ['up', 'down'] } }),
+    description: 'Scroll the active Android screen up, down, left or right (requires Accessibility Service).',
+    parameters: objectSchema({ direction: { type: 'string', enum: ['up', 'down', 'left', 'right'] } }),
     async execute(args) {
       if (!isNativeAndroid()) return { ok: false, summary: 'Screen scroll sirf Android phone par available hai.' };
-      const dir = strArg(args, 'direction').toLowerCase() === 'up' ? 'up' : 'down';
+      const raw = strArg(args, 'direction').toLowerCase();
+      const dir = (['up', 'down', 'left', 'right'].includes(raw) ? raw : 'down') as 'up' | 'down' | 'left' | 'right';
       const res = await VaniAutomation.scrollScreen({ direction: dir });
       return { ok: res.ok, summary: res.ok ? `Screen ${dir} scroll kar di.` : 'Scrollable view nahi mila ya Accessibility off hai.' };
+    },
+  },
+  {
+    name: 'press_back',
+    agent: 'phone',
+    label: 'back',
+    description: 'Navigate back on Android (requires Accessibility Service).',
+    parameters: objectSchema({}),
+    async execute() {
+      if (!isNativeAndroid()) return { ok: false, summary: 'Back navigation sirf Android phone par Accessibility ON hone par chalta hai.' };
+      const res = await VaniAutomation.pressBack();
+      return { ok: res.ok, summary: res.ok ? 'Back chala gaya.' : 'Accessibility service enable karo.' };
+    },
+  },
+  {
+    name: 'press_home',
+    agent: 'phone',
+    label: 'home',
+    description: 'Return to the Android home screen (requires Accessibility Service).',
+    parameters: objectSchema({}),
+    async execute() {
+      if (!isNativeAndroid()) return { ok: false, summary: 'Home button sirf Android phone par Accessibility ON hone par chalta hai.' };
+      const res = await VaniAutomation.pressHome();
+      return { ok: res.ok, summary: res.ok ? 'Home screen par aa gaye.' : 'Accessibility service enable karo.' };
+    },
+  },
+  {
+    name: 'open_quick_settings',
+    agent: 'phone',
+    label: 'quick settings',
+    description: 'Pull down Android Quick Settings tiles (requires Accessibility Service).',
+    parameters: objectSchema({}),
+    async execute() {
+      if (!isNativeAndroid()) return { ok: false, summary: 'Quick Settings sirf Android app me open hota hai.' };
+      const res = await VaniAutomation.openQuickSettings();
+      return { ok: res.ok, summary: res.ok ? 'Quick Settings panel khol diya.' : 'Accessibility service enable karo.' };
+    },
+  },
+  {
+    name: 'take_screenshot',
+    agent: 'phone',
+    label: 'screenshot',
+    description: 'Capture an Android screenshot via Accessibility (Android 11+).',
+    parameters: objectSchema({}),
+    async execute() {
+      if (!isNativeAndroid()) return { ok: false, summary: 'Screenshot sirf Android 11+ phone par available hai.' };
+      const res = await VaniAutomation.takeScreenshot();
+      return { ok: res.ok, summary: res.ok ? 'Screenshot le liya.' : (res.reason || 'Screenshot ke liye Accessibility ON karo (Android 11+).') };
+    },
+  },
+  {
+    name: 'list_screen_actions',
+    agent: 'phone',
+    label: 'actions',
+    description: 'List visible clickable/scrollable elements on the active Android screen (Payment Guard active).',
+    parameters: objectSchema({}),
+    async execute() {
+      if (!isNativeAndroid()) return { ok: false, summary: 'Screen actions sirf Android phone par available hain.' };
+      const res = await VaniAutomation.listVisibleActions();
+      if (!res.actions.length) return { ok: true, summary: 'Screen par koi clickable element nahi mila (ya Payment Guard active hai).' };
+      return {
+        ok: true,
+        summary: 'Visible actions: ' + res.actions.slice(0, 15).map((a) => `${a.label} (${a.kind})`).join(', '),
+        data: res.actions,
+      };
+    },
+  },
+  {
+    name: 'tap_screen_text',
+    agent: 'phone',
+    label: 'tap',
+    description: 'Tap a visible button or label on screen (Payment Guard pauses on banking/UPI apps).',
+    parameters: objectSchema({ text: { type: 'string' } }, ['text']),
+    async execute(args) {
+      const text = strArg(args, 'text');
+      if (!text) return { ok: false, summary: 'Kis text par tap karna hai wo batao.' };
+      if (!isNativeAndroid()) return { ok: false, summary: 'Tap action sirf Android phone par available hai.' };
+      const res = await VaniAutomation.tapScreenText({ text });
+      return { ok: res.ok, summary: res.ok ? `“${text}” par tap kar diya.` : `“${text}” screen par nahi mila ya Accessibility off hai.` };
+    },
+  },
+  {
+    name: 'stop_automation',
+    agent: 'phone',
+    label: 'stop',
+    description: 'Stop/cancel any running Accessibility gesture or automation.',
+    parameters: objectSchema({}),
+    async execute() {
+      if (!isNativeAndroid()) return { ok: true, summary: 'Automation stop signal set (browser preview).' };
+      await VaniAutomation.stopAutomation();
+      return { ok: true, summary: 'Theek hai, running automation rok diya.' };
+    },
+  },
+  {
+    name: 'set_brightness',
+    agent: 'phone',
+    label: 'brightness',
+    description: 'Adjust screen brightness (level 5-100 or action up/down/max/min). Falls back to Display Settings if WRITE_SETTINGS is off.',
+    parameters: objectSchema({
+      level: { type: 'integer', minimum: 5, maximum: 100 },
+      action: { type: 'string', enum: ['up', 'down', 'max', 'min'] },
+    }),
+    async execute(args) {
+      if (!isNativeAndroid()) return { ok: false, summary: 'Brightness sirf Android phone par control hoti hai.' };
+      const actionRaw = strArg(args, 'action').toLowerCase();
+      const action = (['up', 'down', 'max', 'min'].includes(actionRaw) ? actionRaw : undefined) as 'up' | 'down' | 'max' | 'min' | undefined;
+      const level = numArg(args, 'level');
+      const res = await VaniTools.setBrightness({
+        ...(level !== null ? { level: Math.max(5, Math.min(100, Math.round(level))) } : {}),
+        ...(action ? { action } : {}),
+      });
+      if (res.needsPermission) {
+        return {
+          ok: false,
+          summary: 'Direct brightness ke liye "Modify system settings" allow karo — Display Settings khol di hai.',
+        };
+      }
+      return { ok: res.ok, summary: res.ok ? `Screen brightness ab ${res.brightness}% hai.` : 'Brightness change nahi ho payi.' };
+    },
+  },
+  {
+    name: 'open_camera',
+    agent: 'phone',
+    label: 'camera',
+    description: 'Open Android Camera app (explicit user action only; facing: front/back, mode: photo/video).',
+    parameters: objectSchema({
+      facing: { type: 'string', enum: ['front', 'back'] },
+      mode: { type: 'string', enum: ['photo', 'video'] },
+    }),
+    async execute(args) {
+      if (!isNativeAndroid()) return { ok: false, summary: 'Camera sirf Android phone par khulta hai.' };
+      const facing = strArg(args, 'facing').toLowerCase() === 'front' ? 'front' : 'back';
+      const mode = strArg(args, 'mode').toLowerCase() === 'video' ? 'video' : 'photo';
+      const res = await VaniTools.openCamera({ facing, mode });
+      return { ok: res.ok, summary: `${res.facing === 'front' ? 'Front' : 'Rear'} camera (${res.mode}) khol diya.` };
+    },
+  },
+  {
+    name: 'now_playing',
+    agent: 'music',
+    label: 'now playing',
+    description: 'Identify the currently playing media track via MediaSession (requires Notification Access).',
+    parameters: objectSchema({}),
+    async execute() {
+      if (!isNativeAndroid()) return { ok: false, summary: 'Now Playing sirf Android phone par Notification Access ke saath milta hai.' };
+      const res = await VaniAutomation.getNowPlaying();
+      if (!res.available) {
+        return { ok: false, summary: 'Abhi koi active track metadata nahi mila — Notification Access ON hai ya gaana chal raha hai check karo.' };
+      }
+      const line = [res.title, res.artist].filter(Boolean).join(' — ');
+      return { ok: true, summary: `${res.playing ? 'Abhi chal raha hai' : 'Paused'}: ${line || res.pkg}.`, data: res };
+    },
+  },
+  {
+    name: 'copy_clipboard',
+    agent: 'phone',
+    label: 'copy',
+    description: 'Copy text to the Android clipboard.',
+    parameters: objectSchema({ text: { type: 'string' } }, ['text']),
+    async execute(args) {
+      const text = strArg(args, 'text');
+      if (!text) return { ok: false, summary: 'Copy karne ke liye text do.' };
+      if (!isNativeAndroid()) {
+        try {
+          if (typeof navigator !== 'undefined' && navigator.clipboard) {
+            await navigator.clipboard.writeText(text);
+            return { ok: true, summary: 'Text clipboard me copy kar diya.' };
+          }
+        } catch { /* fall through */ }
+        return { ok: false, summary: 'Clipboard sirf Android app ya secure browser me available hai.' };
+      }
+      const res = await VaniTools.copyToClipboard({ text });
+      return { ok: res.ok, summary: 'Text clipboard me copy kar diya.' };
     },
   },
   {
@@ -681,8 +879,17 @@ export const TOOLS: ToolDefinition[] = [
     name: 'open_device_setting',
     agent: 'phone',
     label: 'setting',
-    description: 'Open a specific Android system settings screen: wifi, bluetooth, dnd, sound, display, date, battery, accessibility, notifications.',
-    parameters: objectSchema({ target: { type: 'string', enum: ['wifi', 'bluetooth', 'dnd', 'sound', 'display', 'date', 'battery', 'accessibility', 'notifications', 'settings'] } }, ['target']),
+    description: 'Open a specific Android system settings screen: wifi, wifi_panel, volume_panel, bluetooth, nfc, dnd, sound, display, date, battery, location, privacy, security, storage, app_permissions, write_settings, downloads, accessibility, notifications.',
+    parameters: objectSchema({
+      target: {
+        type: 'string',
+        enum: [
+          'wifi', 'wifi_panel', 'volume_panel', 'bluetooth', 'nfc', 'dnd', 'sound', 'display', 'brightness',
+          'date', 'battery', 'apps', 'location', 'privacy', 'security', 'storage', 'app_permissions',
+          'write_settings', 'downloads', 'accessibility', 'notifications', 'settings',
+        ],
+      },
+    }, ['target']),
     async execute(args) {
       if (!isNativeAndroid()) return { ok: false, summary: 'System settings sirf Android phone par khulti hain.' };
       const target = strArg(args, 'target') || 'settings';

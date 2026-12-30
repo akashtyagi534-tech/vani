@@ -30,15 +30,15 @@ import { speakText } from '../lib/voice';
 type LocalNotice = { id: string; title: string; body: string; when: string };
 
 const VANI_ANNOUNCEMENT: LocalNotice = {
-  id: 'vani-v360',
-  title: 'Vani Ultra 3.6.0: Girlfriend Mode Auto-Migration, Live Edge Glow & Inline Home Replies',
+  id: 'vani-v400',
+  title: 'Vani Ultra 4.0.0: Offline-First Jarvis Engine, Battery Announcements & Complete Phone Control',
   body: [
-    'Girlfriend Mode Auto-Switch: Purane v3.4.0 installs jo "Friendly" par atke hue the, unhe ek baar automatically "Romantic (Babu · Sona · Jaanu · Darling · Meri Jaan)" par migrate kar diya hai (Secret settings me kabhi bhi wapas Friendly kar sakte ho).',
-    'Home par 💖 GF Mode Chip & Inline Replies: Home screen par seedha active mode dikhta hai, aur composer se bheja message ab Chat tab par jump kiye bina yahin bolkar aur likhkar jawab deta hai.',
-    'Live Rainbow Edge Glow: Sun rahi / Bol rahi / Thinking ke waqt screen ke chaaron taraf animated neon glow frame.',
-    'Natural Persona Polish: Short Hinglish lines, energy matching, zero "Bolo Boss" robotic fillers, max ek natural follow-up question, aur full safety rules active.',
+    'Offline-First 3-Class Router: Ab torch, battery, brightness, volume, media, camera, back/home/scroll, quick settings, screenshot, apps, alarm/timer, reminders, notes & 22 skills internet ON aur API key hone par bhi seedha LOCAL chalte hain — zero wasted cloud calls.',
+    'Native Battery & Charging Intelligence: Charger connect/disconnect, battery low (20%), critical (10%), full (100%), headphones & Bluetooth ke real Android broadcast alerts (per-event ON/OFF toggles Automation & Macros aur Event triggers me).',
+    'Fixed Real Tool Parameter Bugs: Torch (enabled/on), volume (action/delta) aur open_app (name/app) mismatches + Home "Aaj" route fix kiye gaye hain.',
+    'Extended Controls: Brightness (WRITE_SETTINGS fallback), multi-stream volume, media stop/seek + now-playing, left/right swipe scroll, quick settings, screenshot (API 30+), storage stats & live Command/Skill/Failed History in System Status.',
   ].join('\n\n'),
-  when: 'Aaj · v3.6.0',
+  when: 'Aaj · v4.0.0',
 };
 
 export function NotificationsScreen() {
