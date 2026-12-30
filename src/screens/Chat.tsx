@@ -10,26 +10,27 @@ import { makeId, type ChatMessage, type ChatToolChip } from '../store/state';
 import { PROVIDER_LABELS, resolveModel, type ProviderId } from '../lib/ai/catalog';
 import type { ChatTurn } from '../lib/ai/client';
 import { runChat } from '../lib/ai/agent';
-import { buildSystemPrompt } from '../lib/ai/providers';
 import { missingKeyError, toAiError } from '../lib/ai/errors';
-import { getMood } from '../lib/moods';
-import { styleToneHint } from '../lib/stylePresets';
 import {
-  GF_AGE_CONFIRMED_KEY,
+  PERSONALITY_MODE_KEY,
+  buildUnifiedCompanionPrompt,
+  cleanPersonalityMode,
+  getOfflineReply,
+  getPersonalityModeMeta,
+  resolveEffectiveProsody,
+} from '../lib/personality/engine';
+import {
   GF_MODE_ACTIVE_KEY,
   VOICE_MODE_BLOCKED_REPLY,
-  isMinorSafetyTrigger,
   isVoiceModeChangeBlocked,
-  relationshipPromptBlock,
-  resolveEffectiveRelationshipMode,
 } from '../lib/relationshipMode';
-import { VOICE_NORMAL_PROFILE_KEY, getVoiceNormalProfile } from '../lib/voice/mayaVoices';
+import { VOICE_NORMAL_PROFILE_KEY } from '../lib/voice/mayaVoices';
 import { getDeviceBridge, getActiveToolsWithPlugins, nowPromptBlock, runTool, type ToolContext } from '../lib/tools';
 import { buildSkillIndexPrompt } from '../lib/skills/engine';
 import { LoaderCircle } from 'lucide-react';
 import {
   SentenceStreamBuffer, enqueueSpeechChunk, finishSpeechQueue, idleTimeoutMs, resolveVoiceLang,
-  runOfflineCommand, speakText, stopSpeaking as stopTtsPlayback, useDictation, useTts,
+  runOfflineCommand, speakText, stopSpeaking as stopTtsPlayback, subscribeTts, useDictation, useTts,
   type Dictation,
 } from '../lib/voice';
 
@@ -67,7 +68,6 @@ export function ChatScreen() {
   const continuousRef = useRef(false);
   const continuousConvRef = useRef<string | null>(null);
   const awaitingTtsRef = useRef(false);
-  const wasSpeakingRef = useRef(false);
   const manualStopRef = useRef(false);
 
   const active = useMemo(
@@ -88,6 +88,8 @@ export function ChatScreen() {
   const preferOffline = Boolean(data.flags['voice.preferOfflineStt']);
   const idleMs = idleTimeoutMs(data.values['beh.voiceIdle']);
   const savedVoice = typeof data.values['voice.ttsVoice'] === 'string' ? data.values['voice.ttsVoice'] : '';
+  const personalityMode = cleanPersonalityMode(data.values[PERSONALITY_MODE_KEY], data.values[GF_MODE_ACTIVE_KEY]);
+  const personalityMeta = getPersonalityModeMeta(personalityMode);
 
   const flashTtsNotice = (text: string) => {
     setTtsNotice(text);
@@ -107,12 +109,18 @@ export function ChatScreen() {
   };
 
   const speakStart = (id: string, text: string) => {
+    const prosody = resolveEffectiveProsody({
+      mode: personalityMode,
+      userPitch: settings.pitch,
+      userRate: settings.ttsRate,
+      profileId: data.values[VOICE_NORMAL_PROFILE_KEY],
+    });
     void speakText({
       text,
       id,
       lang: voiceLang,
-      rate: settings.ttsRate,
-      pitch: settings.pitch,
+      rate: prosody.rate,
+      pitch: prosody.pitch,
       voice: savedVoice || undefined,
     }).catch((err: unknown) => {
       awaitingTtsRef.current = false;
@@ -312,7 +320,7 @@ export function ChatScreen() {
         patch: {
           pending: false,
           errorCode: 'offline',
-          error: 'Internet offline hai — live research/cloud AI abhi available nahi. Local commands (torch, battery, volume, media, camera, apps, reminders) offline chalte hain.',
+          error: getOfflineReply(personalityMode),
         },
       });
       return;
@@ -340,26 +348,26 @@ export function ChatScreen() {
     setStreamingConvId(convId);
     const toolsOn = data.flags['tools.enabled'] !== false;
     const activeTools = toolsOn ? getActiveToolsWithPlugins(data.agents, data.installedPlugins) : [];
-    const minorLocked = history.some((t) => isMinorSafetyTrigger(t.text));
-    const gfMode = resolveEffectiveRelationshipMode({
-      active: data.values[GF_MODE_ACTIVE_KEY],
-      ageConfirmed: Boolean(data.flags[GF_AGE_CONFIRMED_KEY]),
-      minorLocked,
-    });
-    const normalProfile = getVoiceNormalProfile(data.values[VOICE_NORMAL_PROFILE_KEY]);
-    const combinedStyleHint = [styleToneHint(data.values['style.preset']), normalProfile.toneHint]
-      .filter(Boolean)
-      .join(' ');
-    const system = buildSystemPrompt({
+    const companion = buildUnifiedCompanionPrompt({
       userName: settings.userName,
+      latestUserText,
       memories: data.memories.map((m) => m.text),
-      moodHint: getMood(settings.mood).hint,
-      styleHint: combinedStyleHint,
-      relationshipHint: relationshipPromptBlock(gfMode, { minorLocked }),
+      moodId: settings.mood,
+      values: data.values,
+      flags: data.flags,
+      historyTexts: history.map((t) => t.text),
       nowLine: nowPromptBlock(Date.now()),
       toolsEnabled: toolsOn,
       toolHints: activeTools.map((t) => `${t.name}: ${t.description}`),
       skillsPrompt: buildSkillIndexPrompt(data.installedSkills),
+    });
+    const system = companion.system;
+    const turnProsody = resolveEffectiveProsody({
+      mode: companion.mode,
+      userPitch: settings.pitch,
+      userRate: settings.ttsRate,
+      emotion: companion.emotion,
+      profileId: data.values[VOICE_NORMAL_PROFILE_KEY],
     });
     let chips: ChatToolChip[] = [];
     const speechBuf = new SentenceStreamBuffer();
@@ -375,8 +383,8 @@ export function ChatScreen() {
           sessionId: assistantId,
           text: s,
           lang: voiceLang,
-          rate: settings.ttsRate,
-          pitch: settings.pitch,
+          rate: turnProsody.rate,
+          pitch: turnProsody.pitch,
           voice: savedVoice || undefined,
         }).catch((err: unknown) => {
           awaitingTtsRef.current = false;
@@ -509,7 +517,16 @@ export function ChatScreen() {
   }, [messages.length, last?.text, waiting]);
 
   useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) {
+        clearContinuous();
+        dictRef.current?.cancel();
+        stopTtsPlayback();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
       abortRef.current?.abort();
       clearContinuous();
       stopTtsPlayback();
@@ -517,23 +534,26 @@ export function ChatScreen() {
     };
   }, []);
 
-  // When an auto-spoken reply finishes, re-open the mic for the next turn in continuous mode.
+  // Subscribe directly to TTS controller so React 19 batching never misses rapid true->false transitions.
   useEffect(() => {
-    if (tts.speaking) {
-      wasSpeakingRef.current = true;
-      return;
-    }
-    if (!wasSpeakingRef.current) return;
-    wasSpeakingRef.current = false;
-    if (!awaitingTtsRef.current) return;
-    awaitingTtsRef.current = false;
-    if (tts.error) {
-      clearContinuous();
-    } else if (continuousRef.current) {
-      scheduleListen();
-    }
+    let sawSpeaking = false;
+    return subscribeTts((snap) => {
+      if (snap.speaking) {
+        sawSpeaking = true;
+        return;
+      }
+      if (!sawSpeaking) return;
+      sawSpeaking = false;
+      if (!awaitingTtsRef.current) return;
+      awaitingTtsRef.current = false;
+      if (snap.error) {
+        clearContinuous();
+      } else if (continuousRef.current) {
+        scheduleListen();
+      }
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tts.speaking, tts.error]);
+  }, []);
 
   const stop = () => {
     abortRef.current?.abort();
@@ -603,7 +623,7 @@ export function ChatScreen() {
         </div>
         <div className="topbar-title">
           <div className="text-[1.05rem] font-bold leading-tight">Baat-cheet</div>
-          <div className="tiny font-normal">{active ? `${messages.length} messages` : 'Nayi baat'}</div>
+          <div className="tiny font-normal">{active ? `${messages.length} messages` : 'Nayi baat'} · {personalityMeta.shortLabel}</div>
         </div>
         <button type="button" className="icon-btn" onClick={() => setHistoryOpen(true)} aria-label="Chat history">
           <History size={18} />

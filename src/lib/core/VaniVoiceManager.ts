@@ -8,6 +8,7 @@
  * releasing the prior engine cleanly before activating the next one.
  */
 
+import { loadTtsAdapterConfig } from '../voice/ttsAdapter';
 import { activeTtsEngine, speakText, stopSpeaking } from '../voice/tts';
 import type { TtsEngine } from '../voice/types';
 import {
@@ -63,7 +64,14 @@ export class VaniVoiceManager {
 
   async speak(req: UnifiedSpeakRequest): Promise<void> {
     this.paused = false;
-    await this.selectEngine('sherpa-piper-offline', () => {
+    const mode = loadTtsAdapterConfig().mode;
+    const targetId: VoiceEngineId =
+      mode === 'hunter-tts-lab' || mode === 'openai-compat-server'
+        ? 'hunter-pc-bridge'
+        : mode === 'sherpa-piper-offline'
+          ? 'sherpa-piper-offline'
+          : 'android-system-tts';
+    await this.selectEngine(targetId, () => {
       stopSpeaking();
     });
     if (req.engine) {

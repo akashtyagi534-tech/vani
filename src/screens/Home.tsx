@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Bell, BookOpen, Check, CloudSun, GraduationCap, KeyRound, Lock, Menu, Music, Paperclip,
   PictureInPicture2, Play, Radio, Send, Sparkles, Square, Trash2, TriangleAlert, Zap,
@@ -13,12 +13,28 @@ import { consumePendingMicToggle, emitMicListening } from '../ui/BottomNav';
 import { Sheet } from '../ui/kit';
 import { ORB_STATE_LABEL, type OrbState } from '../lib/orbs';
 import { MOODS, getMood, type MoodId } from '../lib/moods';
-import { styleToneHint } from '../lib/stylePresets';
+import {
+  PERSONALITY_MODES,
+  PERSONALITY_MODE_KEY,
+  PERSONALITY_NICKNAME_KEY,
+  buildUnifiedCompanionPrompt,
+  cleanNickname,
+  cleanPersonalityMode,
+  detectConversationEmotion,
+  getGreetingLine,
+  getInputPlaceholder,
+  getOfflineReply,
+  getPersonalityModeMeta,
+  getReplayFallback,
+  getStopReply,
+  resolveEffectiveProsody,
+  resolveUserName,
+  type PersonalityModeId,
+} from '../lib/personality/engine';
 import { makeId, type ChatToolChip } from '../store/state';
 import { PINNED_GEMINI_MODEL, PROVIDER_LABELS, resolveModel } from '../lib/ai/catalog';
 import { runChat } from '../lib/ai/agent';
 import { buildFallbackChain } from '../lib/ai/fallback';
-import { buildSystemPrompt } from '../lib/ai/providers';
 import { missingKeyError, toAiError } from '../lib/ai/errors';
 import { getDeviceBridge, getActiveToolsWithPlugins, nowPromptBlock, runTool, type ToolContext } from '../lib/tools';
 import { fetchWeather } from '../lib/tools/weather';
@@ -27,15 +43,13 @@ import { VaniAudioEngine, VaniAutomation, isNativeAndroid } from '../lib/native'
 import {
   VOICE_NORMAL_PROFILE_KEY,
   getMayaVoiceById,
-  getVoiceNormalProfile,
   loadSelectedMayaVoiceId,
 } from '../lib/voice/mayaVoices';
 import {
-  GF_AGE_CONFIRMED_KEY,
   GF_MODE_ACTIVE_KEY,
-  isMinorSafetyTrigger,
-  relationshipPromptBlock,
-  resolveEffectiveRelationshipMode,
+  GF_MODE_PENDING_KEY,
+  VOICE_MODE_BLOCKED_REPLY,
+  isVoiceModeChangeBlocked,
 } from '../lib/relationshipMode';
 import {
   SentenceStreamBuffer,
@@ -60,16 +74,8 @@ const QUICK_PILLS = [
   { label: 'Journal', icon: BookOpen, action: 'route:tools/files' },
 ];
 
-function greeting(hour: number): string {
-  if (hour < 5) return 'Good night';
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  if (hour < 22) return 'Good evening';
-  return 'Good night';
-}
-
 export function HomeScreen() {
-  const { data, navigate, setSetting, setFlag, dispatch } = useApp();
+  const { data, navigate, setSetting, setFlag, setValue, dispatch } = useApp();
   const { settings, flags, values, secrets } = data;
   const [moodSheet, setMoodSheet] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -139,9 +145,11 @@ export function HomeScreen() {
   dataRef.current = data;
 
   const mood = getMood(settings.mood);
-  const nowDate = useMemo(() => new Date(), []);
-  const hour = nowDate.getHours();
-  const displayName = settings.userName || 'Dost';
+  const hour = nowTick.getHours();
+  const displayName = resolveUserName(settings.userName);
+  const personalityMode = cleanPersonalityMode(values[PERSONALITY_MODE_KEY], values[GF_MODE_ACTIVE_KEY]);
+  const personalityMeta = getPersonalityModeMeta(personalityMode);
+  const userNickname = cleanNickname(values[PERSONALITY_NICKNAME_KEY]);
 
   const voiceLang = resolveVoiceLang(values['voice.lang']);
   const preferOffline = Boolean(flags['voice.preferOfflineStt']);
@@ -223,7 +231,17 @@ export function HomeScreen() {
     }
     if (isVoiceStopCommand(trimmed)) {
       const byeId = makeId('bye');
-      const byeText = 'Theek hai babu, sunna band kar diya… phir bulana jaanu!';
+      const curData = dataRef.current;
+      const curMode = cleanPersonalityMode(curData.values[PERSONALITY_MODE_KEY], curData.values[GF_MODE_ACTIVE_KEY]);
+      const curNick = cleanNickname(curData.values[PERSONALITY_NICKNAME_KEY]);
+      const byeProsody = resolveEffectiveProsody({
+        mode: curMode,
+        userPitch: curData.settings.pitch,
+        userRate: curData.settings.ttsRate,
+        emotion: 'caring',
+        profileId: curData.values[VOICE_NORMAL_PROFILE_KEY],
+      });
+      const byeText = getStopReply(curMode, curData.settings.userName, curNick);
       setLiveUserText(trimmed);
       setLiveReplyText(byeText);
       stopLiveSession();
@@ -231,11 +249,28 @@ export function HomeScreen() {
         sessionId: byeId,
         text: byeText,
         lang: voiceLang,
-        rate: settings.ttsRate,
-        pitch: settings.pitch,
+        rate: byeProsody.rate,
+        pitch: byeProsody.pitch,
         voice: savedVoice || undefined,
       }).catch(() => {});
       finishSpeechQueue(byeId);
+      return;
+    }
+
+    if (isVoiceModeChangeBlocked(trimmed)) {
+      const guardId = makeId('guard');
+      setLiveUserText(trimmed);
+      setLiveReplyText(VOICE_MODE_BLOCKED_REPLY);
+      setLiveChips([{ name: 'secret_mode_guard', label: 'Protected · Settings only', ok: false }]);
+      void enqueueSpeechChunk({
+        sessionId: guardId,
+        text: VOICE_MODE_BLOCKED_REPLY,
+        lang: voiceLang,
+        rate: dataRef.current.settings.ttsRate,
+        pitch: dataRef.current.settings.pitch,
+        voice: savedVoice || undefined,
+      }).catch(() => {});
+      finishSpeechQueue(guardId);
       return;
     }
 
@@ -337,9 +372,10 @@ export function HomeScreen() {
 
       if (!key || isOffline) {
         setLiveThinking(false);
+        const curMode = cleanPersonalityMode(cur.values[PERSONALITY_MODE_KEY], cur.values[GF_MODE_ACTIVE_KEY]);
         const err = !key
           ? missingKeyError(PROVIDER_LABELS[provider])
-          : { code: 'offline', message: 'Internet offline hai — live research ya cloud AI abhi nahi chal sakta. Local commands (torch, battery, volume, brightness, media, camera, back, scroll, apps, reminders) bina internet ke chalte hain.' };
+          : { code: 'offline', message: getOfflineReply(curMode) };
         dispatch({
           type: 'END_REPLY',
           conversationId: convId,
@@ -370,26 +406,26 @@ export function HomeScreen() {
 
     const toolsOn = cur.flags['tools.enabled'] !== false;
     const activeTools = toolsOn ? getActiveToolsWithPlugins(cur.agents, cur.installedPlugins) : [];
-    const minorLocked = history.some((t) => isMinorSafetyTrigger(t.text));
-    const gfMode = resolveEffectiveRelationshipMode({
-      active: cur.values[GF_MODE_ACTIVE_KEY],
-      ageConfirmed: Boolean(cur.flags[GF_AGE_CONFIRMED_KEY]),
-      minorLocked,
-    });
-    const normalProfile = getVoiceNormalProfile(cur.values[VOICE_NORMAL_PROFILE_KEY]);
-    const combinedStyleHint = [styleToneHint(cur.values['style.preset']), normalProfile.toneHint]
-      .filter(Boolean)
-      .join(' ');
-    const system = buildSystemPrompt({
+    const companion = buildUnifiedCompanionPrompt({
       userName: cur.settings.userName,
+      latestUserText: trimmed,
       memories: cur.memories.map((m) => m.text),
-      moodHint: getMood(cur.settings.mood).hint,
-      styleHint: combinedStyleHint,
-      relationshipHint: relationshipPromptBlock(gfMode, { minorLocked }),
+      moodId: cur.settings.mood,
+      values: cur.values,
+      flags: cur.flags,
+      historyTexts: history.map((t) => t.text),
       nowLine: nowPromptBlock(Date.now()),
       toolsEnabled: toolsOn,
       toolHints: activeTools.map((t) => `${t.name}: ${t.description}`),
       skillsPrompt: buildSkillIndexPrompt(cur.installedSkills),
+    });
+    const system = companion.system;
+    const turnProsody = resolveEffectiveProsody({
+      mode: companion.mode,
+      userPitch: cur.settings.pitch,
+      userRate: cur.settings.ttsRate,
+      emotion: companion.emotion,
+      profileId: cur.values[VOICE_NORMAL_PROFILE_KEY],
     });
 
     const speechBuf = new SentenceStreamBuffer();
@@ -407,8 +443,8 @@ export function HomeScreen() {
           sessionId: assistantId,
           text: s,
           lang: voiceLang,
-          rate: cur.settings.ttsRate,
-          pitch: cur.settings.pitch,
+          rate: turnProsody.rate,
+          pitch: turnProsody.pitch,
           voice: savedVoice || undefined,
         }).catch(() => {
           awaitingLiveTtsRef.current = false;
@@ -787,7 +823,21 @@ export function HomeScreen() {
   }, [dictation.listening, liveActive]);
 
   useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden && !bgRunning) {
+        liveActiveRef.current = false;
+        setLiveActive(false);
+        liveAbortRef.current?.abort();
+        liveAbortRef.current = null;
+        awaitingLiveTtsRef.current = false;
+        stopBargeMonitor();
+        stopSpeaking();
+        dictation.cancel();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
       emitMicListening(false);
       liveActiveRef.current = false;
       liveAbortRef.current?.abort();
@@ -796,7 +846,7 @@ export function HomeScreen() {
       stopSpeaking();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [bgRunning]);
 
   const orbState: OrbState = dictation.listening
     ? 'listening'
@@ -851,14 +901,21 @@ export function HomeScreen() {
   const mayaVoice = getMayaVoiceById(loadSelectedMayaVoiceId());
 
   const replayLastReply = () => {
-    const text = liveReplyText.trim() || `Haan babu, kaise ho aap? Main Vani hoon… batao na shona, aaj kya karna hai?`;
+    const text = liveReplyText.trim() || getReplayFallback(personalityMode, settings.userName, userNickname);
+    const prosody = resolveEffectiveProsody({
+      mode: personalityMode,
+      userPitch: settings.pitch || mayaVoice.pitch,
+      userRate: settings.ttsRate || mayaVoice.rate,
+      emotion: detectConversationEmotion(text, settings.mood),
+      profileId: values[VOICE_NORMAL_PROFILE_KEY],
+    });
     const id = makeId('replay');
     void enqueueSpeechChunk({
       sessionId: id,
       text,
       lang: voiceLang,
-      rate: settings.ttsRate || mayaVoice.rate,
-      pitch: settings.pitch || mayaVoice.pitch,
+      rate: prosody.rate,
+      pitch: prosody.pitch,
       voice: savedVoice || undefined,
     }).catch(() => {});
     finishSpeechQueue(id);
@@ -1035,7 +1092,7 @@ export function HomeScreen() {
       <div className="flex items-start justify-between gap-2 px-0.5">
         <div className="min-w-0">
           <div className="text-[1.06rem] font-semibold muted leading-tight">
-            {data.values[GF_MODE_ACTIVE_KEY] === 'friendly' ? `${greeting(hour)},` : 'Mera babu kya kar raha hai?'}
+            {getGreetingLine(personalityMode, hour, displayName)}
           </div>
           <div className="text-[1.68rem] font-extrabold leading-tight truncate" style={{ letterSpacing: '-0.03em' }}>
             {displayName}
@@ -1065,14 +1122,14 @@ export function HomeScreen() {
               fontSize: '0.66rem',
               fontWeight: 700,
               cursor: 'pointer',
-              background: data.values[GF_MODE_ACTIVE_KEY] === 'friendly' ? 'var(--surface)' : 'rgba(244, 114, 182, 0.16)',
-              borderColor: data.values[GF_MODE_ACTIVE_KEY] === 'friendly' ? 'var(--border)' : '#f472b6',
-              color: data.values[GF_MODE_ACTIVE_KEY] === 'friendly' ? 'var(--muted)' : '#db2777',
+              background: personalityMode === 'professional' ? 'var(--surface)' : personalityMode === 'cute-maya' ? 'rgba(99, 102, 241, 0.14)' : 'rgba(244, 114, 182, 0.16)',
+              borderColor: personalityMode === 'professional' ? 'var(--border)' : personalityMode === 'cute-maya' ? '#818cf8' : '#f472b6',
+              color: personalityMode === 'professional' ? 'var(--muted)' : personalityMode === 'cute-maya' ? '#4f46e5' : '#db2777',
             }}
-            onClick={() => navigate('settings/secret')}
-            aria-label="Girlfriend mode settings"
+            onClick={() => setMoodSheet(true)}
+            aria-label="Personality mode badlo"
           >
-            <span>{data.values[GF_MODE_ACTIVE_KEY] === 'intense' ? '🔥 18+ GF' : data.values[GF_MODE_ACTIVE_KEY] === 'friendly' ? 'Friendly' : '💖 GF Mode'}</span>
+            <span>{data.values[GF_MODE_ACTIVE_KEY] === 'intense' && personalityMode === 'girlfriend' ? '🔥 18+ GF' : personalityMode === 'girlfriend' ? '💖 GF Mode' : personalityMeta.badgeText}</span>
           </button>
         </div>
       </div>
@@ -1246,7 +1303,7 @@ export function HomeScreen() {
         <input
           className="flex-1 min-w-0"
           style={{ border: 0, background: 'transparent', outline: 'none', color: 'var(--text)', font: 'inherit', fontSize: '0.88rem' }}
-          placeholder={dictation.listening ? 'Sun rahi hoon babu… bol do' : 'Babu, Vani se kuch bhi poochho…'}
+          placeholder={getInputPlaceholder(personalityMode, dictation.listening)}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           aria-label="Message Vani"
@@ -1274,8 +1331,59 @@ export function HomeScreen() {
       <span className="sr-only">{ORB_STATE_LABEL[orbState]} · {mayaVoice.voiceName}</span>
 
       <AppDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} />
-      <Sheet open={moodSheet} onClose={() => setMoodSheet(false)} title="Aaj ka mood">
-        <p className="sub mb-3">Mood se Vani ke replies ka tone badalta hai (system prompt me jaata hai).</p>
+      <Sheet open={moodSheet} onClose={() => setMoodSheet(false)} title="Personality & Mood">
+        <div className="eyebrow mb-2">Personality Mode</div>
+        <div className="grid gap-2 mb-4" data-testid="home-personality-picker">
+          {PERSONALITY_MODES.map((pm) => {
+            const active = personalityMode === pm.id;
+            return (
+              <button
+                key={pm.id}
+                type="button"
+                className="card card-tight text-left"
+                aria-pressed={active}
+                data-personality-mode={pm.id}
+                onClick={() => {
+                  const id: PersonalityModeId = pm.id;
+                  setValue(PERSONALITY_MODE_KEY, id);
+                  if (id === 'girlfriend') {
+                    if (values[GF_MODE_ACTIVE_KEY] !== 'intense') {
+                      setValue(GF_MODE_ACTIVE_KEY, 'romantic');
+                      setValue(GF_MODE_PENDING_KEY, 'romantic');
+                    }
+                  } else {
+                    setValue(GF_MODE_ACTIVE_KEY, 'friendly');
+                    setValue(GF_MODE_PENDING_KEY, 'friendly');
+                  }
+                  setSetting('pitch', pm.defaultPitch);
+                  setSetting('ttsRate', pm.defaultRate);
+                }}
+                style={{
+                  borderColor: active ? 'var(--accent)' : undefined,
+                  background: active ? 'var(--accent-soft)' : undefined,
+                  cursor: 'pointer',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[0.9rem]">{pm.badgeText} · {pm.title}</span>
+                  {active && <Check size={16} className="accent shrink-0" />}
+                </div>
+                <p className="tiny mt-0.5">{pm.blurb}</p>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex items-center justify-between mb-2">
+          <div className="eyebrow">Aaj ka mood</div>
+          <button
+            type="button"
+            className="tiny accent font-semibold"
+            style={{ background: 'transparent', border: 0, cursor: 'pointer' }}
+            onClick={() => { setMoodSheet(false); navigate('settings/secret'); }}
+          >
+            Secret 18+ gate →
+          </button>
+        </div>
         <div className="grid grid-cols-2 gap-2.5">
           {MOODS.map((m) => (
             <button

@@ -11,6 +11,7 @@ import {
   synthesizeCartesiaSpeech,
   type CartesiaVoice,
 } from '../../lib/voice/cartesiaTts';
+import { resetHybridTtsEngine, stopSpeaking } from '../../lib/voice';
 
 export function CartesiaVoiceCard() {
   const [cfg, setCfg] = useState(() => loadCartesiaConfig());
@@ -34,10 +35,11 @@ export function CartesiaVoiceCard() {
 
   const persistKey = async (val: string) => {
     await saveCartesiaApiKey(val);
+    resetHybridTtsEngine();
     const present = Boolean(val.trim());
     setKeySaved(present);
     setKeyInput('');
-    setStatus(present ? 'Cartesia key encrypted Keystore me save ho gayi.' : 'Cartesia key hata di gayi.');
+    setStatus(present ? 'Cartesia key encrypted Keystore me save ho gayi. Live voice enabled hone par yahi neural voice chalegi.' : 'Cartesia key hata di gayi.');
   };
 
   const loadVoices = async () => {
@@ -68,6 +70,7 @@ export function CartesiaVoiceCard() {
       setPlaying(false);
       return;
     }
+    stopSpeaking();
     setBusy(true);
     setStatus('');
     try {

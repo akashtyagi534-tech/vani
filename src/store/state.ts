@@ -11,6 +11,13 @@ import type { InstalledPluginState } from '../lib/plugins/types';
 import { isVibeId } from '../lib/vibes';
 import { DEFAULT_STYLE_PRESET, STYLE_PRESET_KEY, cleanStylePreset } from '../lib/stylePresets';
 import {
+  DEFAULT_PERSONALITY_MODE,
+  PERSONALITY_MODE_KEY,
+  PERSONALITY_NICKNAME_KEY,
+  cleanNickname,
+  cleanPersonalityMode,
+} from '../lib/personality/engine';
+import {
   MAX_REPORT_TEMPLATES,
   defaultReportTemplates,
   sanitiseReportTemplates,
@@ -289,6 +296,8 @@ export const DEFAULT_VALUES: Record<string, string | number> = {
   'vibes.current': 'chill',
   'secret.gfMode': 'romantic',
   'secret.gfModePending': 'romantic',
+  [PERSONALITY_MODE_KEY]: DEFAULT_PERSONALITY_MODE,
+  [PERSONALITY_NICKNAME_KEY]: '',
 };
 
 export const DEFAULT_SECRETS: Secrets = { gemini: '', groq: '', openrouter: '' };
@@ -518,6 +527,8 @@ export function sanitizeHydrated(parsed: Partial<AppData>): AppData {
     if (settings.pitch === 1) settings.pitch = 1.14;
     if (settings.ttsRate === 1) settings.ttsRate = 0.96;
   }
+  values[PERSONALITY_MODE_KEY] = cleanPersonalityMode(rawValues[PERSONALITY_MODE_KEY], values['secret.gfMode']);
+  values[PERSONALITY_NICKNAME_KEY] = cleanNickname(rawValues[PERSONALITY_NICKNAME_KEY]);
   // App Lock: only a well-formed salt + 64-hex digest count as a real credential. The legacy
   // plaintext `applock.pin` value from the demo build is dropped, and arm state without any valid
   // PIN or 3×3 pattern is disarmed. PIN and pattern hashes live under separate keys.

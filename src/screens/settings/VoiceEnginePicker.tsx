@@ -155,11 +155,12 @@ export function VoiceEnginePicker() {
     setValue('voice.personaId', preset.id);
     setValue('voice.geminiVoice', preset.voiceName);
     setValue('voice.ttsVoice', '');
+    setValue('personality.mode', 'girlfriend');
     setValue('secret.gfMode', 'romantic');
     setValue('secret.gfModePending', 'romantic');
     setSetting('mood', 'loving');
     setSetting('pitch', 1.14);
-    setSetting('ttsRate', 0.96);
+    setSetting('ttsRate', 0.94);
     setSetting('autoSpeak', true);
     setPlayErr('');
     stopPreview();
@@ -169,7 +170,7 @@ export function VoiceEnginePicker() {
       id: 'preview-girl-gf',
       lang: 'hi-IN',
       pitch: 1.14,
-      rate: 0.96,
+      rate: 0.94,
     }).finally(() => setPlayingId((cur) => (cur === preset.id ? null : cur)));
   };
 

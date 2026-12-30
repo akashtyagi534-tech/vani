@@ -27,10 +27,23 @@ export type CartesiaVoice = {
 
 let activeAudio: HTMLAudioElement | null = null;
 let activeObjectUrl: string | null = null;
+let activeAbort: AbortController | null = null;
+let activeSeq = 0;
 
 export function stopCartesiaAudio(): void {
+  activeSeq += 1;
+  if (activeAbort) {
+    try {
+      activeAbort.abort();
+    } catch {
+      /* ignore */
+    }
+    activeAbort = null;
+  }
   if (activeAudio) {
     try {
+      activeAudio.onended = null;
+      activeAudio.onerror = null;
       activeAudio.pause();
       activeAudio.currentTime = 0;
     } catch {
@@ -137,8 +150,9 @@ export async function synthesizeCartesiaSpeech(input: {
   apiKey: string;
   voiceId: string;
   language?: string;
+  signal?: AbortSignal;
   fetchFn?: typeof fetch;
-}): Promise<{ ok: true; blob: Blob } | { ok: false; error: string }> {
+}): Promise<{ ok: true; blob: Blob } | { ok: false; error: string; aborted?: boolean }> {
   const key = input.apiKey.trim();
   const voiceId = input.voiceId.trim();
   const text = input.text.trim();
@@ -157,6 +171,7 @@ export async function synthesizeCartesiaSpeech(input: {
         'Cartesia-Version': CARTESIA_API_VERSION,
         'Content-Type': 'application/json',
       },
+      signal: input.signal,
       body: JSON.stringify({
         model_id: CARTESIA_DEFAULT_MODEL,
         transcript: text,
@@ -174,12 +189,16 @@ export async function synthesizeCartesiaSpeech(input: {
     if (!blob || blob.size === 0) return { ok: false, error: 'Empty audio from Cartesia.' };
     return { ok: true, blob };
   } catch (err) {
+    if (input.signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
+      return { ok: false, error: 'Cancelled', aborted: true };
+    }
     return { ok: false, error: err instanceof Error ? err.message : 'Cartesia synthesis error.' };
   }
 }
 
 export async function playCartesiaBlob(blob: Blob): Promise<boolean> {
   stopCartesiaAudio();
+  const mySeq = activeSeq;
   if (typeof Audio === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
     return false;
   }
@@ -189,19 +208,64 @@ export async function playCartesiaBlob(blob: Blob): Promise<boolean> {
   activeAudio = audio;
   return new Promise<boolean>((resolve) => {
     audio.onended = () => {
-      stopCartesiaAudio();
+      if (activeSeq === mySeq) stopCartesiaAudio();
       resolve(true);
     };
     audio.onerror = () => {
-      stopCartesiaAudio();
+      if (activeSeq === mySeq) stopCartesiaAudio();
       resolve(false);
     };
     const p = audio.play();
     if (p && typeof p.catch === 'function') {
       p.catch(() => {
-        stopCartesiaAudio();
+        if (activeSeq === mySeq) stopCartesiaAudio();
         resolve(false);
       });
     }
   });
+}
+
+/**
+ * Full abortable synthesize + play helper for live speech playback.
+ * Returns `{ ok: true }` once audio finishes, `{ ok: false, aborted: true }` if interrupted,
+ * or `{ ok: false, error }` when caller should immediately fall back to Piper / Android TTS.
+ */
+export async function speakCartesiaLive(input: {
+  text: string;
+  apiKey: string;
+  voiceId: string;
+  language?: string;
+  fetchFn?: typeof fetch;
+  onStart?: () => void;
+}): Promise<{ ok: true } | { ok: false; error: string; aborted?: boolean }> {
+  stopCartesiaAudio();
+  const mySeq = activeSeq;
+  const ac = new AbortController();
+  activeAbort = ac;
+
+  const res = await synthesizeCartesiaSpeech({
+    text: input.text,
+    apiKey: input.apiKey,
+    voiceId: input.voiceId,
+    language: input.language,
+    signal: ac.signal,
+    fetchFn: input.fetchFn,
+  });
+
+  if (activeSeq !== mySeq || ac.signal.aborted) {
+    return { ok: false, error: 'Cancelled', aborted: true };
+  }
+  if (!res.ok) {
+    if (activeAbort === ac) activeAbort = null;
+    return res;
+  }
+  if (activeAbort === ac) activeAbort = null;
+  try {
+    input.onStart?.();
+  } catch {
+    /* ignore */
+  }
+  const played = await playCartesiaBlob(res.blob);
+  if (activeSeq !== mySeq) return { ok: false, error: 'Cancelled', aborted: true };
+  return played ? { ok: true } : { ok: false, error: 'Cartesia audio playback failed.' };
 }

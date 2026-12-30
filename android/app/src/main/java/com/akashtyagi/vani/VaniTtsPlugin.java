@@ -1,5 +1,10 @@
 package com.akashtyagi.vani;
 
+import android.content.Context;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
@@ -51,9 +56,58 @@ public class VaniTtsPlugin extends Plugin {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final List<PendingOp> pending = new ArrayList<>();
     private TextToSpeech tts;
+    private AudioManager audioManager;
+    private AudioFocusRequest focusRequest;
     private boolean ready = false;
     private boolean initFailed = false;
     private boolean destroyed = false;
+
+    private final AudioManager.OnAudioFocusChangeListener focusListener = change -> {
+        if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            onMain(() -> {
+                if (tts != null && ready) {
+                    try {
+                        tts.stop();
+                    } catch (Exception ignored) {}
+                }
+            });
+        }
+    };
+
+    private void requestFocus() {
+        try {
+            if (audioManager == null) {
+                audioManager = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+            }
+            if (audioManager == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (focusRequest == null) {
+                    AudioAttributes attrs = new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build();
+                    focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                        .setAudioAttributes(attrs)
+                        .setOnAudioFocusChangeListener(focusListener)
+                        .build();
+                }
+                audioManager.requestAudioFocus(focusRequest);
+            } else {
+                audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void abandonFocus() {
+        try {
+            if (audioManager == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusRequest != null) {
+                audioManager.abandonAudioFocusRequest(focusRequest);
+            } else {
+                audioManager.abandonAudioFocus(focusListener);
+            }
+        } catch (Exception ignored) {}
+    }
 
     private final UtteranceProgressListener progressListener = new UtteranceProgressListener() {
         @Override
@@ -63,22 +117,26 @@ public class VaniTtsPlugin extends Plugin {
 
         @Override
         public void onDone(String utteranceId) {
+            abandonFocus();
             emit("done", utteranceId, null);
         }
 
         @Override
         public void onError(String utteranceId) {
+            abandonFocus();
             emit("error", utteranceId, "tts_failed");
         }
 
         @Override
         public void onError(String utteranceId, int errorCode) {
+            abandonFocus();
             emit("error", utteranceId, "tts_failed");
         }
 
         @Override
         public void onStop(String utteranceId, boolean interrupted) {
             // QUEUE_FLUSH / stop() can end an utterance without onDone — let JS clear its state.
+            if (!interrupted) abandonFocus();
             emit("done", utteranceId, null);
         }
     };
@@ -369,8 +427,10 @@ public class VaniTtsPlugin extends Plugin {
                         }
                     }
                 }
+                requestFocus();
                 result = tts.speak(text, androidQueue, null, id);
             } catch (Exception e) {
+                abandonFocus();
                 call.reject("Awaaz nahi nikli: " + safeMsg(e), "tts_failed", e);
                 return;
             }
@@ -379,6 +439,7 @@ public class VaniTtsPlugin extends Plugin {
                 res.put("started", true);
                 call.resolve(res);
             } else {
+                abandonFocus();
                 call.reject("Awaaz nahi nikli", "tts_failed");
             }
         });
@@ -392,6 +453,7 @@ public class VaniTtsPlugin extends Plugin {
                     tts.stop();
                 } catch (Exception ignored) {}
             }
+            abandonFocus();
             JSObject res = new JSObject();
             res.put("stopped", true);
             call.resolve(res);
@@ -408,6 +470,7 @@ public class VaniTtsPlugin extends Plugin {
                         tts.stop();
                     } catch (Exception ignored) {}
                 }
+                abandonFocus();
             });
         }
         super.handleOnStop();
@@ -418,6 +481,7 @@ public class VaniTtsPlugin extends Plugin {
         onMain(() -> {
             destroyed = true;
             pending.clear();
+            abandonFocus();
             TextToSpeech engine = tts;
             tts = null;
             ready = false;

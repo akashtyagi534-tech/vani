@@ -74,7 +74,7 @@ describe('v3.3.0 UI parity — clean-room Frost neumorphic skin', () => {
     const kit = read('src/ui/kit.tsx');
     expect(kit).toContain("from './HeaderAvatar'");
     expect(kit).toContain('<HeaderAvatar size={46} />');
-    expect(read('src/ui/AppDrawer.tsx')).toContain('v4.0.0 · Independent AI');
-    expect(read('package.json')).toContain('"version": "4.0.0"');
+    expect(read('src/ui/AppDrawer.tsx')).toContain('v4.1.0 · Independent AI');
+    expect(read('package.json')).toContain('"version": "4.1.0"');
   });
 });

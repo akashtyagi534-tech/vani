@@ -11,6 +11,17 @@ import { Waveform } from '../../ui/Waveform';
 import { FONTS, THEMES, getTheme, type FontChoice } from '../../lib/themes';
 import { ORB_STYLES, type OrbState, type OrbStyleId } from '../../lib/orbs';
 import { AGENTS, AGENT_GROUPS, MOODS } from '../../lib/moods';
+import {
+  DEFAULT_USER_IDENTITY,
+  PERSONALITY_MODES,
+  PERSONALITY_MODE_KEY,
+  PERSONALITY_NICKNAME_KEY,
+  cleanNickname,
+  cleanPersonalityMode,
+  resolveUserName,
+  type PersonalityModeId,
+} from '../../lib/personality/engine';
+import { GF_MODE_ACTIVE_KEY, GF_MODE_PENDING_KEY } from '../../lib/relationshipMode';
 import { SettingsPageShell } from './Page';
 import { VoiceEnginePicker } from './VoiceEnginePicker';
 import { MODEL_CATALOG, PROVIDER_LABELS, defaultModel, resolveModel } from '../../lib/ai/catalog';
@@ -40,6 +51,24 @@ const TINTS: { hex: string | null; name: string }[] = [
 export function PersonalPage() {
   const { data, setSetting, setFlag, setValue } = useApp();
   const { settings, flags, values } = data;
+  const personalityMode = cleanPersonalityMode(values[PERSONALITY_MODE_KEY], values[GF_MODE_ACTIVE_KEY]);
+  const nickname = cleanNickname(values[PERSONALITY_NICKNAME_KEY]);
+
+  const selectPersonality = (modeId: PersonalityModeId) => {
+    const meta = PERSONALITY_MODES.find((m) => m.id === modeId) ?? PERSONALITY_MODES[0];
+    setValue(PERSONALITY_MODE_KEY, modeId);
+    if (modeId === 'girlfriend') {
+      if (values[GF_MODE_ACTIVE_KEY] !== 'intense') {
+        setValue(GF_MODE_ACTIVE_KEY, 'romantic');
+        setValue(GF_MODE_PENDING_KEY, 'romantic');
+      }
+    } else {
+      setValue(GF_MODE_ACTIVE_KEY, 'friendly');
+      setValue(GF_MODE_PENDING_KEY, 'friendly');
+    }
+    setSetting('pitch', meta.defaultPitch);
+    setSetting('ttsRate', meta.defaultRate);
+  };
 
   return (
     <SettingsPageShell title="Personal">
@@ -48,7 +77,7 @@ export function PersonalPage() {
           className="w-14 h-14 rounded-2xl grid place-items-center text-[1.5rem] font-bold shrink-0"
           style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--border-strong)' }}
         >
-          {(settings.userName || 'D').slice(0, 1).toUpperCase()}
+          {resolveUserName(settings.userName).slice(0, 1).toUpperCase()}
         </span>
         <div className="flex-1 min-w-0">
           <label htmlFor="personal-name" className="eyebrow">Vani tumhe kya bulaye?</label>
@@ -57,13 +86,56 @@ export function PersonalPage() {
             className="input mt-1.5"
             value={settings.userName}
             onChange={(e) => setSetting('userName', e.target.value)}
-            placeholder="Tumhara naam"
+            placeholder={DEFAULT_USER_IDENTITY}
             maxLength={28}
             autoComplete="off"
           />
         </div>
       </div>
-      <p className="tiny mt-2 px-1">Naam sirf is device par rehta hai aur greeting me use hota hai.</p>
+      <p className="tiny mt-2 px-1">Naam sirf is device par rehta hai (khali chhodo to default {DEFAULT_USER_IDENTITY} use hoga).</p>
+
+      <div className="card mt-3">
+        <label htmlFor="personal-nickname" className="eyebrow">Pyaar ka naam (optional nickname)</label>
+        <input
+          id="personal-nickname"
+          className="input mt-1.5"
+          value={nickname}
+          onChange={(e) => setValue(PERSONALITY_NICKNAME_KEY, e.target.value)}
+          placeholder="Jaise: babu, shona, jaanu, champ"
+          maxLength={24}
+          autoComplete="off"
+        />
+        <p className="tiny mt-1.5">Girlfriend aur Cute Maya mode me Vani ise naturally use karegi.</p>
+      </div>
+
+      <Section title="Personality Mode" hint="Teeno modes ek hi Vani identity aur soft female voice system share karte hain">
+        <div className="grid gap-2.5" data-testid="personality-mode-picker">
+          {PERSONALITY_MODES.map((m) => {
+            const active = personalityMode === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                className="card card-tight text-left"
+                data-personality-mode={m.id}
+                aria-pressed={active}
+                onClick={() => selectPersonality(m.id)}
+                style={{
+                  borderColor: active ? 'var(--accent)' : undefined,
+                  background: active ? 'var(--accent-soft)' : undefined,
+                  cursor: 'pointer',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[0.94rem]">{m.badgeText} · {m.title}</span>
+                  {active && <Check size={16} className="accent shrink-0" />}
+                </div>
+                <p className="tiny mt-1 leading-snug">{m.blurb}</p>
+              </button>
+            );
+          })}
+        </div>
+      </Section>
 
       <Section title="Mood" hint="Vani kis tone me baat kare">
         <div className="grid grid-cols-2 gap-2.5">

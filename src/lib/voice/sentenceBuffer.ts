@@ -4,20 +4,19 @@
  * English, Hinglish, Hindi (Devanagari danda '।') and Bengali.
  */
 
+import { normalizeForSpeech } from './normalizeForSpeech';
+
 const ABBREVIATIONS = new Set([
   'dr', 'mr', 'mrs', 'ms', 'prof', 'st', 'vs', 'etc', 'eg', 'ie', 'no', 'approx', 'min', 'max', 'rs',
 ]);
 
-/** Strip markdown noise and citations so TTS reads naturally like a human assistant. */
+/** Strip markdown noise, citations, emojis and unsupported markup so TTS reads naturally. */
 export function cleanForSpeech(raw: string): string {
-  return raw
-    .replace(/\[Source:[^\]]*\]/gi, '')
-    .replace(/```[\s\S]*?```/g, ' code snippet ')
-    .replace(/`([^`]*)`/g, '$1')
-    .replace(/https?:\/\/\S+/gi, 'link')
-    .replace(/[*_~#>]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return normalizeForSpeech(raw, {
+    allowNonverbalTags: false,
+    expandNumbers: false,
+    naturalPauses: true,
+  });
 }
 
 export class SentenceStreamBuffer {

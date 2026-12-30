@@ -8,6 +8,7 @@ export * from './useDictation';
 export * from './useWakeWord';
 export * from './useTts';
 export * from './sentenceBuffer';
+export * from './normalizeForSpeech';
 export * from './turnDetector';
 export * from './ttsAdapter';
 export * from './commandHistory';

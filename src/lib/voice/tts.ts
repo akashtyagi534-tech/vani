@@ -6,6 +6,9 @@ import {
   type NativeTtsVoice,
   type VaniTtsPlugin,
 } from '../native';
+import { loadCartesiaApiKey, loadCartesiaConfig, speakCartesiaLive, stopCartesiaAudio } from './cartesiaTts';
+import { stopMayaAudioPreview } from './mayaVoices';
+import { normalizeForSpeech, resolveSpeakLang } from './normalizeForSpeech';
 import {
   createHybridTtsEngine,
   loadRemoteTtsApiKey,
@@ -427,7 +430,38 @@ let queueChunkSeq = 0;
 let queueStreamOpen = false;
 const activeChunkIds = new Set<string>();
 let speakSeq = 0;
+let cartesiaChain: Promise<void> = Promise.resolve();
 const ttsListeners = new Set<(snapshot: TtsSnapshot) => void>();
+
+function shouldUseCartesiaLive(): boolean {
+  if (overrideTts) return false;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+  const cfg = loadCartesiaConfig();
+  return cfg.enabled && Boolean(cfg.voiceId.trim());
+}
+
+async function trySpeakCartesia(opts: {
+  text: string;
+  lang: string;
+  seq: number;
+  id: string;
+  onStart?: () => void;
+}): Promise<'played' | 'aborted' | 'fallback'> {
+  if (!shouldUseCartesiaLive()) return 'fallback';
+  const cfg = loadCartesiaConfig();
+  const key = await loadCartesiaApiKey().catch(() => '');
+  if (!key || opts.seq !== speakSeq) return opts.seq !== speakSeq ? 'aborted' : 'fallback';
+  const res = await speakCartesiaLive({
+    text: opts.text,
+    apiKey: key,
+    voiceId: cfg.voiceId,
+    language: opts.lang,
+    onStart: opts.onStart,
+  });
+  if (res.ok) return 'played';
+  if (res.aborted || opts.seq !== speakSeq) return 'aborted';
+  return 'fallback';
+}
 
 function publish(next: { speaking: boolean; speakingId: string | null; error: string | null }) {
   snapshot = { ...next, engine: activeTtsEngine().kind };
@@ -522,12 +556,21 @@ export async function speakText(opts: {
   rate?: number;
   pitch?: number;
   voice?: string;
+  allowNonverbalTags?: boolean;
 }): Promise<void> {
-  const text = (opts.text ?? '').trim();
+  const effectiveLang = resolveSpeakLang(opts.text ?? '', opts.lang, Boolean(opts.voice));
+  const text = normalizeForSpeech(opts.text ?? '', {
+    lang: effectiveLang,
+    expandNumbers: true,
+    allowNonverbalTags: Boolean(opts.allowNonverbalTags),
+    naturalPauses: true,
+  });
   if (!text) return;
   const engine = activeTtsEngine();
   ensureBound();
   const seq = (speakSeq += 1);
+  stopCartesiaAudio();
+  stopMayaAudioPreview();
   if (currentId || queueSessionId) {
     clearQueueState();
     try {
@@ -539,11 +582,32 @@ export async function speakText(opts: {
   if (seq !== speakSeq) return;
   currentId = opts.id;
   publish({ speaking: true, speakingId: opts.id, error: null });
+
+  const cartesiaOutcome = await trySpeakCartesia({
+    text,
+    lang: effectiveLang,
+    seq,
+    id: opts.id,
+    onStart: () => {
+      if (seq === speakSeq && currentId === opts.id) {
+        publish({ speaking: true, speakingId: opts.id, error: null });
+      }
+    },
+  });
+  if (cartesiaOutcome === 'aborted' || seq !== speakSeq) return;
+  if (cartesiaOutcome === 'played') {
+    if (seq === speakSeq && currentId === opts.id) {
+      currentId = null;
+      publish({ speaking: false, speakingId: null, error: null });
+    }
+    return;
+  }
+
   try {
     await engine.speak({
       text,
       id: opts.id,
-      lang: opts.lang,
+      lang: effectiveLang,
       rate: opts.rate,
       pitch: opts.pitch,
       voice: opts.voice || undefined,
@@ -570,8 +634,15 @@ export async function enqueueSpeechChunk(opts: {
   rate?: number;
   pitch?: number;
   voice?: string;
+  allowNonverbalTags?: boolean;
 }): Promise<void> {
-  const text = (opts.text ?? '').trim();
+  const effectiveLang = resolveSpeakLang(opts.text ?? '', opts.lang, Boolean(opts.voice));
+  const text = normalizeForSpeech(opts.text ?? '', {
+    lang: effectiveLang,
+    expandNumbers: true,
+    allowNonverbalTags: Boolean(opts.allowNonverbalTags),
+    naturalPauses: true,
+  });
   if (!text) return;
   const engine = activeTtsEngine();
   ensureBound();
@@ -579,6 +650,9 @@ export async function enqueueSpeechChunk(opts: {
   const isNewSession = queueSessionId !== opts.sessionId;
   const seq = isNewSession ? (speakSeq += 1) : speakSeq;
   if (isNewSession) {
+    stopCartesiaAudio();
+    stopMayaAudioPreview();
+    cartesiaChain = Promise.resolve();
     if (currentId || queueSessionId) {
       clearQueueState();
       currentId = null;
@@ -600,11 +674,60 @@ export async function enqueueSpeechChunk(opts: {
   currentId = opts.sessionId;
   publish({ speaking: true, speakingId: opts.sessionId, error: null });
 
+  if (shouldUseCartesiaLive()) {
+    const run = cartesiaChain.then(async () => {
+      if (seq !== speakSeq || queueSessionId !== opts.sessionId) return;
+      const outcome = await trySpeakCartesia({
+        text,
+        lang: effectiveLang,
+        seq,
+        id: chunkId,
+        onStart: () => {
+          if (seq === speakSeq && queueSessionId === opts.sessionId) {
+            publish({ speaking: true, speakingId: opts.sessionId, error: null });
+          }
+        },
+      });
+      if (outcome === 'aborted' || seq !== speakSeq) return;
+      if (outcome === 'played') {
+        activeChunkIds.delete(chunkId);
+        if (activeChunkIds.size === 0 && !queueStreamOpen && queueSessionId === opts.sessionId) {
+          clearQueueState();
+          currentId = null;
+          publish({ speaking: false, speakingId: null, error: null });
+        }
+        return;
+      }
+      // Cartesia failed for this chunk — fall back seamlessly to local engine (Piper / Android TTS).
+      await engine.speak({
+        text,
+        id: chunkId,
+        lang: effectiveLang,
+        rate: opts.rate,
+        pitch: opts.pitch,
+        voice: opts.voice || undefined,
+        queue: 'add',
+      });
+    }).catch((err) => {
+      activeChunkIds.delete(chunkId);
+      if (seq === speakSeq && queueSessionId === opts.sessionId) {
+        clearQueueState();
+        currentId = null;
+        const code = err instanceof VoiceError ? err.code : 'tts_failed';
+        const msg = ttsErrorMessage(code);
+        publish({ speaking: false, speakingId: null, error: msg });
+      }
+    });
+    cartesiaChain = run;
+    await run;
+    return;
+  }
+
   try {
     await engine.speak({
       text,
       id: chunkId,
-      lang: opts.lang,
+      lang: effectiveLang,
       rate: opts.rate,
       pitch: opts.pitch,
       voice: opts.voice || undefined,
@@ -639,6 +762,9 @@ export function stopSpeaking(): void {
   const engine = activeTtsEngine();
   ensureBound();
   speakSeq += 1;
+  cartesiaChain = Promise.resolve();
+  stopCartesiaAudio();
+  stopMayaAudioPreview();
   const wasActive =
     currentId !== null || queueSessionId !== null || snapshot.speaking || snapshot.speakingId !== null || snapshot.error !== null;
   clearQueueState();
