@@ -32,9 +32,13 @@ describe('v3.4.0 Maya Frost Parity — Relationship / Girlfriend Mode & Safety',
     expect(RELATIONSHIP_MINOR_POLICY_COPY).toContain('18');
     const romanticPrompt = relationshipPromptBlock('romantic');
     expect(romanticPrompt).toContain('babu');
-    expect(romanticPrompt).toContain('shona');
+    expect(romanticPrompt).toContain('sona');
     expect(romanticPrompt).toContain('jaanu');
-    expect(romanticPrompt).toContain('Kaise ho aap?');
+    expect(romanticPrompt).toContain('darling');
+    expect(romanticPrompt).toContain('meri jaan');
+    expect(romanticPrompt).toContain('shona');
+    expect(romanticPrompt).toContain('Mera babu kya kar raha hai?');
+    expect(romanticPrompt).toContain('Bolo Boss');
   });
 
   it('requires age confirmation for intense mode and locks to friendly on minor cues', () => {
@@ -75,7 +79,7 @@ describe('v3.4.0 Maya Frost Parity — Relationship / Girlfriend Mode & Safety',
       userName: 'Akash',
       relationshipHint: relationshipPromptBlock('intense'),
     });
-    expect(prompt).toContain('Intense (18+ confirmed adult companion)');
+    expect(prompt).toContain('deeply affectionate 18+ girlfriend-style persona');
     expect(prompt).toContain('Never use explicit pornographic language');
     expect(prompt).toContain('Never engage in romantic, flirtatious or intimate conversation involving minors');
 

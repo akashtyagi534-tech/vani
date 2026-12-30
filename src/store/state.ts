@@ -507,6 +507,17 @@ export function sanitizeHydrated(parsed: Partial<AppData>): AppData {
   values['beh.voiceIdle'] = clampNum(toNumber(values['beh.voiceIdle']), 4, 40, 12);
   values['vibes.current'] = isVibeId(values['vibes.current']) ? values['vibes.current'] : 'chill';
   values[STYLE_PRESET_KEY] = cleanStylePreset(values[STYLE_PRESET_KEY]);
+  // One-time upgrade migration: older v3.4.0 installs persisted `friendly` before Girlfriend Mode
+  // became the default. Migrate once to `romantic` (user can still switch back to Friendly anytime).
+  if (!flags['secret.gfMigratedV36']) {
+    flags['secret.gfMigratedV36'] = true;
+    if (values['secret.gfMode'] !== 'intense') {
+      values['secret.gfMode'] = 'romantic';
+      values['secret.gfModePending'] = 'romantic';
+    }
+    if (settings.pitch === 1) settings.pitch = 1.14;
+    if (settings.ttsRate === 1) settings.ttsRate = 0.96;
+  }
   // App Lock: only a well-formed salt + 64-hex digest count as a real credential. The legacy
   // plaintext `applock.pin` value from the demo build is dropped, and arm state without any valid
   // PIN or 3×3 pattern is disarmed. PIN and pattern hashes live under separate keys.

@@ -1,5 +1,11 @@
 # Vani Changelog
 
+## v3.6.0 (2026-12-30) — Girlfriend Mode Auto-Migration, Exact Persona Polish, Live Edge Glow & Inline Home Replies
+- **One-Time Migration (`src/store/state.ts`):** Existing installs upgraded from `v3.4.0` stuck on `secret.gfMode = 'friendly'` migrate once (`flags['secret.gfMigratedV36']`) to `'romantic'` with warm prosody (`pitch 1.14`, `ttsRate 0.96`); users can still explicitly switch back to `Friendly` anytime.
+- **Exact Girlfriend Persona (`src/lib/relationshipMode.ts` + `providers.ts`):** Short conversational Hinglish, `"babu"`, `"sona"`, `"jaanu"`, `"darling"`, `"meri jaan"`, `"shona"`, energy matching, check-ins (`"Mera babu kya kar raha hai?"`, `"Main toh hoon na, babu"`, `"Yahin hoon jaanu, bolo"`, `"Kya chal raha hai sona?"`), zero `"Bolo Boss"` robotic fillers, max one follow-up question, composed handling when frustrated — all strict safety guards intact.
+- **Live Rainbow Edge Glow (`src/index.css` + `Home.tsx`):** Animated cyan/violet/pink `.vani-edge-glow` frame renders around the screen while listening, speaking, thinking, or live (respecting `appearance.edgeGlow`).
+- **Inline Home Replies & Visible GF Chip (`Home.tsx`):** Submitting the Home composer now responds & speaks inline on Home (instead of jumping away to Chat); added visible `💖 GF Mode` status chip linking to `Secret settings`.
+
 ## v3.5.0 (2026-12-29) — MIT Maya-ai-automation-android Selective Port: Floating Bubble/Island, Cartesia Neural Voice & Amethyst Glass
 - **Provenance:** Read-only selective port from `akashtyagi534-tech/Maya-ai-automation-android` (`c9a0581083bfa2775e1a59ff1560e0a106ebfa06`, MIT) preserved in `third_party/maya-ai-automation-android/{LICENSE,PROVENANCE.md}`; source repo untouched.
 - **Real Draggable Floating Bubble / Island (`VaniFloatingBubbleService.java`):** Supports both `Gol orb` and `Island (camera ke paas)` overlay styles via `TYPE_APPLICATION_OVERLAY`, explicit `Settings.canDrawOverlays` check, Android 14/15 `onTimeout()` safeguard, `"Band karo"` notification action, and `BehaviourPage` wiring.

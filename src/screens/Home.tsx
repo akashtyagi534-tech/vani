@@ -860,6 +860,10 @@ export function HomeScreen() {
 
   return (
     <div className="screen screen-with-nav flex flex-col">
+      {/* Live animated rainbow Edge Glow frame */}
+      {flags['appearance.edgeGlow'] !== false && (dictation.listening || tts.speaking || liveActive || liveThinking) && (
+        <div className="vani-edge-glow" aria-hidden="true" data-testid="vani-edge-glow" />
+      )}
       {/* Top Header — exact Frost neumorphic layout */}
       <header className="flex items-center justify-between gap-2.5 mb-3">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -971,11 +975,11 @@ export function HomeScreen() {
         </button>
       </div>
 
-      {/* Greeting + Mood/Energy Pill */}
+      {/* Greeting + GF Mode + Mood/Energy Pill */}
       <div className="flex items-start justify-between gap-2 px-0.5">
         <div className="min-w-0">
-          <div className="text-[1.1rem] font-semibold muted leading-tight">
-            {data.values[GF_MODE_ACTIVE_KEY] === 'friendly' ? `${greeting(hour)},` : 'Haan babu, kaise ho aap?'}
+          <div className="text-[1.06rem] font-semibold muted leading-tight">
+            {data.values[GF_MODE_ACTIVE_KEY] === 'friendly' ? `${greeting(hour)},` : 'Mera babu kya kar raha hai?'}
           </div>
           <div className="text-[1.68rem] font-extrabold leading-tight truncate" style={{ letterSpacing: '-0.03em' }}>
             {displayName}
@@ -986,16 +990,35 @@ export function HomeScreen() {
           </div>
         </div>
 
-        <button
-          type="button"
-          className="chip shrink-0 flex items-center gap-1.5"
-          style={{ padding: '7px 12px', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}
-          onClick={() => setMoodSheet(true)}
-          aria-label="Mood aur energy badlo"
-        >
-          <Zap size={13} className="accent" />
-          <span>{mood.name}</span>
-        </button>
+        <div className="flex flex-col items-end gap-1.5 shrink-0">
+          <button
+            type="button"
+            className="chip flex items-center gap-1.5"
+            style={{ padding: '6px 11px', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer' }}
+            onClick={() => setMoodSheet(true)}
+            aria-label="Mood aur energy badlo"
+          >
+            <Zap size={12} className="accent" />
+            <span>{mood.name}</span>
+          </button>
+          <button
+            type="button"
+            className="chip flex items-center gap-1"
+            style={{
+              padding: '4px 9px',
+              fontSize: '0.66rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              background: data.values[GF_MODE_ACTIVE_KEY] === 'friendly' ? 'var(--surface)' : 'rgba(244, 114, 182, 0.16)',
+              borderColor: data.values[GF_MODE_ACTIVE_KEY] === 'friendly' ? 'var(--border)' : '#f472b6',
+              color: data.values[GF_MODE_ACTIVE_KEY] === 'friendly' ? 'var(--muted)' : '#db2777',
+            }}
+            onClick={() => navigate('settings/secret')}
+            aria-label="Girlfriend mode settings"
+          >
+            <span>{data.values[GF_MODE_ACTIVE_KEY] === 'intense' ? '🔥 18+ GF' : data.values[GF_MODE_ACTIVE_KEY] === 'friendly' ? 'Friendly' : '💖 GF Mode'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Live Speech / Reply Overlay Card when active */}
@@ -1146,7 +1169,14 @@ export function HomeScreen() {
       <form
         className="card card-tight flex items-center gap-2 mb-1"
         style={{ borderRadius: 999, padding: '6px 8px 6px 12px' }}
-        onSubmit={(e) => { e.preventDefault(); pushToChatAndNavigate(draft); }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const msg = draft.trim();
+          if (!msg) return;
+          setDraft('');
+          // Reply inline right on Home (speaking aloud + live card) instead of jumping away to Chat.
+          runLiveVoiceTurn(msg);
+        }}
       >
         <button
           type="button"
